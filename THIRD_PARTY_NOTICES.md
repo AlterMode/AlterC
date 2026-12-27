@@ -1,0 +1,30 @@
+# Third-party notices
+
+## Rocuronium UI Detector
+
+- Source: https://huggingface.co/kageroumado/rocuronium-ui-detector
+- Author: kageroumado
+- Pinned commit used by `scripts/install.sh`: `ea555c1812c04761211b39c60ba9e24dffb648b3`
+- License: Apache License 2.0
+- Files downloaded: `model.mlpackage/Manifest.json`, `model.mlpackage/Data/com.apple.CoreML/model.mlmodel`, `model.mlpackage/Data/com.apple.CoreML/weights/weight.bin`, `LICENSE`
+- Changes: converted to a compiled Core ML model (`model.mlmodelc`) by `MLModel.compileModel` on the user's Mac at install time. No weight edits.
+
+The model is a YOLO11n single-class (`UIElement`) box detector trained by its author on a stratified ~13K-image subset of `ServiceNow/GroundCUA` (Apache-2.0), exported to Core ML for Apple silicon. The model weights are not redistributed in this repository; the installer fetches them from Hugging Face and verifies fixed SHA-256 digests.
+
+The Apache-2.0 license text is kept beside the installed model at `~/.local/share/local-eyes/LICENSE-rocuronium`.
+
+Third-party materials are not covered by the Local-Eyes Restricted Commercial License (LERCL-1.0) in `LICENSE`. They remain governed by their own licenses.
+
+## Apple frameworks
+
+`ui-scan` and `ui-act` use system frameworks available with macOS: Vision, CoreML, AppKit, CoreGraphics and Foundation. No third-party Python packages, runtime libraries, or network services are required after install.
+
+## GroundCUA dataset
+
+- Source: https://huggingface.co/datasets/ServiceNow/GroundCUA
+- License: Apache-2.0
+- Used by the Rocuronium model author for training; this repository does not redistribute the dataset.
+
+## First-party code
+
+The Swift scripts, installer, skill files and documentation written for this project are Copyright (c) 2026 Morteza Bahmani (@mortezabahmani) and are licensed under the Local-Eyes Restricted Commercial License 1.0 (`LICENSE`).

@@ -1,0 +1,141 @@
+---
+name: local-eyes
+description: Read macOS app windows and scripted input locally with Apple Vision OCR, a 5.2 MB Core ML UI element detector, and click/type steps. Use for macOS GUI automation, apps with empty or unreliable accessibility trees (Flutter, custom-drawn UIs), finding clickable controls and icon-only buttons, reading on-screen text with coordinates, and running multi-step UI flows in one shell call without sending screenshots to a model or running a daemon.
+---
+
+# local-eyes
+
+A local visual layer for macOS GUI agents. `ui-scan` turns a window or image into one compact list of controls and text with centers and boxes. `ui-act` runs a short JSON list of clicks, typing and key presses against one window, so a whole routine flow stays in one shell call instead of one model turn per click.
+
+Everything runs on the Mac. There is no server, no daemon, no telemetry, and no screenshot sent to a model. Disk cost is 5.2 MB for the Core ML detector plus two small binaries.
+
+## When to use it
+
+Use `local-eyes` when:
+
+- the app exposes little or unreliable accessibility data (Flutter apps, Electron canvases, custom-drawn UIs);
+- you need text coordinates, clickable boxes, margins, or icon-only buttons (save, back, plus, toolbar icons);
+- a routine multi-step UI flow should finish in one command with few model round trips.
+
+Use the app's DOM or accessibility tree first when it is rich. Use a VLM only for pixels or semantics OCR and a box detector cannot answer (scene description, visual style, ambiguous glyphs).
+
+## Install
+
+Requirements: macOS on Apple silicon, Xcode Command Line Tools, `curl`, permission to record the screen, and Accessibility permission for clicking and typing.
+
+From the repository root:
+
+```bash
+./scripts/install.sh
+```
+
+This compiles `ui-scan` and `ui-act` into `~/.local/bin`, downloads the Apache-2.0 Rocuronium detector from Hugging Face at pinned commit `ea555c18`, verifies checksums, compiles it for Core ML, and keeps only `~/.local/share/local-eyes/model.mlmodelc`.
+
+## Scan a window
+
+```bash
+ui-scan --app "Server Box"
+ui-scan --window-id 251 --json
+ui-scan --image shot.png --crop 700,60,1348,1190
+ui-scan --app "Server Box" --no-detect --lang en-US,fa-IR
+ui-scan --app "Server Box" --min-conf 0.3 --max-text 80 --limit 30
+```
+
+Output is one line per element in window pixels:
+
+```text
+# window Server Box id=251 bounds=2048x1250 2048x1250 55 elements scan=0.25s (ocr=224ms detect=23ms detect=on)
+1 control "ServerBox" | c=1022,17 | box=967,4,110,27 | conf=0.57
+2 control "Save"      | c=2009,55 | box=1975,40,68,30 | conf=0.73
+9 control "Name / testab" | c=780,118 | box=501,95,559,46 | conf=0.58
+```
+
+- `control` is a detector box (`box=x,y,w,h`). Its `text` is the OCR lines that fall inside it, joined with ` / `. No text means an icon-only or otherwise unlabeled control.
+- `text` is an OCR line that falls inside no control box; its box is the OCR line box.
+- `c=cx,cy` is the center of the box, in window pixels with the origin at the top-left. That is the point to click for `ui-act` and for window-relative click tools.
+- `--json` prints the same fields as `{width,height,ms,elements:[{i,kind,text,center,box,conf}]}`.
+
+Coordinates are window-relative. A screenshot captured with `screencapture -l <id>` is 1:1 with the window pixels on the tested M1 setup; verify scaling if you use a Retina display configuration or a different capture tool.
+
+Flags:
+
+| flag | default | meaning |
+|---|---|---|
+| `--app NAME` / `--window-id ID` / `--image PATH` | full screen | source window or image; `--app` picks the largest visible window of that app |
+| `--crop x,y,w,h` | none | crop after capture; coordinates and boxes stay in the cropped image |
+| `--lang a,b` | `en-US,fa-IR` | Vision recognition languages |
+| `--min-conf F` | `0.25` | drop detector boxes below confidence `F` |
+| `--max-text N` | `120` | truncate each element's text to `N` characters; `0` disables |
+| `--limit N` | `0` | print only the first `N` elements after sorting by top-to-bottom, left-to-right |
+| `--json` | off | JSON output |
+| `--no-detect` | off | OCR only; never loads the Core ML model |
+| `--no-ocr` | off | detector boxes only |
+| `--compile-only` | off | compile/resolve `model.mlpackage` and exit |
+| `--model PATH` | none | override model path (equivalent to `LOCAL_EYES_MODEL`) |
+
+## Act in one call
+
+`ui-act` brings the target app's windows to the front, moves the pointer, and runs a JSON list of steps. It targets one window id and uses that window's top-left origin for `click`. The pointer moves, so do not run it while the user is using the mouse.
+
+```bash
+ui-act --window-id 251 --steps '[
+  {"click": [2026, 52]},
+  {"wait": 0.5},
+  {"click": [1844, 91]},
+  {"wait": 0.8},
+  {"click": [780, 118]},
+  {"type": "home"},
+  {"click": [672, 405]},
+  {"type": "localhost"},
+  {"click": [2009, 55]},
+  {"wait": 1.0}
+]'
+```
+
+Steps:
+
+- `{"click":[x,y]}` left-click at window pixel `x,y`; add `"count":3` for triple-click.
+- `{"type":"text"}` types the text as Unicode key events. No clipboard change. `"paste":true` uses a temporary clipboard paste instead and restores the previous text clipboard.
+- `{"key":"cmd+v"}`, `{"key":"BackSpace"}`, `{"key":"escape"}`, `{"key":"return"}`, arrow keys. Single-character key names use a US layout map. Some Flutter fields ignore synthetic `cmd+a`; triple-click then `BackSpace` clears a line reliably.
+- `{"wait":0.5}` sleeps for seconds.
+
+Call `ui-scan` before editing the steps and after running them to verify the result. Keep a whole predictable flow in one `ui-act` call; split it only where an unexpected dialog or new screen needs a decision.
+
+## Workflow rules for agents
+
+1. Scan once per stable screen. Cache the element list in your working notes; do not re-scan after every click unless the screen changed.
+2. Prefer one shell call that runs `ui-act` and then `ui-scan` for verification over one tool call per click. On a ServerBox add-server flow, the old step-by-step path spent about 160 seconds in model round trips; the scanner itself takes about 0.25 seconds warm and a scripted click/type sequence takes a few seconds.
+3. Act only on centers that came from the latest scan or an explicit image coordinate. Window-relative centers are not screen coordinates.
+4. Clicking a control box center is usually better than clicking OCR text center for buttons and list rows, because the box includes padding and icons.
+5. When a confirmation dialog appears near the bottom of the screen, scan again before continuing. Declining an SSH host key or other security prompt is a decision for the user, not the script.
+6. Never send a screenshot to a remote model when `ui-scan` output answers the question. Ask for an image only for pixels, canvas drawing, or semantics the scan cannot provide.
+7. Do not script destructive actions without a confirmation step or a dry run.
+
+## Limits and gotchas
+
+- First OCR after a cold boot or Vision language-asset update can take tens of seconds while macOS loads language assets (one measured cold call took about 27 seconds); the next calls take ~0.2–0.6 seconds. Run a warm scan before timing-sensitive work.
+- The detector is a **single-class box proposer** (`UIElement`). It does not label roles, states, or text; `ui-scan` merges OCR text into boxes but does not infer whether a box is a button, field, or tab. `omni`-style role labels need a different model.
+- Very small, very dense, or overlapping controls can merge or drop. `--min-conf` trades recall for fewer boxes. Icons without text are emitted as controls with empty `text`, so use their position/size/confidence to tell them apart.
+- The detector was trained on desktop screenshots (GroundCUA, 87 desktop apps); web pages and mobile layouts are outside its main distribution. The model card says `640px` input, so tiny controls can be lost.
+- `ui-act` requires Accessibility permission. On this setup, window-target `CGEventPostToPid` mouse events did not reach Flutter, while global tap events did, so `ui-act` activates the app and moves the pointer. Headless alternatives such as `agent-desktop mouse-click --window-id` can be used when the pointer must not move.
+- `ui-scan --app` picks the largest window-layer visible window for a case-insensitive owner/title match. Pass `--window-id` when several windows match.
+- Screen Recording permission is needed by the terminal or agent host that invokes `screencapture`, not by the Swift binaries themselves.
+- The model and `ui-scan` run only on macOS. `--image` works with any PNG/JPEG file, but Core ML weights are compiled for Apple silicon; Intel Macs would need an ONNX/Core ML export of the detector.
+
+## Files and model
+
+- `scripts/ui-scan.swift` — OCR + detector + merge + JSON/text output.
+- `scripts/ui-act.swift` — scripted click/type/key runner.
+- `scripts/install.sh` — builds both binaries and installs the pinned model.
+- Detector weights come from `kageroumado/rocuronium-ui-detector` (Apache-2.0), trained on `ServiceNow/GroundCUA` (Apache-2.0). See `THIRD_PARTY_NOTICES.md`.
+- Model search order: `--model`/`LOCAL_EYES_MODEL`, `~/.local/share/local-eyes/model.mlmodelc`, `~/.local/share/local-eyes/model.mlpackage`, then the older `~/.local/share/opencode/rocuronium/model.mlmodelc` path.
+
+## License and attribution
+
+First-party code and documentation in this repository are licensed under the Local-Eyes Restricted Commercial License 1.0 (LERCL-1.0, see `LICENSE`). It is a source-available license, not an OSI-approved open source license.
+
+- Non-commercial use, modification and sharing are allowed with attribution.
+- Commercial use of the Software, in whole or in part, in any product, app or service is reserved to Morteza Bahmani (@mortezabahmani). Anyone else needs prior written permission and a separate commercial agreement.
+- Anyone who uses any part of the code in a project or codebase must credit **Morteza Bahmani (@mortezabahmani)** and link to **https://github.com/mortezabahmani/local-eyes** in the project README or documentation and in the copied/modified source files or a NOTICE/CREDITS file. Keep `LICENSE` intact and state changes.
+- Example notice: `Based on local-eyes by Morteza Bahmani (@mortezabahmani) — https://github.com/mortezabahmani/local-eyes — used under LERCL-1.0; commercial use requires permission.`
+- The Rocuronium detector weights remain Apache-2.0 and are downloaded from Hugging Face by the installer. See `THIRD_PARTY_NOTICES.md`.

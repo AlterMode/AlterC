@@ -1,0 +1,133 @@
+Local-Eyes Restricted Commercial License 1.0 (LERCL-1.0)
+
+Copyright (c) 2026 Morteza Bahmani (@mortezabahmani)
+Repository: https://github.com/mortezabahmani/local-eyes
+
+This license applies to the original software in this repository (the Swift
+scripts, installer, skill files and documentation). It is a source-available
+license, not an OSI-approved open source license, because commercial use is
+reserved to the Licensor as described below. Third-party materials remain under
+their own licenses (see THIRD_PARTY_NOTICES.md).
+
+1. Definitions
+
+"Licensor" means Morteza Bahmani, the copyright holder of the Software.
+
+"Software" means the source code, scripts, object code, documentation and other
+original materials in this repository, together with any modified versions or
+derivative works made from them. It excludes Third-Party Materials.
+
+"Third-Party Materials" means components governed by their own licenses,
+including the Rocuronium UI Detector weights and Apple system frameworks.
+
+"Commercial Product" means any product, application, service, hosted or
+embedded system, or internal business tool that is sold, licensed for a fee,
+provided with paid support, monetized through subscriptions, advertising or
+similar means, or used by a business to obtain commercial advantage or revenue.
+
+"Non-Commercial Purpose" means personal use, education, research, evaluation,
+and hobby projects that are not Commercial Products and are not operated for
+monetary compensation or commercial advantage.
+
+"You" means any person or legal entity exercising rights under this License.
+
+2. Grant for Non-Commercial Use
+
+Subject to all terms of this License, the Licensor grants You a worldwide,
+non-exclusive, royalty-free, revocable license to use, copy, modify, merge,
+publish, distribute, and prepare derivative works of the Software solely for
+Non-Commercial Purposes, and to evaluate whether to request a commercial
+license from the Licensor.
+
+3. Commercial Use Is Reserved to the Licensor
+
+The Licensor retains the exclusive right to use, reproduce, modify, distribute,
+sublicense, and otherwise commercialize the Software, in whole or in part, in
+Commercial Products.
+
+No person or entity other than the Licensor may use the Software, in whole or
+in part, in or for a Commercial Product, or incorporate it into a Commercial
+Product, or distribute or sublicense it for that purpose, without the prior
+written permission of the Licensor and a separate written commercial license
+or agreement signed by the Licensor. This restriction applies whether the
+Software is used unmodified, modified, combined with other code, embedded in
+another application, or offered as a hosted or local service.
+
+Requests for commercial permission must be sent to the Licensor through the
+GitHub account @mortezabahmani or another contact method published in the
+repository. A commercial agreement, if any, prevails over this License for the
+party that signs it.
+
+4. Attribution and Link Requirement
+
+Any person or entity that uses, copies, modifies, distributes, publishes, or
+prepares a derivative work of the Software, in whole or in part, must:
+
+(a) keep this LICENSE file and all existing copyright and license notices;
+
+(b) give clear credit to "Morteza Bahmani (@mortezabahmani)" and include a
+    link to https://github.com/mortezabahmani/local-eyes in the project's
+    README or equivalent primary documentation;
+
+(c) include the same credit and link in the header of each copied or modified
+    source file, or in a NOTICE or CREDITS file distributed with the source
+    code; when the Software or a derivative is distributed as a binary,
+    application, or service, the credit and link must also appear in the
+    accompanying documentation or an About/Credits screen;
+
+(d) state clearly if files were modified.
+
+A suitable notice is:
+
+  Based on local-eyes by Morteza Bahmani (@mortezabahmani)
+  https://github.com/mortezabahmani/local-eyes
+  Used under LERCL-1.0; commercial use requires the Licensor's permission.
+
+Attribution must not suggest that the Licensor endorses Your project, product,
+or derivative work.
+
+5. Third-Party Materials
+
+Third-Party Materials are not licensed under this License and remain governed
+by their own terms. Nothing in this License limits rights granted to You under
+a third-party license for Third-Party Materials, and nothing in this License
+grants rights that the Licensor does not have. The commercial restriction in
+Section 3 applies only to the Software owned by the Licensor.
+
+6. No Trademark License
+
+This License grants no right to use the Licensor's name, logo, or trademarks
+except as necessary to provide the attribution required by Section 4.
+
+7. Termination
+
+This License terminates automatically if You breach any term of it. On
+termination You must stop using the Software and delete or destroy all copies
+and derivative works in Your possession or control. Sections 3, 4, 5, 6, 8, 9,
+and 10 survive termination.
+
+8. Disclaimer of Warranty
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE, TITLE, AND NON-INFRINGEMENT. THE LICENSOR DOES NOT
+WARRANT THAT THE SOFTWARE WILL BE ERROR-FREE, ACCURATE, OR SUITABLE FOR ANY
+PARTICULAR USE.
+
+9. Limitation of Liability
+
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE LICENSOR WILL NOT BE
+LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE
+DAMAGES, OR FOR ANY LOSS OF PROFITS, DATA, OR GOODWILL, ARISING OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THIS LICENSE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGES.
+
+10. General
+
+If any provision of this License is held unenforceable, the remaining
+provisions remain in effect. This License is the entire agreement between You
+and the Licensor regarding the Software, except where a separate written
+commercial agreement applies. The Licensor may publish new versions of this
+License; a version applies to the copy of the Software that was distributed
+with it. This License is governed by the laws of the Islamic Republic of Iran,
+without regard to conflict-of-law rules.
