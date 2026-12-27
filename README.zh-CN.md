@@ -2,7 +2,7 @@
 
 [English](README.md) | [فارسی](README.fa.md) | [简体中文](README.zh-CN.md)
 
-面向 macOS GUI agent 的本地文字与控件检测工具。`ui-scan` 用 Apple Vision OCR 和一个约 5.2 MB 的 Core ML 检测模型读取窗口，输出一份紧凑的元素列表，包含中心点、边框和文字。`ui-act` 对同一个窗口执行一段 JSON 描述的点击、输入和按键，让一套固定的界面流程在一次 shell 调用里跑完，不需要把截图发给模型，也不常驻后台服务。
+面向 macOS GUI agent 的本地文字与控件检测工具。`ui-scan` 用 Apple Vision OCR 和一个约 5.2 MB 的 Core ML 检测模型读取窗口，输出一份紧凑的元素列表，包含中心点、边框和文字。`ui-act` 对同一个窗口执行一段 JSON 描述的点击、输入、按键，以及 `clickText`/`waitText`（内部调用扫描、等待文字出现并点击中心），让一套固定界面流程在一次 shell 调用里跑完，不需要把截图发给模型，也不常驻后台服务。
 
 在 Apple M1、8 GB 内存、macOS 27.3 上开发和测试。只支持 Apple silicon 的 macOS。
 
@@ -32,6 +32,10 @@ ui-scan --image shot.png --no-detect
 
 # 只扫描指定裁剪区域；坐标仍然相对于裁剪后的图片
 ui-scan --app "Server Box" --crop 700,60,1348,1190 --json
+
+# 只保留需要的元素，输出紧凑 JSON 或短行
+ui-scan --window-id 251 --grep "save|add" --json --compact
+ui-scan --grep "Ardia" --compact
 ```
 
 2048×1250 的 ServerBox 窗口示例输出：
@@ -44,34 +48,43 @@ ui-scan --app "Server Box" --crop 700,60,1348,1190 --json
 9 control "Name / testab"   | c=780,118 | box=501,95,559,46 | conf=0.58
 ```
 
-- `control` 是检测模型给出的边框。`text` 是落在这个框内的 OCR 文本，多行用 ` / ` 连接；`text` 为空说明这是一个纯图标控件或没有可用文字。
-- `text` 是没落进任何控件框的 OCR 文本行，框就是该 OCR 文本行自身的范围。
-- `c=cx,cy` 是框中心，单位是窗口像素，原点在左上角，就是要点击的位置。
+- `control` 是检测模型给出的边框。`text` 是落在这个框内的 OCR 文本，多行用 ` / ` 连接；`text` 为空说明这是一个纯图标控件或没有可用文字。`c` 中心跟随框内的 OCR 文本中心，而不是宽行或下拉行的几何中心，所以点击下拉框的值时会落在值上，而不是标签和值之间。
+- `text` 是没落进任何控件框的 OCR 文本行。如果检测框里包含水平方向上相隔较远的多个条目（左边标签、右边值），这些条目也会分别作为独立 `text` 元素输出，各自带可点击的中心。
+- `c=cx,cy` 是元素在窗口像素坐标系里的中心（原点左上角），就是应该点击的位置。
 - `box=x,y,w,h` 是元素在相同坐标系下的矩形。
-- `--json` 输出 `{width, height, ms, elements:[{i, kind, text, center, box, conf}]}`。
+- `--json` 输出 `{width, height, ms, count, total, elements:[{i, kind, text, center, box, conf}]}`；`--json --compact` 会去掉每个元素的 `box` 和 `conf`。`total` 是 `--grep` 过滤前的元素总数。
 
-完整参数见 `ui-scan --help`（`--min-conf`、`--limit`、`--max-text`、`--lang`、`--no-ocr`、`--no-detect`、`--model`、`--compile-only`）。
+完整参数见 `ui-scan --help`（`--min-conf`、`--limit`、`--max-text`、`--lang`、`--no-ocr`、`--no-detect`、`--grep`、`--compact`、`--model`、`--compile-only`）。`--grep` 是对元素文本做的不区分大小写的正则过滤，`--compact` 会缩短文本行和 JSON 元素。实际测试中，105 个元素的 System Settings 页面上运行 `ui-scan --grep "web browser|Ardia" --json --compact`，只返回 2 条结果、252 字节（约 63 个估算 token），3 次运行耗时 0.51–0.83 秒；整窗输出约 10.9 KB。
 
 ### 脚本化输入
 
 ```bash
 ui-act --window-id 251 --steps '[
-  {"click":[2026,52]},
-  {"wait":0.5},
-  {"click":[1844,91]},
-  {"wait":0.8},
-  {"click":[780,118]},
+  {"clickText":"Add"},
+  {"clickText":"Example"},
   {"type":"home"},
-  {"click":[672,405]},
+  {"clickText":"Host"},
   {"type":"localhost"},
-  {"click":[2009,55]},
-  {"wait":1.0}
+  {"clickText":"Save"}
 ]'
 ```
 
-步骤类型：`click`（可加 `"count":3` 三击）、`type`（默认用 Unicode 按键事件输入；`"paste":true` 会临时借用剪贴板并在结束后恢复原来的文本剪贴板）、`key`（`cmd+v`、`escape`、`BackSpace`、`return`、方向键、字母数字），以及按秒计的 `wait`。
+步骤类型：`click`（可加 `"count":3` 三击）、`type`（默认用 Unicode 按键事件输入；`"paste":true` 会临时借用剪贴板并在结束后恢复原来的文本剪贴板）、`key`（`cmd+v`、`escape`、`BackSpace`、`return`、方向键、字母数字），以及按秒计的 `wait`。还有两个内部会调用扫描的步骤，省掉模型在两次调用之间解析坐标：
 
-`ui-act` 会把目标 App 的窗口切到前面并移动鼠标指针，需要“辅助功能”权限，用户正在用鼠标时不要运行。在这台机器上，按窗口定向的 `CGEventPostToPid` 鼠标事件到不了 Flutter 控件，而 global tap 事件可以，所以 `ui-act` 走的是 global event。
+- `{"clickText":"Ardia.app"}` 调用同目录下的 `ui-scan` 对窗口做过滤扫描，轮询等待文字出现（默认 timeout 1.5 秒），然后点击匹配元素的中心。加 `"screen":true` 扫描整个屏幕，这对原生弹出菜单是必需的，因为它们不属于 App 窗口；`"regex":true` 把字符串当作不区分大小写的正则；`"exact":true` 要求全文完全匹配。
+- `{"waitText":"Saved"}` 做同样的轮询，但不点击。
+
+```bash
+# 在已打开的 Desktop & Dock 下拉菜单里选择下一个默认浏览器
+ui-act --window-id 2004 --steps '[
+  {"clickText":"Google Chrome.app"},
+  {"clickText":"Ardia.app","screen":true,"timeout":2}
+]'
+```
+
+`clickText` 和 `waitText` 每次匹配只打印一行简短结果（例如 `clickText "Ardia.app" -> ... scans=1 wall=828ms`），模型看到的是摘要而不是整份扫描数据。在 M1 上实测从 Chrome 切回 Ardia：`ui-act` 内部耗时 **2.0 秒**（含 shell 共 2.48 秒），输出 **213 字节**。
+
+`ui-act` 会把目标 App 的窗口切到前面并移动鼠标指针，需要“辅助功能”权限，用户正在用鼠标时不要运行。在这台机器上，按窗口定向的 `CGEventPostToPid` 鼠标事件到不了 Flutter 控件，而 global tap 事件可以，所以 `ui-act` 走的是 global event。系统确认对话框（比如修改默认浏览器时出现的 `CoreServicesUIAgent`）是带独立 window id 的普通窗口；原生弹出菜单则要用全屏扫描。
 
 ### 作为 Agent Skill 使用
 
@@ -79,17 +92,19 @@ ui-act --window-id 251 --steps '[
 
 ## 开销与速度
 
-在测试机上的测量结果（M1、8 GB、2048×1250 窗口、约 50–52 个元素）：
+在测试机上的测量结果（M1、8 GB、macOS 27.3）：
 
-| 阶段 | 热态耗时 |
+| 阶段/场景 | 热态耗时 |
 |---|---|
 | 抓取窗口 | ~0.2–0.4 s（`screencapture`） |
 | 加载 Core ML 模型 | 30–60 ms |
-| Apple Vision OCR（accurate，en-US/fa-IR） | 200–330 ms |
-| 检测模型推理 | 20–40 ms |
-| `ui-scan` 总计 | 抓图后约 0.25–0.37 s |
+| Apple Vision OCR（accurate，en-US/fa-IR） | 200–500 ms，随文本行数变化 |
+| 检测模型推理 | 20–45 ms |
+| `ui-scan` 合计（抓图后） | ~0.25–0.4 s；一整次调用含抓图约 0.8–1.0 s |
+| System Settings 的 `--grep ... --json --compact` | 0.51–0.83 s（3 次平均 0.62 s），252 B，2/109 个匹配（约 63 token） |
+| System Settings 全屏扫描弹出菜单 | 1.03 s 总共，原始 JSON 13 KB（直接交给模型约 3.2K token） |
 
-约 50 个元素时，文本输出 4.0 KB，JSON 输出 5.7 KB；不会上传任何数据。安装后的磁盘占用：模型 5.2 MB，`ui-scan` 166 KB，`ui-act` 约 84 KB。每次调用都是短生命周期进程，空闲时不占内存。
+约 50 个元素时，文本输出 4.0 KB，JSON 输出 5.7 KB；不会上传任何数据。安装后的磁盘占用：模型 5.2 MB，`ui-scan` 166 KB，`ui-act` 约 84 KB。每次调用都是短生命周期进程，空闲时不占内存。`bench/scan-bench.py` 可重复测量时间、字节数和粗略 token 估算，并输出简洁表格。
 
 冷启动或 Vision 语言资源更新后的第一次 OCR 在这台机器上花了约 27 秒，因为 macOS 要加载语言资源；之后的调用很快。做对时间敏感的工作前先跑一次热扫描。
 
@@ -100,18 +115,20 @@ ui-act --window-id 251 --steps '[
 - 检测模型只输出一个类别（`UIElement`）的候选框，不区分按钮、输入框、标签页，也不判断控件状态。`ui-scan` 只是按几何位置把 OCR 文本贴进框里。
 - 很小或很密的控件可能被合并或漏检。调高 `--min-conf` 可以减少框数量，调低可以找回更多；模型训练输入是 640 px。
 - 检测模型是在 GroundCUA 里 87 个桌面 App 的截图上训练的，网页和移动端布局不在主要分布内，依赖前请先自测。
-- 坐标来自 `screencapture -l` 得到的窗口像素。换用会缩放截图的抓取方式时，框中心坐标会偏。
+- 坐标来自 `screencapture -l` 得到的窗口像素。换用会缩放截图的抓取方式时，中心坐标会偏。
+- 原生弹出菜单（下拉列表、右键菜单）通常是独立窗口或覆盖层，`ui-scan --window-id` / `--app` 抓不到；需要全屏 `ui-scan` 或 `{"clickText":"...","screen":true}`。系统确认对话框如 `CoreServicesUIAgent` 有自己的 window id，可以正常扫描。
 - `--app` 选的是可见的 layer-0 窗口中面积最大的那个，匹配所有者名或标题（不区分大小写）。有多个窗口时用 `--window-id`。
 - `ui-scan` 底层是 Vision OCR，不是多页 PDF 解析器，也不适合手写密集的表单。
 
 ## 文件
 
 - `scripts/ui-scan.swift` — 抓图、Vision OCR、Core ML 检测、合并、文本/JSON 输出。
-- `scripts/ui-act.swift` — 单窗口的点击/输入/按键/等待执行器。
+- `scripts/ui-act.swift` — 单窗口的点击/输入/按键/等待执行器，加上 `clickText`/`waitText` 内部扫描。
 - `scripts/install.sh` — 固定版本下载、校验、编译和安装。
+- `bench/scan-bench.py`、`bench/README.md` — 可重复的时间/字节/token 估算基准。
 - `SKILL.md` — 给 agent 的使用说明和路由规则。
-- `THIRD_PARTY_NOTICES.md` — 模型来源与许可证说明。
 - `README.md`、`README.fa.md`、`README.zh-CN.md` — 英文、波斯文和中文文档。
+- `THIRD_PARTY_NOTICES.md` — 模型来源与许可证说明。
 
 ## 许可证与署名
 

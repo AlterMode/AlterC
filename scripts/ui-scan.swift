@@ -30,6 +30,8 @@ struct Options {
     var compileOnly = false
     var model: String?
     var version = false
+    var grep: String?
+    var compact = false
 }
 func parseArgs() -> Options {
     var o = Options(); var i = 1; let a = CommandLine.arguments
@@ -49,14 +51,18 @@ func parseArgs() -> Options {
         case "--compile-only": o.compileOnly = true
         case "--model": i += 1; if i < a.count { o.model = a[i] }
         case "--version": o.version = true
+        case "--grep": i += 1; if i < a.count { o.grep = a[i] }
+        case "--compact": o.compact = true
         case "--help", "-h":
             print("""
             usage: ui-scan [--app APP | --window-id ID | --image PATH] [--crop x,y,w,h]
-                           [--json] [--min-conf 0.25] [--limit N] [--max-text 120]
-                           [--lang en-US,fa-IR] [--no-ocr] [--no-detect] [--model PATH]
+                           [--json] [--compact] [--grep REGEX] [--min-conf 0.25]
+                           [--limit N] [--max-text 120] [--lang en-US,fa-IR]
+                           [--no-ocr] [--no-detect] [--model PATH]
                            [--compile-only] [--version]
             Prints one line per element: id kind "text" | c=cx,cy | box=x,y,w,h | conf=0.85
-            kind is control (detector box) or text (OCR line not inside a control box).
+            kind is control (detector box) or text (OCR line). control centers follow
+            the text inside the box; horizontally split rows become separate text items.
             """)
             exit(0)
         default: break
@@ -111,6 +117,7 @@ struct Element {
     let kind: String
     let text: String
     let x: Int; let y: Int; let w: Int; let h: Int
+    let cx: Int; let cy: Int
     let conf: Float
 }
 
@@ -176,7 +183,7 @@ let opts = parseArgs()
 let fm = FileManager.default
 
 if opts.version {
-    print("ui-scan 1.0.0")
+    print("ui-scan 1.1.0")
     exit(0)
 }
 
@@ -340,22 +347,68 @@ for (bi, b) in boxes.enumerated() {
     let idxs = boxLines[bi].sorted { a, c in
         lines[a].y != lines[c].y ? lines[a].y < lines[c].y : lines[a].x < lines[c].x
     }
+    if idxs.isEmpty {
+        elements.append(Element(kind: "control", text: "", x: b.x, y: b.y, w: b.w, h: b.h,
+                                cx: b.x + b.w / 2, cy: b.y + b.h / 2, conf: b.conf))
+        continue
+    }
+    // If a box spans several horizontally separated text items (label + value,
+    // two columns), keep each text center clickable instead of one misleading
+    // box-center control.
+    var minCx = Int.max, maxCx = Int.min
+    for i in idxs {
+        let c = lines[i].x + lines[i].w / 2
+        minCx = min(minCx, c); maxCx = max(maxCx, c)
+    }
+    let horizontalSpread = Double(maxCx - minCx)
+    if idxs.count >= 2 && horizontalSpread > max(60.0, 0.30 * Double(b.w)) {
+        for i in idxs {
+            let l = lines[i]
+            elements.append(Element(kind: "text", text: truncate(l.text, opts.maxText),
+                                    x: l.x, y: l.y, w: l.w, h: l.h,
+                                    cx: l.x + l.w / 2, cy: l.y + l.h / 2, conf: l.conf))
+        }
+        continue
+    }
     var seen = Set<String>()
     var parts: [String] = []
+    var sumCx = 0, sumCy = 0
     for i in idxs {
-        let t = lines[i].text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let l = lines[i]
+        let t = l.text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !t.isEmpty && !seen.contains(t) { seen.insert(t); parts.append(t) }
+        sumCx += l.x + l.w / 2
+        sumCy += l.y + l.h / 2
     }
     let text = truncate(parts.joined(separator: " / "), opts.maxText)
-    elements.append(Element(kind: "control", text: text, x: b.x, y: b.y, w: b.w, h: b.h, conf: b.conf))
+    // Anchor text-bearing controls on the text they contain; a wide row box or a
+    // dropdown row often has dead space at its geometric center.
+    let cx = sumCx / max(1, idxs.count)
+    let cy = sumCy / max(1, idxs.count)
+    elements.append(Element(kind: "control", text: text, x: b.x, y: b.y, w: b.w, h: b.h,
+                            cx: cx, cy: cy, conf: b.conf))
 }
 for (li, line) in lines.enumerated() where !assigned[li] {
-    elements.append(Element(kind: "text", text: truncate(line.text, opts.maxText), x: line.x, y: line.y, w: line.w, h: line.h, conf: line.conf))
+    elements.append(Element(kind: "text", text: truncate(line.text, opts.maxText),
+                            x: line.x, y: line.y, w: line.w, h: line.h,
+                            cx: line.x + line.w / 2, cy: line.y + line.h / 2, conf: line.conf))
 }
 elements.sort { a, b in
     if a.y != b.y { return a.y < b.y }
     if a.x != b.x { return a.x < b.x }
     return a.kind < b.kind
+}
+let totalBeforeFilter = elements.count
+if let pattern = opts.grep {
+    do {
+        let regex = try NSRegularExpression(pattern: pattern, options: [.caseInsensitive])
+        elements = elements.filter { e in
+            let range = NSRange(e.text.startIndex..<e.text.endIndex, in: e.text)
+            return regex.firstMatch(in: e.text, options: [], range: range) != nil
+        }
+    } catch {
+        fail("bad --grep regex: \(error)")
+    }
 }
 if opts.limit > 0 && elements.count > opts.limit { elements = Array(elements.prefix(opts.limit)) }
 
@@ -366,21 +419,28 @@ func jsonString(_ s: String) -> String {
 }
 
 let scanMs = ocrMs + detectMs
+let matchNote = opts.grep == nil ? "" : " matched=\(elements.count)/\(totalBeforeFilter)"
 if opts.json {
-    var out = "{\"width\":\(W),\"height\":\(H),\"ms\":{\"capture\":\(capMs),\"load\":\(loadMs),\"ocr\":\(ocrMs),\"detect\":\(detectMs)},\"elements\":["
+    var out = "{\"width\":\(W),\"height\":\(H),\"ms\":{\"capture\":\(capMs),\"load\":\(loadMs),\"ocr\":\(ocrMs),\"detect\":\(detectMs)},\"count\":\(elements.count),\"total\":\(totalBeforeFilter),\"elements\":["
     for (i, e) in elements.enumerated() {
         if i > 0 { out += "," }
-        let cx = e.x + e.w / 2, cy = e.y + e.h / 2
-        out += "{\"i\":\(i + 1),\"kind\":\"\(e.kind)\",\"text\":\(jsonString(e.text)),\"center\":[\(cx),\(cy)],\"box\":[\(e.x),\(e.y),\(e.w),\(e.h)],\"conf\":\(String(format: "%.2f", e.conf))}"
+        if opts.compact {
+            out += "{\"i\":\(i + 1),\"kind\":\"\(e.kind)\",\"text\":\(jsonString(e.text)),\"center\":[\(e.cx),\(e.cy)]}"
+        } else {
+            out += "{\"i\":\(i + 1),\"kind\":\"\(e.kind)\",\"text\":\(jsonString(e.text)),\"center\":[\(e.cx),\(e.cy)],\"box\":[\(e.x),\(e.y),\(e.w),\(e.h)],\"conf\":\(String(format: "%.2f", e.conf))}"
+        }
     }
     out += "]}"
     print(out)
 } else {
-    print("# \(header) \(W)x\(H) \(elements.count) elements scan=\(String(format: "%.2f", Double(scanMs) / 1000.0))s (ocr=\(ocrMs)ms detect=\(detectMs)ms detect=\(detectStatus))")
+    print("# \(header) \(W)x\(H) \(elements.count) elements\(matchNote) scan=\(String(format: "%.2f", Double(scanMs) / 1000.0))s (ocr=\(ocrMs)ms detect=\(detectMs)ms detect=\(detectStatus))")
     for (i, e) in elements.enumerated() {
-        let cx = e.x + e.w / 2, cy = e.y + e.h / 2
         let q = e.text.isEmpty ? "" : " " + jsonString(e.text)
-        print("\(i + 1) \(e.kind)\(q) | c=\(cx),\(cy) | box=\(e.x),\(e.y),\(e.w),\(e.h) | conf=\(String(format: "%.2f", e.conf))")
+        if opts.compact {
+            print("\(i + 1) \(e.kind)\(q) | c=\(e.cx),\(e.cy)")
+        } else {
+            print("\(i + 1) \(e.kind)\(q) | c=\(e.cx),\(e.cy) | box=\(e.x),\(e.y),\(e.w),\(e.h) | conf=\(String(format: "%.2f", e.conf))")
+        }
     }
 }
 FileHandle.standardError.write(String(format: "ui-scan capture=%dms load=%dms ocr=%dms detect=%dms status=%@\n", capMs, loadMs, ocrMs, detectMs, detectStatus).data(using: .utf8)!)
