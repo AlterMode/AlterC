@@ -53,4 +53,22 @@ Notes from the run:
 - Finder enters rename mode for a new folder immediately after `cmd+shift+n`; paste the name right away (`"paste":true`) and then press Return. Unicode key typing did not land in the Finder rename field, and pressing Return before typing committed the default `untitled folder` name. Those two failed setup folders were removed through Finder before the clean run; items moved to Trash were left there rather than emptying the user's Trash.
 - `cmd+up` leaves the child folder selected in the parent window, so the next `cmd+delete` removes the middle folder and then the outer one one by one without scanning again.
 
+## Utterfinch: hidden menu-bar window and a persisted switch
+
+Utterfinch (`com.utterfinch.mac`, `LSUIElement=true`, version 0.1.0) is a menu-bar app. After `open -a Utterfinch` its main window `w-2114` (1120×810) exists in `CGWindowListCopyWindowInfo([.optionAll])` but has no on-screen flag: `ui-scan --app Utterfinch` fails with “no capturable window”, while `ui-scan --window-id` still reads it through `screencapture -l`. Global pointer clicks from `ui-act` went to the desktop/Finder instead; native accessibility on the app (snapshot + click element ref) opened Settings and toggled the switch even while the window was off-screen. This is the case where AX is the right layer and `ui-scan` is the text/verification layer.
+
+| step | wall | output / result |
+|---|---:|---|
+| first launch (`open -a`) to capturable window list entry | 1.54 s | — |
+| `ui-scan --window-id 2114 --json --compact` (home) | 1.01 s (capture 391 ms, load 53 ms, OCR 463 ms, detect 17 ms) | 3,327 B, 48 elements |
+| AX snapshot + click `Settings` | click result 833 ms; Settings switch visible in 1.34 s | switch `Help improve Persian speech` value `0` |
+| AX click switch ON | 0.93 s including 0.5 s settle | value `1`, states `checked`; click result 429 B |
+| quit, relaunch (`osascript quit` + `open -a`) | quit 0.98 s; launch to AX home 1.44 s | new window id `w-2155` |
+| AX click `Settings` and check switch | 1.34 s | value still `1`, `checked` — ON persisted |
+| AX click switch OFF | 1.19 s including 0.5 s settle | value `0`; click result 429 B |
+| quit, relaunch, open Settings and check again | quit 0.98 s; launch 1.51 s; Settings 1.33 s | value still `0` — OFF persisted |
+| `ui-scan --window-id 2165 --grep "Help improve Persian speech" --json --compact` | 0.86 s (capture 289 ms, load 75 ms, OCR 454 ms, detect 20 ms) | 295 B, 1 of 57 elements; row text includes the 7-day local recording note |
+
+The two toggles, two Settings opens, four launch/quit cycles and final scan ran in roughly 12–13 seconds of tool time once the window/ref discovery was solved. Each `agent-desktop click` result is 429 bytes (~107 estimated tokens); AX snapshots were parsed inside the shell script and not pasted into the model context. `ui-scan` reading was useful for locating and verifying the text row, but cannot press a switch in an off-screen window.
+
 These numbers are a snapshot, not a guarantee. Screen size, number of OCR lines, whether the Vision language assets are hot, and whether the app is already frontmost all move the result.
