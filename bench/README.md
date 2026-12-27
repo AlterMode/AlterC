@@ -33,4 +33,24 @@ On the same page, with `ui-act` 1.1.0 `clickText` and full-screen polling for th
 
 Each `clickText` found its match in one `ui-scan` pass (~0.77–0.84 s including scan and click). The earlier manual flow spent 3.55 s and three tool outputs on the same dropdown step because the menu had to be found with a separate full-screen scan and parsed by the agent.
 
+## Finder flow: three nested folders, then delete one by one
+
+Finder window on Desktop (1546×1249, window `2062`), macOS 27.3 on M1, 2026-12-28. The Desktop had no `folder x` before the run. Folders were created and removed only through Finder (`cmd+shift+n`, clipboard paste of `folder x`, `cmd+o`, `cmd+delete`, `cmd+up`); filesystem checks were read-only verification. Total `ui-act` elapsed is the timer printed by `ui-act`; wall includes process startup and the outer Python wrapper.
+
+| phase | wall | `ui-act` elapsed | `ui-act` steps | output bytes |
+|---|---:|---:|---:|---:|
+| open Finder window at Desktop | 1.68 s | — | — | — |
+| initial `ui-scan --window-id 2062 --json --compact` | 1.10 s | — | — | 7,641 B (115 elements) |
+| create three nested `folder x` (two `cmd+o` navigations; last folder left selected) | 6.43 s | 6.01 s | 22 | 47 B |
+| delete inner `folder x` (`cmd+delete`) | 1.01 s | 0.58 s | 2 | 45 B |
+| go up, delete middle `folder x` (`cmd+up`, `cmd+delete`) | 1.57 s | 1.09 s | 4 | 46 B |
+| go up, delete outer `folder x` (`cmd+up`, `cmd+delete`) | 1.58 s | 1.11 s | 4 | 46 B |
+| final `ui-scan --grep '^folder x$' --json --compact` | 0.71 s | — | — | 118 B (0 of 132 elements) |
+
+Create plus three deletes took **10.6 s wall** (8.8 s inside `ui-act`), and their model-visible stdout was **184 bytes total (~46 estimated tokens)**. The final scan confirmed no `folder x` left on Desktop (window title returned to `Desktop`).
+
+Notes from the run:
+- Finder enters rename mode for a new folder immediately after `cmd+shift+n`; paste the name right away (`"paste":true`) and then press Return. Unicode key typing did not land in the Finder rename field, and pressing Return before typing committed the default `untitled folder` name. Those two failed setup folders were removed through Finder before the clean run; items moved to Trash were left there rather than emptying the user's Trash.
+- `cmd+up` leaves the child folder selected in the parent window, so the next `cmd+delete` removes the middle folder and then the outer one one by one without scanning again.
+
 These numbers are a snapshot, not a guarantee. Screen size, number of OCR lines, whether the Vision language assets are hot, and whether the app is already frontmost all move the result.
