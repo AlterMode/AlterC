@@ -9,6 +9,7 @@
 // {"key":"cmd+a"} key combo, {"wait":0.5} seconds. No daemon, no state kept.
 import Foundation
 import AppKit
+import ApplicationServices
 import CoreGraphics
 
 struct Step {
@@ -58,8 +59,12 @@ guard let wid = windowID, let raw = stepsText else { fail("need --window-id and 
 let (pid, bounds) = findWindow(id: wid)
 let winX = bounds.origin.x, winY = bounds.origin.y
 let source = CGEventSource(stateID: .hidSystemState)
+// Bring the target app to the front. NSRunningApplication.activate alone did not
+// make System Settings frontmost on macOS 27; AX frontmost + open fallback does.
+let axApp = AXUIElementCreateApplication(pid)
+AXUIElementSetAttributeValue(axApp, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
 NSRunningApplication(processIdentifier: pid)?.activate(options: [.activateAllWindows])
-usleep(250000)
+usleep(300000)
 
 func postKey(_ keyCode: CGKeyCode, flags: CGEventFlags = []) {
     let down = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true)
