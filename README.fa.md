@@ -2,7 +2,7 @@
 
 [English](README.md) | [فارسی](README.fa.md) | [简体中文](README.zh-CN.md)
 
-ابزار محلی خواندن متن و پیدا کردن کنترل‌ها برای ایجنت‌های GUI روی macOS. `ui-scan` با Apple Vision OCR و یک دتکتور Core ML حدوداً ۵.۲ مگابایتی، پنجره را می‌خواند و یک لیست فشرده از المان‌ها با مرکز، باکس و متن می‌دهد. `ui-act` یک لیست JSON از کلیک، تایپ، کلید و حتی `clickText`/`waitText` (اسکن و پیدا کردن متن و کلیک روی مرکز آن) را روی همان پنجره اجرا می‌کند تا یک فلوی روتین در یک فراخوانی شل تمام شود؛ بدون فرستادن اسکرین‌شات به مدل یا اجرای سرویس دائمی.
+ابزار محلی خواندن متن، پیدا کردن کنترل‌ها و دسترسی‌پذیری بومی برای ایجنت‌های GUI روی macOS. `ui-scan` با Apple Vision OCR و یک دتکتور Core ML حدوداً ۵.۲ مگابایتی، پنجره را می‌خواند و یک لیست فشرده از المان‌ها با مرکز، باکس و متن می‌دهد. `ui-act` یک لیست JSON از کلیک، تایپ، کلید، wait و اسکن‌های داخلی (`clickText`, `waitText`, `waitTitle`) را روی همان پنجره اجرا می‌کند. `ui-ax` روی دسترسی‌پذیری بومی کار می‌کند (حتی برای پنجره‌های off-screen اپ‌های menu-bar) و `ui-app` باز و بسته کردن و فعال‌سازی اپ را با انتظار واقعی برای آماده‌شدن انجام می‌دهد. فلوی روتین در یک فراخوانی شل تمام می‌شود؛ بدون فرستادن اسکرین‌شات به مدل یا اجرای سرویس دائمی.
 
 روی Apple M1 با ۸ گیگابایت رم و macOS 27.3 ساخته و تست شده. فقط روی macOS با پردازندهٔ Apple silicon اجرا می‌شود.
 
@@ -16,7 +16,7 @@ cd local-eyes
 ./scripts/install.sh
 ```
 
-نصاب دو باینری `ui-scan` و `ui-act` را در `~/.local/bin` می‌سازد، مدل Apache-2.0 مربوط به [`kageroumado/rocuronium-ui-detector`](https://huggingface.co/kageroumado/rocuronium-ui-detector) را روی commit ثابت `ea555c18` از Hugging Face دانلود می‌کند، SHA-256 فایل‌ها را چک می‌کند، برای Core ML کامپایل می‌کند و فقط `~/.local/share/local-eyes/model.mlmodelc` (۵.۲ مگابایت) را نگه می‌دارد. هیچ launch agent، daemon یا پروسهٔ پس‌زمینه‌ای نصب نمی‌شود.
+نصاب چهار باینری `ui-scan`، `ui-act`، `ui-ax` و `ui-app` را در `~/.local/bin` می‌سازد، مدل Apache-2.0 مربوط به [`kageroumado/rocuronium-ui-detector`](https://huggingface.co/kageroumado/rocuronium-ui-detector) را روی commit ثابت `ea555c18` از Hugging Face دانلود می‌کند، SHA-256 فایل‌ها را چک می‌کند، برای Core ML کامپایل می‌کند و فقط `~/.local/share/local-eyes/model.mlmodelc` (۵.۲ مگابایت) را نگه می‌دارد. هیچ launch agent، daemon یا پروسهٔ پس‌زمینه‌ای نصب نمی‌شود.
 
 ## استفاده
 
@@ -36,6 +36,14 @@ ui-scan --app "Server Box" --crop 700,60,1348,1190 --json
 # فقط المان‌های لازم، با JSON فشرده یا خطوط کوتاه
 ui-scan --window-id 251 --grep "save|add" --json --compact
 ui-scan --grep "Ardia" --compact
+
+# دسترسی‌پذیری بومی و چرخهٔ عمر اپ (برای پنجره‌های off-screen هم کار می‌کند)
+ui-ax windows --app Utterfinch
+ui-ax dump --app Utterfinch --role switch
+ui-ax click --app Utterfinch --role button --name Settings
+ui-ax wait --app Utterfinch --role switch --name "Help improve Persian speech" --value 1 --timeout 2
+ui-app launch "/Applications/Utterfinch.app" --wait-ax
+ui-app quit "/Applications/Utterfinch.app"
 ```
 
 نمونهٔ خروجی از پنجرهٔ ۲۰۴۸×۱۲۵۰ در ServerBox:
@@ -69,7 +77,7 @@ ui-act --window-id 251 --steps '[
 ]'
 ```
 
-مرحله‌ها: `click` (اختیاری با `"count":3` برای سه‌کلیک)، `type` (پیش‌فرض رویدادهای کلید Unicode؛ با `"paste":true` از کلیپ‌بورد موقت استفاده می‌کند و متن قبلی را برمی‌گرداند)، `key` (`cmd+v`, `escape`, `BackSpace`, `return`, جهت‌ها، حروف و اعداد)، و `wait` بر حسب ثانیه. دو مرحله خودشان اسکن می‌کنند تا لازم نباشد مدل بین نوبت‌ها مختصات را parse کند:
+مرحله‌ها: `click` (اختیاری با `"count":3` برای سه‌کلیک)، `type` (پیش‌فرض paste با کلیپ‌بورد موقت و بازگرداندن متن قبلی کلیپ‌بورد؛ برای رویدادهای Unicode از `"mode":"unicode"` یا `"paste":false` استفاده کن — این پیش‌فرض مهم است چون فیلد rename فایندر رویدادهای Unicode مصنوعی را نمی‌پذیرفت)، `fill` (alias صریح برای paste)، `key` (`cmd+v`, `escape`, `BackSpace`, `return`, جهت‌ها، حروف و اعداد)، `wait` بر حسب ثانیه، و `waitTitle` (poll روی عنوان پنجره تا ظاهر شدن متن؛ بعد از ناوبری در Finder مفید است). دو مرحله خودشان اسکن می‌کنند تا لازم نباشد مدل بین نوبت‌ها مختصات را parse کند:
 
 - `{"clickText":"Ardia.app"}` با `ui-scan` کنار خودش پنجره را اسکن می‌کند، تا ظاهر شدن متن با polling صبر می‌کند (timeout پیش‌فرض ۱.۵ ثانیه) و روی مرکز نتیجهٔ پیدا‌شده کلیک می‌کند. با `"screen":true` کل صفحه اسکن می‌شود؛ این حالت برای منوهای popup بومی لازم است چون جزو پنجرهٔ اپ نیستند. `"regex":true` الگو را regex بدون حساسیت به حروف می‌گیرد و `"exact":true` تطبیق کامل متن می‌خواهد.
 - `{"waitText":"Saved"}` همان polling را بدون کلیک انجام می‌دهد.
@@ -85,6 +93,19 @@ ui-act --window-id 2004 --steps '[
 `clickText` و `waitText` برای هر نتیجه یک خط کوتاه چاپ می‌کنند (مثلاً `clickText "Ardia.app" -> ... scans=1 wall=828ms`)، پس مدل خلاصه را می‌بیند نه کل خروجی اسکن را. در یک تست واقعی روی M1، جابه‌جایی Chrome به Ardia از همین منو **۲.۰s داخل `ui-act` (۲.۴۸s کل)** طول کشید و **۲۱۳ بایت** خروجی داشت.
 
 `ui-act` اپ هدف را جلو می‌آورد و اشاره‌گر را حرکت می‌دهد. به Accessibility نیاز دارد و موقع استفادهٔ کاربر از ماوس نباید اجرا شود. در این محیط، رویدادهای ماوس `CGEventPostToPid` که پنجره‌محور بودند به ویجت‌های Flutter نمی‌رسیدند، ولی رویدادهای global tap می‌رسیدند؛ به همین دلیل `ui-act` از global event استفاده می‌کند. دیالوگ‌های تأیید سیستمی (مثل `CoreServicesUIAgent` هنگام تغییر مرورگر پیش‌فرض) پنجرهٔ عادی با window id خودشان هستند؛ منوهای popup باید full-screen اسکن شوند.
+
+### دسترسی‌پذیری بومی (AX) و پنجره‌های مخفی
+
+اول بر اساس لایهٔ دسترسی‌پذیری مسیر را انتخاب کن: اگر اپ درخت AX بومی و غنی دارد (Finder، System Settings و Utterfinch در تست‌ها)، `ui-ax`/`ui-app` بهتر است؛ بدون OCR کار می‌کند، روی مقدار دقیق صبر می‌کند و وقتی پنجرهٔ یک menu-bar app خارج از صفحه است هم عمل می‌کند. دستورهای `ui-ax`:
+
+- `windows --app NAME` همهٔ پنجره‌ها را با id، مختصات، عنوان و `onscreen=0/1` لیست می‌کند؛
+- `dump --app NAME [--role R] [--name S] [--value V] [--json]` نودهای AX منطبق را چاپ می‌کند؛ نقش `switch` با تیک‌های `AXCheckBox` خام هم تطبیق داده می‌شود؛
+- `click --app NAME [--role R] --name S [--exact] [--index N]` روی نتیجه AXPress می‌زند؛
+- `set --app NAME ... --value V` تلاش می‌کند مقدار AXValue را ست کند؛
+- `wait --app NAME ... [--value V] [--timeout 2]` هر ۵۰ms poll می‌کند تا نود وجود داشته باشد و مقدارش بخواند (روی سوییچ Utterfinch بعد از launch حدود ۶۹–۸۹ms اندازه‌گیری شد)؛
+- `ui-app launch PATH --wait-ax` منتظر آماده‌شدن process و AX می‌ماند، `ui-app quit PATH` اگر `terminate()` تمام نشود از Apple Event استاندارد استفاده می‌کند، و `ui-app status NAME` pid، bundle، وضعیت AX و on-screen بودن پنجره را می‌دهد.
+
+اگر پنجره off-screen است، کلیک‌های pointer به آن نمی‌رسند. برای کنترل‌های native از `ui-ax` و برای خواندن متن فقط از `ui-scan --window-id` استفاده کن (`screencapture -l` پنجرهٔ مخفی را می‌گیرد). `ui-scan --app` الان اگر پنجرهٔ on-screen پیدا نکند با یک warning به بزرگ‌ترین پنجرهٔ layer-0 خارج از صفحه fallback می‌کند.
 
 ### استفاده به‌عنوان Agent Skill
 
@@ -104,11 +125,11 @@ ui-act --window-id 2004 --steps '[
 | `--grep ... --json --compact` روی System Settings | ۰.۵۱–۰.۸۳s (میانگین ۰.۶۲s در ۳ اجرا)، ۲۵۲B، ۲ از ۱۰۹ المان (~۶۳ توکن) |
 | منوی popup تمام‌صفحه در System Settings | ۱.۰۳s کل، ۱۳KB خام (اگر مستقیم به مدل برود ~۳.۲K توکن) |
 
-خروجی حدود ۵۰ المان در ServerBox، ۴.۰KB متن یا ۵.۷KB JSON است؛ چیزی آپلود نمی‌شود. حجم روی دیسک بعد از نصب: ۵.۲MB مدل، ۱۶۶KB برای `ui-scan` و حدود ۸۴KB برای `ui-act`. هر اجرا یک پروسهٔ کوتاه‌عمر است، پس RAM بیکاری صفر است. اسکریپت `bench/scan-bench.py` همین زمان‌ها و حجم/تخمین توکن را چند بار تکرار و به‌صورت جدول کوچک چاپ می‌کند.
+خروجی حدود ۵۰ المان در ServerBox، ۴.۰KB متن یا ۵.۷KB JSON است؛ چیزی آپلود نمی‌شود. حجم روی دیسک بعد از نصب: ۵.۲MB مدل و چهار باینری کوچک Swift (هرکدام حدود ۸۴–۱۶۹KB). هر اجرا یک پروسهٔ کوتاه‌عمر است، پس RAM بیکاری صفر است. `bench/scan-bench.py` زمان اسکن و `bench/flow-bench.py` فلوی چندمرحله‌ای را از فایل JSON می‌سنجد و wall، elapsed، بایت و تخمین توکن را چاپ می‌کند.
 
 اولین OCR بعد از بوت یا به‌روزرسانی زبان‌های Vision روی دستگاه تست حدود ۲۷ ثانیه طول کشید چون macOS منابع زبانی را لود می‌کرد؛ فراخوانی‌های بعدی سریع بودند. قبل از کار زمان‌حساس یک اسکن گرم انجام بده.
 
-در فلوی افزودن سرور ServerBox، حدود ۱۶۰ ثانیه از ۱۸۴ ثانیه صرف رفت‌وبرگشت بین نوبت‌های مدل شد، نه اجرای ابزار. اجرای اسکریپتی همین جور فلوی با `ui-act` و یک اسکن در هر تغییر صفحه، بیشتر آن نوبت‌ها را حذف می‌کند و خود کار UI چند ثانیه است.
+در فلوی افزودن سرور ServerBox، حدود ۱۶۰ ثانیه از ۱۸۴ ثانیه صرف رفت‌وبرگشت بین نوبت‌های مدل شد، نه اجرای ابزار. اجرای اسکریپتی با helperها بیشتر آن نوبت‌ها را حذف می‌کند؛ اندازه‌گیری بعد از تغییرات 1.2.0: فلوی launch/Settings/toggle/quit/relaunch/تأیید ماندگاری Utterfinch **۴.۸۱ ثانیه wall** و **۵۱۱ بایت (~۱۲۸ توکن تخمینی)** خروجی فازها داشت؛ و فلوی Finder برای ساخت سه پوشهٔ تو در تو و حذف یکی‌یکی از **۱۰.۶ ثانیه به ۸.۹۵ ثانیه wall** رسید (ساخت ۵.۶۴s، حذف ۳.۳۱s، مجموعاً ۲۸۲ بایت) با پیش‌فرض paste و `waitTitle`.
 
 ## محدودیت‌ها
 
@@ -117,15 +138,18 @@ ui-act --window-id 2004 --steps '[
 - دتکتور روی اسکرین‌شات‌های دسکتاپ از ۸۷ اپ در GroundCUA آموزش دیده. وب‌صفحه‌ها و لایه‌های موبایل بیرون توزیع اصلی‌اش هستند؛ قبل از اتکا باید تست شوند.
 - مختصات، پیکسل‌های پنجره از `screencapture -l` هستند. اگر روش گرفتن تصویر دیگری مقیاس‌بندی اعمال کند، مرکزها جابه‌جا می‌شوند.
 - منوهای popup بومی (منوی dropdown، context menu) معمولاً جزو پنجرهٔ اپ نیستند و با `ui-scan --window-id` / `--app` دیده نمی‌شوند؛ باید full-screen `ui-scan` گرفت یا از `{"clickText":"...","screen":true}` استفاده کرد. دیالوگ‌های سیستمی مثل `CoreServicesUIAgent` window id جداگانه و قابل‌اسکن دارند.
-- `--app` بزرگ‌ترین پنجرهٔ layer-0 قابل‌مشاهده را انتخاب می‌کند که نام سازنده یا عنوانش با نام داده‌شده (بدون حساسیت به حروف بزرگ/کوچک) بخواند. وقتی چند پنجره هست `--window-id` بده.
+- اپ‌های menu-bar (`LSUIElement=true`، مثل Utterfinch) ممکن است با پنجرهٔ اصلی off-screen اجرا شوند. `ui-scan --app` با warning به بزرگ‌ترین پنجرهٔ layer-0 خارج از صفحه fallback می‌کند؛ `ui-ax windows` وضعیت `onscreen=0/1` را نشان می‌دهد. برای کنترل‌های native از `ui-ax` و برای متن از `ui-scan --window-id` استفاده کن؛ کلیک‌های pointer به پنجرهٔ off-screen نمی‌رسند.
+- `--app` بزرگ‌ترین پنجرهٔ layer-0 قابل‌مشاهده را انتخاب می‌کند که نام سازنده یا عنوانش با نام داده‌شده (بدون حساسیت به حروف بزرگ/کوچک) بخواند؛ اگر هیچ پنجرهٔ on-screen نباشد، به بزرگ‌ترین پنجرهٔ layer-0 خارج از صفحه (ارتفاع ≥ ۱۰۰) برمی‌گردد. وقتی چند پنجره هست `--window-id` بده.
 - `ui-scan` با Vision OCR متن می‌خواند؛ برای PDF چندصفحه‌ای یا فرم‌های پرشده با دست‌خط، پارسر سند نیست.
 
 ## فایل‌ها
 
 - `scripts/ui-scan.swift` — گرفتن تصویر، Vision OCR، دتکتور Core ML، ادغام هوشمند، خروجی متن/JSON.
-- `scripts/ui-act.swift` — کلیک/تایپ/کلید/wait به‌علاوهٔ `clickText`/`waitText` با اسکن داخلی.
-- `scripts/install.sh` — دانلود پین‌شده، بررسی checksum، کامپایل.
-- `bench/scan-bench.py` و `bench/README.md` — بنچمارک زمان/حجم/تخمین توکن.
+- `scripts/ui-act.swift` — کلیک/تایپ/کلید/wait/waitTitle به‌علاوهٔ `clickText`/`waitText` با اسکن داخلی.
+- `scripts/ui-ax.swift` — کنترل بومی AX (`windows`, `dump`, `click`, `set`, `wait`) شامل پنجره‌های off-screen.
+- `scripts/ui-app.swift` — launch/quit/activate/status با انتظار واقعی برای آماده‌شدن.
+- `scripts/install.sh` — دانلود پین‌شده، بررسی checksum، کامپایل چهار باینری.
+- `bench/scan-bench.py`، `bench/flow-bench.py` و `bench/README.md` — بنچمارک زمان/حجم/تخمین توکن برای اسکن و فلوی چندمرحله‌ای.
 - `SKILL.md` — دستورات مخصوص ایجنت و قواعد مسیریابی.
 - `README.md`, `README.fa.md`, `README.zh-CN.md` — راهنما به انگلیسی، فارسی و چینی.
 - `THIRD_PARTY_NOTICES.md` — منبع مدل و لایسنس‌ها.

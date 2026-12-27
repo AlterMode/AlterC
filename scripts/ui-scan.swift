@@ -78,9 +78,9 @@ func fail(_ msg: String) -> Never {
 func expandPath(_ p: String) -> String {
     NSString(string: p).expandingTildeInPath
 }
-func findWindow(app: String) -> (id: Int, pid: Int, title: String, bounds: CGRect) {
-    let opts: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
-    guard let list = CGWindowListCopyWindowInfo(opts, kCGNullWindowID) as? [[String: Any]] else { fail("no window list") }
+func pickWindow(app: String, onScreenOnly: Bool) -> (id: Int, pid: Int, title: String, bounds: CGRect)? {
+    let opts: CGWindowListOption = onScreenOnly ? [.optionOnScreenOnly, .excludeDesktopElements] : [.optionAll]
+    guard let list = CGWindowListCopyWindowInfo(opts, kCGNullWindowID) as? [[String: Any]] else { return nil }
     let target = app.lowercased()
     var best: (Int, Int, String, CGRect)? = nil
     for w in list {
@@ -100,8 +100,17 @@ func findWindow(app: String) -> (id: Int, pid: Int, title: String, bounds: CGRec
             best = (id, pid, name.isEmpty ? owner : name, rect)
         }
     }
-    guard let hit = best else { fail("no capturable window for app '\(app)' (hidden or not running?)") }
-    return hit
+    return best
+}
+func findWindow(app: String) -> (id: Int, pid: Int, title: String, bounds: CGRect, onScreen: Bool) {
+    if let hit = pickWindow(app: app, onScreenOnly: true) {
+        return (hit.id, hit.pid, hit.title, hit.bounds, true)
+    }
+    if let hit = pickWindow(app: app, onScreenOnly: false) {
+        FileHandle.standardError.write("ui-scan: no on-screen window for app '\(app)'; using off-screen window id=\(hit.id) (screencapture -l; pointer clicks may not reach it)\n".data(using: .utf8)!)
+        return (hit.id, hit.pid, hit.title, hit.bounds, false)
+    }
+    fail("no capturable window for app '\(app)' (hidden or not running?); try ui-ax windows --app '\(app)'")
 }
 
 struct Box {
@@ -183,7 +192,7 @@ let opts = parseArgs()
 let fm = FileManager.default
 
 if opts.version {
-    print("ui-scan 1.1.0")
+    print("ui-scan 1.2.0")
     exit(0)
 }
 
@@ -214,6 +223,7 @@ if let path = opts.image {
         let win = findWindow(app: app)
         capArgs += ["-l", String(win.id), tmp]
         header = "window \(win.title) id=\(win.id) bounds=\(Int(win.bounds.width))x\(Int(win.bounds.height))"
+        if !win.onScreen { header += " offscreen=1" }
     } else if let wid = opts.windowID {
         capArgs += ["-l", String(wid), tmp]
         header = "window id=\(wid)"

@@ -1,11 +1,12 @@
 # Benchmarks
 
-`scan-bench.py` runs `ui-scan` several times and prints wall time, `ui-scan` stage times, element counts, output bytes and a rough token estimate (`bytes / 4`). It prints only the summary table; raw scan JSON stays inside the script.
+`scan-bench.py` runs `ui-scan` several times and prints wall time, `ui-scan` stage times, element counts, output bytes and a rough token estimate (`bytes / 4`). It prints only the summary table; raw scan JSON stays inside the script. `flow-bench.py --file flow.json` does the same for a JSON list of command phases (for example `ui-ax`, `ui-app` and `ui-act` steps); see its docstring for the flow format and the 1.2.0 section below for a full example.
 
 ```bash
 ./bench/scan-bench.py --window-id 2004 --grep "web browser|Ardia" --compact --runs 5
 ./bench/scan-bench.py --app "System Settings" --runs 5
 ./bench/scan-bench.py --window-id 2004 --json
+./bench/flow-bench.py --file flow.json
 ```
 
 `est_tokens` is a rough estimate for tool output only. It does not include the model's reasoning tokens, the shell command echo, or the agent's own turns.
@@ -70,5 +71,43 @@ Utterfinch (`com.utterfinch.mac`, `LSUIElement=true`, version 0.1.0) is a menu-b
 | `ui-scan --window-id 2165 --grep "Help improve Persian speech" --json --compact` | 0.86 s (capture 289 ms, load 75 ms, OCR 454 ms, detect 20 ms) | 295 B, 1 of 57 elements; row text includes the 7-day local recording note |
 
 The two toggles, two Settings opens, four launch/quit cycles and final scan ran in roughly 12–13 seconds of tool time once the window/ref discovery was solved. Each `agent-desktop click` result is 429 bytes (~107 estimated tokens); AX snapshots were parsed inside the shell script and not pasted into the model context. `ui-scan` reading was useful for locating and verifying the text row, but cannot press a switch in an off-screen window.
+
+## 1.2.0 measured improvements: AX layer, lifecycle waits, paste default, waitTitle
+
+`bench/flow-bench.py` runs a JSON list of command phases and prints wall, elapsed, stdout bytes and a rough token estimate. The 1.2.0 changes add `ui-ax` (native AX dump/click/set/wait/windows), `ui-app` (launch/quit/activate/status with real readiness waits), `ui-act` default clipboard paste + `waitTitle`, and `ui-scan --app` fallback for off-screen windows.
+
+### Utterfinch full persistence flow (launch → Settings → verify ON → toggle OFF → verify → quit → relaunch → verify OFF)
+
+Run with `bench/flow-bench.py` on the same app/machine. Starting state was ON (from the previous test) so the relaunch verified that ON persisted, then the switch was turned OFF and OFF persistence was verified after the second relaunch.
+
+| phase | wall | tool output |
+|---|---:|---|
+| `ui-app launch /Applications/Utterfinch.app --wait-ax` | 1.21 s | 77 B |
+| `ui-ax click --app Utterfinch --role button --name Settings` | 1.10 s | 33 B |
+| `ui-ax wait ... --role switch --name "Help improve Persian speech" --value 1` | 0.13 s (waited 89 ms) | 69 B |
+| `ui-ax click ... --role switch --name "Help improve Persian speech"` | 0.34 s | 54 B |
+| `ui-ax wait ... --value 0` | 0.10 s (waited 71 ms) | 69 B |
+| `ui-app quit /Applications/Utterfinch.app` | 0.57 s (terminate fallback to Apple Event) | 31 B |
+| `ui-app launch ... --wait-ax` (relaunch) | 0.72 s | 76 B |
+| `ui-ax click ... --name Settings` | 0.53 s | 33 B |
+| `ui-ax wait ... --value 0` (persisted OFF) | 0.11 s (waited 73 ms) | 69 B |
+| **total** | **4.81 s** | **511 B (~128 est. tokens)** |
+
+The old manual run took roughly 12–13 s and ~1–2 KB of agent-visible output. `ui-ax wait` polled real AX state in 69–89 ms; `ui-app quit` needed the standard Apple Event fallback because `NSRunningApplication.terminate()` did not finish for this background app. `ui-ax windows --app Utterfinch` exposes `onscreen=0/1`; when the window was off-screen only `ui-ax` could toggle it, while `ui-scan --window-id` could still read text.
+
+### Finder nested-folder flow after default paste + waitTitle
+
+Same create-three-nested-folders and delete-one-by-one flow (Finder, Desktop, clean start with no `folder x`), now using `ui-act` default clipboard paste for the inline rename and `waitTitle` after Finder navigation.
+
+| phase | wall | note |
+|---|---:|---|
+| open Finder window at Desktop | 1.18 s | `open -a Finder ~/Desktop`; window `w-2225` |
+| create three nested `folder x` in one `ui-act` call | 5.64 s (4.45 s inside `ui-act`) | output 98 B; includes one `waitTitle "folder x"` (74 ms); two target folders navigated with `cmd+o` |
+| delete inner | 0.90 s | 45 B |
+| delete middle (`cmd+up`, `cmd+delete`) | 1.42 s | 45 B |
+| delete outer (`cmd+up`, `waitTitle "Desktop"` 72 ms, `cmd+delete`) | 1.00 s | 94 B |
+| **create + three deletes** | **8.95 s wall** (was 10.59 s) | **282 B (~71 est. tokens)** |
+
+Default paste removed the need for an explicit `"paste":true`, `waitTitle` waited on the real window title after navigation, and pointer clicks still worked because Finder was on-screen. No `folder x` remained on Desktop after the run; deleted test folders stayed in Trash.
 
 These numbers are a snapshot, not a guarantee. Screen size, number of OCR lines, whether the Vision language assets are hot, and whether the app is already frontmost all move the result.

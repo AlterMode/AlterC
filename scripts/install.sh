@@ -31,7 +31,9 @@ echo "installing binaries to $PREFIX"
 mkdir -p "$PREFIX"
 swiftc -O "$ROOT/scripts/ui-scan.swift" -o "$PREFIX/ui-scan"
 swiftc -O "$ROOT/scripts/ui-act.swift" -o "$PREFIX/ui-act"
-chmod +x "$PREFIX/ui-scan" "$PREFIX/ui-act"
+swiftc -O "$ROOT/scripts/ui-ax.swift" -o "$PREFIX/ui-ax"
+swiftc -O "$ROOT/scripts/ui-app.swift" -o "$PREFIX/ui-app"
+chmod +x "$PREFIX/ui-scan" "$PREFIX/ui-act" "$PREFIX/ui-ax" "$PREFIX/ui-app"
 
 echo "downloading detector weights to $DATA"
 mkdir -p \
@@ -68,6 +70,8 @@ echo
 echo "installed:"
 echo "  $PREFIX/ui-scan   $("$PREFIX/ui-scan" --version 2>/dev/null || echo ok)"
 echo "  $PREFIX/ui-act"
+echo "  $PREFIX/ui-ax"
+echo "  $PREFIX/ui-app"
 echo "  $DATA/model.mlmodelc ($(du -sh "$DATA" | awk '{print $1}'))"
 echo
 echo "try: $PREFIX/ui-scan --app \"Finder\""

@@ -26,17 +26,18 @@ func fail(_ msg: String) -> Never {
     FileHandle.standardError.write(("ui-act: " + msg + "\n").data(using: .utf8)!)
     exit(1)
 }
-func findWindow(id: Int) -> (pid: pid_t, bounds: CGRect, owner: String) {
-    let opts: CGWindowListOption = [.optionAll]
-    guard let list = CGWindowListCopyWindowInfo(opts, kCGNullWindowID) as? [[String: Any]] else { fail("no window list") }
-    for w in list {
+func findWindow(id: Int) -> (pid: pid_t, bounds: CGRect, owner: String, title: String, onScreen: Bool) {
+    let all = (CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]]) ?? []
+    let onscreenIds = Set(((CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []).compactMap { $0[kCGWindowNumber as String] as? Int })
+    for w in all {
         guard let wid = w[kCGWindowNumber as String] as? Int, wid == id else { continue }
         let pid = (w[kCGWindowOwnerPID as String] as? Int) ?? 0
         let owner = (w[kCGWindowOwnerName as String] as? String) ?? ""
+        let title = (w[kCGWindowName as String] as? String) ?? ""
         let b = w[kCGWindowBounds as String] as? [String: Any]
         let rect = CGRect(x: b?["X"] as? Double ?? 0, y: b?["Y"] as? Double ?? 0,
                           width: b?["Width"] as? Double ?? 0, height: b?["Height"] as? Double ?? 0)
-        return (pid_t(pid), rect, owner)
+        return (pid_t(pid), rect, owner, title, onscreenIds.contains(wid))
     }
     fail("window \(id) not found")
 }
@@ -65,8 +66,11 @@ while i < args.count {
     i += 1
 }
 guard let wid = windowID, let raw = stepsText else { fail("need --window-id and --steps/--file") }
-let (pid, bounds, _) = findWindow(id: wid)
+let (pid, bounds, _, initialTitle, windowOnScreen) = findWindow(id: wid)
 let winX = bounds.origin.x, winY = bounds.origin.y
+if !windowOnScreen {
+    FileHandle.standardError.write("ui-act: warning: window \(wid) is off-screen; global pointer clicks may not reach it (use ui-ax for native controls)\n".data(using: .utf8)!)
+}
 let source = CGEventSource(stateID: .hidSystemState)
 // Bring the target app to the front. NSRunningApplication.activate alone did not
 // make System Settings frontmost on macOS 27; AX frontmost + activate does.
@@ -295,8 +299,36 @@ for item in arr {
         let wall = Int(Date().timeIntervalSince(t0) * 1000)
         print("waitText \(q(target)) -> \(m.kind) \(q(m.text)) c=\(Int(m.cx)),\(Int(m.cy)) scans=\(scans) wall=\(wall)ms")
         count += 1
+    } else if let target = item["waitTitle"] as? String {
+        let timeout = doubleArg(item, "timeout", default: 2.0)
+        let exact = boolArg(item, "exact")
+        let t0 = Date()
+        let deadline = t0.addingTimeInterval(max(0.05, timeout))
+        var matched = false
+        var currentTitle = initialTitle
+        while true {
+            if let w = (CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]])?.first(where: {
+                ($0[kCGWindowNumber as String] as? Int) == wid
+            }) {
+                currentTitle = (w[kCGWindowName as String] as? String) ?? ""
+            }
+            let a = currentTitle.lowercased(), b = target.lowercased()
+            if exact ? (a == b) : a.contains(b) { matched = true; break }
+            if Date() >= deadline { break }
+            usleep(60000)
+        }
+        let ms = Int(Date().timeIntervalSince(t0) * 1000)
+        if !matched { fail("waitTitle \(q(target)) timed out after \(timeout)s (current=\(q(currentTitle)))") }
+        print("waitTitle \(q(target)) -> title=\(q(currentTitle)) wall=\(ms)ms")
+        count += 1
     } else if let t = item["type"] as? String {
-        if boolArg(item, "paste") { pasteText(t) } else { typeText(t) }
+        let mode = ((item["mode"] as? String) ?? "").lowercased()
+        let explicitPaste = item["paste"] as? Bool
+        let useUnicode = mode == "unicode" || mode == "keys" || (explicitPaste == false && mode.isEmpty)
+        if useUnicode { typeText(t) } else { pasteText(t) } // paste is the safe default for native fields (Finder inline rename)
+        count += 1
+    } else if let t = item["fill"] as? String {
+        pasteText(t)
         count += 1
     } else if let k = item["key"] as? String {
         sendKeyChord(k); count += 1
