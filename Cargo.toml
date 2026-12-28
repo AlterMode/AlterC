@@ -3,7 +3,7 @@ resolver = "2"
 members = ["apps/alterc-desktop", "crates/core", "crates/llm"]
 
 [workspace.package]
-version = "0.2.2"
+version = "0.2.3"
 edition = "2024"
 authors = ["Morteza Bahmani (@mortezabahmani)"]
 repository = "https://github.com/AlterMode/alterc"
@@ -25,3 +25,4 @@ keyboard-types = "0.8"
 [patch.crates-io]
 freya-core = { path = "vendor/freya-core" }
 freya-edit = { path = "vendor/freya-edit" }
+freya-components = { path = "vendor/freya-components" }

@@ -844,7 +844,10 @@ pub trait TextEditor {
                         }
                     }
 
-                    _ if allow_changes => {
+                    // A held Command/Control modifier that did not match a shortcut above must
+                    // never fall through and insert the layout's character (e.g. Cmd+B on a
+                    // Persian keyboard inserting "ذ").
+                    _ if allow_changes && !meta_or_ctrl => {
                         // Remove selected text
                         let selection = self.get_selection_range();
                         if let Some((start, end)) = selection {

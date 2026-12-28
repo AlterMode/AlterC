@@ -8,8 +8,8 @@ pub mod config;
 pub mod direction;
 
 pub use config::{
-    AppConfig, McpConfig, MiniConfig, MiniCorner, MiniPosition, PrivacyConfig, Protocol,
-    ProviderConfig, ProviderKey, ThemeMode, UiLanguage, VoiceConfig, VoiceEngine,
+    AppConfig, McpConfig, MiniConfig, MiniCorner, MiniPosition, PlannerTarget, PrivacyConfig,
+    Protocol, ProviderConfig, ProviderKey, ThemeMode, UiLanguage, VoiceConfig, VoiceEngine,
     default_providers,
 };
 pub use direction::{TextDirection, detect_direction, estimate_lines, summarize};

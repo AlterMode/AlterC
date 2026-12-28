@@ -1,6 +1,21 @@
 # AlterC v0.2 implementation checklist
 
-Status after v0.2.2 (paper-and-ink UI, Vazirmatn + Instrument Sans, RTL editing patches, multilingual composer prompts, mini mode, Report/Activity split, provider key manager, Local Nemotron Farsi + tiny-ava hooks, licensing notes). `[x]` means implemented and checked; notes call out anything that still needs a manual permission test.
+Status after v0.2.3 (single paper-sheet panel, permissions Grant flow, speech-model catalog with install/remove, Ollama local models, layout-independent Cmd/Ctrl shortcuts). `[x]` means implemented and checked; notes call out anything that still needs a manual permission test.
+
+## v0.2.3 additions
+- [x] Single paper panel with soft shadow; hard-offset per-element shadows and Voice/Model chip selectors removed from the main panel
+- [x] Placeholder moved into Input (fade via placeholder colour) so caret sits at the start; no caret-after-placeholder glitch
+- [x] Ink segmented controls in Settings; Settings cards border-only; Voice model list + Models page layouts
+- [x] Direct TCC checks fixed (AXIsProcessTrusted as u8); `CGRequestScreenCaptureAccess` + `AXIsProcessTrustedWithOptions` prompt APIs called from the app process; status refreshes on focus; Grant buttons open the exact System Settings pane; Relaunch button retained
+- [x] Screen Recording prompt + Screen & System Audio Recording pane verified from bundled AlterC.app
+- [x] Cmd/Ctrl shortcuts mapped by physical key; unhandled Cmd/Ctrl chars are not inserted (Persian layout Cmd+V / Cmd+A verified)
+- [x] Voice model catalog: Automatic, Apple Speech, Cloud, Shenava Koochik, Whisper Small, Nemotron Farsi with Install/Use/Remove; embedded `voice_worker.py` + uv runtime; no URL/port fields
+- [x] Shenava Koochik install verified from HF (~438 MB on disk), sherpa-onnx worker transcribe pipeline ran, UI showed INSTALLED, UI Remove deleted the model directory
+- [x] Ollama (local) preset added, `/api/tags` listing + Use + keyless planner flow verified with a mock Ollama server; existing configs merge the preset on launch
+- [ ] Real Ollama install (not installed on this Mac during tests)
+- [ ] Real Whisper Small and Nemotron Farsi download/transcribe runs (same worker path; only Shenava was downloaded in full)
+- [ ] Real Persian microphone transcription with the installed profile after user grants TCC
+- [ ] Manual drag of the mini puck on the new panel size
 
 ## v0.2.2 additions
 - [x] Vazirmatn + Instrument Sans bundled (SIL OFL 1.1); Persian/Arabic script picks Vazirmatn, Latin picks Instrument Sans, UI language drives chrome font

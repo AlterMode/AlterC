@@ -6,7 +6,7 @@
 
 AlterC 目前处于 private preview。先支持 macOS，之后支持 Windows 和 Linux。
 
-## 当前仓库内容（v0.2.2）
+## 当前仓库内容（v0.2.3）
 
 | 部分 | 状态 |
 |---|---|
@@ -17,7 +17,7 @@ AlterC 目前处于 private preview。先支持 macOS，之后支持 Windows 和
 | `crates/llm` | OpenAI 兼容 Chat Completions 与 Anthropic Messages 客户端、工具调用和音频转录；5 个测试 |
 | `scripts/` — `ui-scan`、`ui-act`、`ui-ax`、`ui-app` | macOS 工具 v1.2.0：Apple Vision OCR、5.2 MB Core ML 检测器、脚本输入、AX、生命周期 |
 | `apps/alterc-desktop/assets/fonts`、`vendor/freya-core`、`vendor/freya-edit` | 内置 Vazirmatn 与 Instrument Sans（SIL OFL 1.1）；修补过的 Freya 0.5.4（RTL bidi 基础方向与输入修复） |
-| `scripts/mehdi/asr_server.py`、`docs/LICENSING.md` | 可选本地波斯语 ASR 服务（Mehdi Allahyari 的 Nemotron Farsi，不内置权重）；许可证方案（TinyASR 对比） |
+| `scripts/voice_worker.py`、`docs/LICENSING.md` | 语音模型目录（Shenava Koochik、Whisper Small、Nemotron Farsi）的后台安装/转录程序，不内置权重；许可证方案 |
 | `docs/CHECKLIST-v0.2.md`、`docs/ROADMAP.md`、`docs/MODELS.md` | 任务清单、路线图、模型与许可证说明 |
 | 网站源码 | 私有仓库 [AlterMode/altermode.xyz](https://github.com/AlterMode/altermode.xyz) |
 
@@ -35,9 +35,15 @@ apps/alterc-desktop/scripts/bundle_macos.sh
 open dist/AlterC.app
 ```
 
-打包脚本编译 `alterc-desktop` 和 `alterc-mcp`、用 `swiftc` 编译 `alterc-system`、复制四个 sidecar 和检测器、生成图标、写入 `Info.plist`（`xyz.altermode.alterc`，包含麦克风和语音权限说明），并做 ad-hoc 签名。尚未 Developer ID 签名或 notarize。M1 8 GB 热缓存下 release 编译约 1m03s，产物约 34 MB `.app` 和 16 MB zip（`dist/AlterC-0.2.2-macos-arm64.zip`）。
+打包脚本编译 `alterc-desktop` 和 `alterc-mcp`、用 `swiftc` 编译 `alterc-system`、复制四个 sidecar 和检测器、生成图标、写入 `Info.plist`（`xyz.altermode.alterc`，包含麦克风和语音权限说明），并做 ad-hoc 签名。尚未 Developer ID 签名或 notarize。M1 8 GB 热缓存下 release 编译约 1m03s，产物约 34 MB `.app` 和 16 MB zip（`dist/AlterC-0.2.3-macos-arm64.zip`）。
 
-## 使用 v0.2.2
+## 使用 v0.2.3
+
+v0.2.3 更新：
+- UI 改为单张纸面板 + 柔和阴影，去掉零散硬阴影和 Voice/Model 选择胶囊；选择器改为墨色分段控件；Permissions 页加入 Grant Screen Recording / Grant Accessibility（应用进程内请求 TCC、打开正确设置页、回到前台自动刷新，屏幕录制需重启）。
+- Models 页支持本地 Ollama（自动列出已安装模型，免密钥，仅本地模型显示服务地址）和云端 API 密钥管理。
+- Voice 页改为语音模型列表：Automatic、Apple Speech、Cloud、Shenava Koochik (~460 MB)、Whisper Small (~481 MB)、Nemotron Farsi (~2.5 GB)，可在设置内安装 / 使用 / 移除，无需端口或地址。
+- 修复非拉丁键盘布局下 Cmd/Ctrl 快捷键被当作字符插入的问题（Cmd+A/C/V/X/Z 现在按物理键工作）。
 
 v0.2.2 更新：
 - 新视觉：暖纸、墨水、单一朱红信号色，2px 硬阴影与 squircle；深色使用独立的暖墨色板。
@@ -45,7 +51,7 @@ v0.2.2 更新：
 - 输入框默认只占几个词，输入时逐行长成多行文本域；占位提示每几秒淡入轮换（System 模式混播波斯语、英语、阿拉伯语、中文，选定语言后固定）。界面支持 EN/FA/AR/ZH，波斯语界面镜像布局。
 - 任务开始后自动缩到可拖动的迷你胶囊（角落可选，拖动位置会保存）；任务结束自动展开显示 Report，Activity 日志默认收起。
 - Providers 改为按名称列出 + Add 对话框；每个 provider 可保存多个带标题的密钥，列表提供 Use / Test / Remove。
-- 语音新增 Local · Nemotron Farsi（`scripts/mehdi/asr_server.py`）与可选的本地 tiny-ava 朗读回复；许可证建议见 `docs/LICENSING.md`。
+- 语音新增 Nemotron Farsi 与本地模型目录思路；v0.2.3 起改为设置内的语音模型列表（Shenava / Whisper / Nemotron Farsi）并支持安装与移除，详见 `docs/LICENSING.md`。
 
 ### 面板
 - 屏幕上方居中的小型无边框浮动面板；拖动左侧独立 logo 块移动位置。

@@ -31,7 +31,7 @@ The Swift scripts, installer, site files, skill files and documentation written 
 
 ## Evaluated models (not bundled)
 
-No speech or language model weights are shipped in this repository. The TinyASR review in `docs/MODELS.md` covers a GPL-3.0-or-later model that is intentionally not bundled or linked. Optional local servers for Mehdi Allahyari's models (`scripts/mehdi/asr_server.py`, tiny-ava TTS endpoint) are documented in `docs/MODELS.md` and `docs/LICENSING.md`; they download weights from Hugging Face only when the user runs them, under their own upstream licenses. The site uses system fonts only and includes no third-party fonts, images, scripts, or analytics.
+No speech or language model weights are shipped in this repository. The TinyASR review in `docs/MODELS.md` covers a GPL-3.0-or-later model that is intentionally not bundled or linked. The opt-in speech-model catalog (Shenava Koochik v1.0, Whisper Small, Nemotron Farsi) is documented in `docs/MODELS.md` and `docs/LICENSING.md`. `scripts/voice_worker.py` downloads those weights from Hugging Face only after the user presses Install in Settings → Voice; they are not redistributed in this repository or in `AlterC.app`, and remain under their own upstream licenses (Apache-2.0, MIT, and Apache-2.0 training repo / NVIDIA base terms respectively). The site uses system fonts only and includes no third-party fonts, images, scripts, or analytics.
 
 ## Fonts
 
@@ -39,7 +39,7 @@ AlterC bundles Vazirmatn (Copyright 2015 The Vazirmatn Project Authors) and Inst
 
 ## Patched Freya crates
 
-`vendor/freya-core` and `vendor/freya-edit` are copies of Freya 0.5.4 (MIT, https://github.com/freya-rs/freya), patched for explicit bidi base direction on text/paragraphs, visual RTL arrow keys, and the macOS empty-selection Backspace fix. The upstream license text is kept in each directory as `LICENSE`.
+`vendor/freya-core`, `vendor/freya-edit`, and `vendor/freya-components` are copies of Freya 0.5.4 (MIT, https://github.com/freya-rs/freya), patched for explicit bidi base direction on text/paragraphs, visual RTL arrow keys, the macOS empty-selection Backspace fix, and layout-independent Cmd/Ctrl shortcut mapping (so Cmd+A/C/V/X/Z work under Persian and Arabic keyboards). The upstream license text is kept in each directory as `LICENSE`.
 
 ## AlterC desktop app
 

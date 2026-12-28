@@ -2,6 +2,15 @@
 
 Last updated: 2026-12-28. This is a working list, not a promise of dates.
 
+## Done in v0.2.3 (2026-12-28)
+
+- UI cleanup: one paper-sheet panel inside a transparent margin with a single soft shadow replaces scattered hard-offset shadows and the Voice/Model chip dropdowns; Settings cards are border-only; selected options use ink segmented controls instead of orange pills. Placeholder is rendered by the Input itself (caret at the text start, no caret-after-hint artifact). Report card lives inside the panel with the Activity log collapsed by default.
+- Permissions: direct TCC checks use the correct C `bool`/`Boolean` return types (AXIsProcessTrusted read as u8); new `CGRequestScreenCaptureAccess()` and `AXIsProcessTrustedWithOptions(prompt=true)` wrappers add AlterC.app to the right System Settings pane from its own process; row buttons call them, status auto-refreshes on window focus, and a hint explains that Screen Recording needs Relaunch AlterC. Verified the Screen Recording prompt + System Settings pane open from the bundled app.
+- Keyboard-layout bug: vendored freya-components maps physical KeyA/C/V/X/Z to US shortcut characters when Cmd/Ctrl is held, and freya-edit refuses to insert characters during unhandled Cmd/Ctrl combos. With the Persian keyboard layout Cmd+V previously inserted «ر» and Cmd+A failed to select all; both now work (verified by paste + Select All + Backspace and Cmd+A/V with Persian input).
+- Speech models: Settings → Voice is now a model catalog with Install / Use / Remove and no port or URL fields: Automatic, Apple Speech, Cloud transcription, and downloadable **Shenava Koochik v1.0** (~460 MB, Apache-2.0), **Whisper Small** (~481 MB, MIT, MLX), **Nemotron Farsi** (~2.5 GB, Mehdi Allahyari). `scripts/voice_worker.py` (embedded in the app) runs via `uv run --no-project --python 3.12 --with ...`, installs model files under `Application Support/AlterC/models/<id>`, and transcribes a recorded WAV in a one-shot subprocess. Verified CLI install of Shenava (438 MB) and `sherpa_onnx` transcription pipeline, UI detection as INSTALLED, and UI Remove deleting the directory.
+- Local text models: **Ollama (local)** preset added (`local: true`, keyless, default `http://127.0.0.1:11434/v1`); Settings lists models from `/api/tags` with Use, exposes the server URL only for this local case, and existing configs get the preset merged at startup. Verified listing and full chat/agent flow against a mock Ollama endpoint (selected qwen2.5:7b, submitted a Persian prompt, report returned).
+- Main panel keeps only logo, composer, pointer-pick, settings; model/voice selection moved fully to Settings.
+
 ## Done in v0.2.2 (2026-12-28)
 
 - New visual identity: warm paper + ink + one vermilion signal colour, 2px hard offset shadows, squircle geometry, separate ink logo tile, editorial Report panel with a 3px accent tick and mono captions. Dark theme has its own warm-ink palette.
@@ -39,7 +48,7 @@ Last updated: 2026-12-28. This is a working list, not a promise of dates.
 - Verify live microphone capture and interactive pointer selection with TCC permissions on a clean account; add a first-run onboarding sheet if prompts are confusing.
 - Recipe playback: record a short sequence of scan/click/type/wait steps; store/edit recipes as plain files; run with visible progress and cancel.
 - Session UX: auto-scroll the timeline, and a global hotkey for show/hide (done in v0.2.2: collapsible Activity, Report panel, Stop-aware in-flight request polling).
-- Voice: wire tiny-ava v2 into a local WAV HTTP server (hook exists in v0.2.2), check the Nemotron Farsi HF card's `other` license terms, add Shenava as a lighter Apache option, and verify live microphone/TCC flow end to end.
+- Voice: verify the Shenava/Whisper transcription paths with live Persian speech and the microphone/TCC flow end to end; check the Nemotron Farsi HF card's `other` license terms before any redistribution; wire tiny-ava TTS only once it can follow the same install/remove catalog without a manual server.
 - Provider polish: model picker/refresh from `/models`, protocol choice for custom endpoints, and per-provider test history.
 - App packaging: Developer ID signing, notarization, Check for Updates that respects privacy, and a real release channel.
 - More integration tests around tool dispatch and sidecar output parsing; keep core/llm crates UI-free.

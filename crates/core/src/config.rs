@@ -184,6 +184,9 @@ pub struct ProviderConfig {
     pub model: String,
     #[serde(default)]
     pub keys: Vec<ProviderKey>,
+    /// Local runtimes such as Ollama do not need an API key; a key never gates them.
+    #[serde(default)]
+    pub local: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -230,6 +233,11 @@ fn default_local_tts_url() -> String {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VoiceConfig {
+    /// Selected speech-to-text model id: `auto`, `apple`, `cloud`, or an id from
+    /// the local model catalog (for example `shenava-koochik`, `whisper-small`,
+    /// `nemotron-farsi`). Empty in older configs; `effective_input_model` maps
+    /// the legacy `engine` field for those.
+    pub input_model: String,
     /// `auto`, `fa-IR`, or `en-US`.
     pub language: String,
     pub engine: VoiceEngine,
@@ -245,9 +253,25 @@ pub struct VoiceConfig {
     pub local_tts_url: String,
 }
 
+impl VoiceConfig {
+    pub fn effective_input_model(&self) -> String {
+        if !self.input_model.trim().is_empty() {
+            return self.input_model.trim().to_owned();
+        }
+        match self.engine {
+            VoiceEngine::Auto => "auto",
+            VoiceEngine::Apple => "apple",
+            VoiceEngine::Cloud => "cloud",
+            VoiceEngine::Local => "nemotron-farsi",
+        }
+        .to_owned()
+    }
+}
+
 impl Default for VoiceConfig {
     fn default() -> Self {
         Self {
+            input_model: String::new(),
             language: "auto".to_owned(),
             engine: VoiceEngine::Auto,
             cloud_model: "whisper-1".to_owned(),
@@ -324,6 +348,7 @@ pub fn default_providers() -> Vec<ProviderConfig> {
             base_url: "https://api.openai.com/v1".to_owned(),
             model: "gpt-4o-mini".to_owned(),
             keys: vec![],
+            local: false,
         },
         ProviderConfig {
             id: "openrouter".to_owned(),
@@ -332,6 +357,7 @@ pub fn default_providers() -> Vec<ProviderConfig> {
             base_url: "https://openrouter.ai/api/v1".to_owned(),
             model: "openai/gpt-4o-mini".to_owned(),
             keys: vec![],
+            local: false,
         },
         ProviderConfig {
             id: "opencode".to_owned(),
@@ -340,6 +366,7 @@ pub fn default_providers() -> Vec<ProviderConfig> {
             base_url: "https://opencode.ai/inference/openai/v1".to_owned(),
             model: "deepseek-v4.1-flash".to_owned(),
             keys: vec![],
+            local: false,
         },
         ProviderConfig {
             id: "commandcode".to_owned(),
@@ -348,6 +375,7 @@ pub fn default_providers() -> Vec<ProviderConfig> {
             base_url: "https://api.commandcode.ai/provider/v1".to_owned(),
             model: "deepseek/deepseek-v4-flash".to_owned(),
             keys: vec![],
+            local: false,
         },
         ProviderConfig {
             id: "anthropic".to_owned(),
@@ -356,6 +384,16 @@ pub fn default_providers() -> Vec<ProviderConfig> {
             base_url: "https://api.anthropic.com".to_owned(),
             model: "claude-sonnet-4-5".to_owned(),
             keys: vec![],
+            local: false,
+        },
+        ProviderConfig {
+            id: "ollama".to_owned(),
+            label: "Ollama (local)".to_owned(),
+            protocol: Protocol::OpenAi,
+            base_url: "http://127.0.0.1:11434/v1".to_owned(),
+            model: "llama3.2".to_owned(),
+            keys: vec![],
+            local: true,
         },
         ProviderConfig {
             id: "custom".to_owned(),
@@ -364,8 +402,19 @@ pub fn default_providers() -> Vec<ProviderConfig> {
             base_url: "http://127.0.0.1:11434/v1".to_owned(),
             model: "local-model".to_owned(),
             keys: vec![],
+            local: false,
         },
     ]
+}
+
+/// Everything the planner needs for one run: provider transport, optional
+/// credential metadata used for Keychain lookup, and the concrete base URL/model.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlannerTarget {
+    pub provider: ProviderConfig,
+    pub key: Option<ProviderKey>,
+    pub base_url: String,
+    pub model: String,
 }
 
 impl AppConfig {
@@ -387,6 +436,31 @@ impl AppConfig {
             return Some(self.active_key.clone());
         }
         provider.keys.first().map(|k| k.id.clone())
+    }
+
+    /// Resolve the active planner: local runtimes (Ollama) need no key entry;
+    /// cloud providers use the selected saved key.
+    pub fn planner_target(&self) -> Option<PlannerTarget> {
+        let provider = self.active_provider()?.clone();
+        if provider.local {
+            if provider.base_url.trim().is_empty() || provider.model.trim().is_empty() {
+                return None;
+            }
+            return Some(PlannerTarget {
+                base_url: provider.base_url.clone(),
+                model: provider.model.clone(),
+                provider,
+                key: None,
+            });
+        }
+        let key_id = self.selected_key_id(&provider)?;
+        let key = provider.keys.iter().find(|k| k.id == key_id)?.clone();
+        Some(PlannerTarget {
+            base_url: key.base_url.clone(),
+            model: key.model.clone(),
+            provider,
+            key: Some(key),
+        })
     }
 
     pub fn active_key_entry(&self) -> Option<(ProviderConfig, ProviderKey)> {
@@ -431,6 +505,7 @@ mod tests {
             "opencode",
             "commandcode",
             "anthropic",
+            "ollama",
             "custom",
         ] {
             assert!(cfg.provider(id).is_some(), "missing {id}");
@@ -453,7 +528,7 @@ mod tests {
         assert_eq!(partial.theme, ThemeMode::Dark);
         assert_eq!(partial.language, UiLanguage::Auto);
         assert_eq!(partial.mini.corner, MiniCorner::TopRight);
-        assert_eq!(partial.providers.len(), 6);
+        assert_eq!(partial.providers.len(), 7);
         assert!(!partial.mcp.enabled);
         assert_eq!(
             partial.voice.local_asr_url,
@@ -467,6 +542,17 @@ mod tests {
         let cfg: AppConfig = serde_json::from_str(raw).unwrap();
         assert!(cfg.provider("openai").unwrap().keys.is_empty());
         assert_eq!(cfg.language, UiLanguage::Auto);
+    }
+
+    #[test]
+    fn ollama_is_keyless_planner() {
+        let mut cfg = AppConfig::default();
+        cfg.active_provider = "ollama".to_owned();
+        cfg.provider_mut("ollama").unwrap().model = "qwen2.5:7b".to_owned();
+        let target = cfg.planner_target().unwrap();
+        assert!(target.key.is_none());
+        assert_eq!(target.model, "qwen2.5:7b");
+        assert_eq!(target.base_url, "http://127.0.0.1:11434/v1");
     }
 
     #[test]

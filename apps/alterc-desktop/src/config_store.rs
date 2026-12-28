@@ -59,13 +59,30 @@ pub fn save_config(config: &AppConfig) -> Result<(), String> {
 pub fn init() -> AppConfig {
     let existed = config_path().is_file();
     let mut config = load_config();
-    let migrated = migrate_legacy_keys(&mut config);
+    let migrated = migrate_legacy_keys(&mut config) | ensure_default_providers(&mut config);
     if !existed || migrated {
         let _ = save_config(&config);
     }
     let (tx, _rx) = watch::channel(config.clone());
     let _ = CONFIG_SENDER.set(tx);
     config
+}
+
+/// Add provider presets introduced by newer builds (for example Ollama) to an
+/// existing config without touching the user's saved keys or active choice.
+fn ensure_default_providers(config: &mut AppConfig) -> bool {
+    let mut changed = false;
+    for preset in alterc_core::default_providers() {
+        if !config
+            .providers
+            .iter()
+            .any(|provider| provider.id == preset.id)
+        {
+            config.providers.push(preset);
+            changed = true;
+        }
+    }
+    changed
 }
 
 /// Older builds kept a single key at Keychain account `<provider_id>`. Fold

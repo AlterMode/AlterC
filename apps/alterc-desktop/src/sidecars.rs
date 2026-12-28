@@ -298,19 +298,91 @@ pub fn open_system_settings(anchor: &str) -> Result<(), String> {
 
 #[cfg(target_os = "macos")]
 mod direct_tcc {
+    use std::ffi::c_void;
+
     #[link(name = "CoreGraphics", kind = "framework")]
     unsafe extern "C" {
         fn CGPreflightScreenCaptureAccess() -> bool;
+        fn CGRequestScreenCaptureAccess() -> bool;
     }
     #[link(name = "ApplicationServices", kind = "framework")]
     unsafe extern "C" {
         fn AXIsProcessTrusted() -> bool;
+        fn AXIsProcessTrustedWithOptions(options: *const c_void) -> bool;
+        static kAXTrustedCheckOptionPrompt: *const c_void;
     }
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFDictionaryCreate(
+            allocator: *const c_void,
+            keys: *const *const c_void,
+            values: *const *const c_void,
+            num_values: isize,
+            key_callbacks: *const c_void,
+            value_callbacks: *const c_void,
+        ) -> *const c_void;
+        fn CFRelease(cf: *const c_void);
+        static kCFBooleanTrue: *const c_void;
+    }
+
+    /// CoreGraphics returns a C `bool` (1 byte).
     pub fn screen_capture() -> bool {
         unsafe { CGPreflightScreenCaptureAccess() }
     }
+
+    /// Ask macOS to add AlterC.app to the Screen Recording list and show the
+    /// system prompt. Returns true when access is already granted; granting in
+    /// System Settings requires relaunching the app for this check to flip.
+    pub fn request_screen_capture() -> bool {
+        unsafe { CGRequestScreenCaptureAccess() }
+    }
+
+    /// AXIsProcessTrusted returns a macOS `Boolean` (unsigned char), not a Rust bool.
     pub fn accessibility() -> bool {
-        unsafe { AXIsProcessTrusted() }
+        unsafe { AXIsProcessTrusted() as u8 != 0 }
+    }
+
+    /// Show the Accessibility prompt with AlterC.app pre-selected.
+    pub fn request_accessibility() -> bool {
+        unsafe {
+            let keys = [kAXTrustedCheckOptionPrompt as *const c_void];
+            let values = [kCFBooleanTrue as *const c_void];
+            let options = CFDictionaryCreate(
+                std::ptr::null(),
+                keys.as_ptr(),
+                values.as_ptr(),
+                1,
+                std::ptr::null(),
+                std::ptr::null(),
+            );
+            let trusted = AXIsProcessTrustedWithOptions(options) as u8 != 0;
+            CFRelease(options);
+            trusted
+        }
+    }
+}
+
+/// Trigger the macOS Screen Recording prompt for AlterC.app itself.
+pub fn request_screen_capture() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        direct_tcc::request_screen_capture()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
+/// Trigger the macOS Accessibility prompt for AlterC.app itself.
+pub fn request_accessibility() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        direct_tcc::request_accessibility()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
     }
 }
 

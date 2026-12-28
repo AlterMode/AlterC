@@ -8,6 +8,7 @@ mod icons;
 mod palette;
 mod settings;
 mod sidecars;
+mod voice_models;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -32,13 +33,16 @@ use keyboard_types::{Key, Modifiers, NamedKey};
 use palette::{Palette, alpha, palette};
 use serde_json::Value;
 
-const WIDTH_IDLE: f64 = 552.0;
-const WIDTH_ACTIVE: f64 = 700.0;
-const MINI_WIDTH: f64 = 188.0;
-const MINI_HEIGHT: f64 = 58.0;
-const MARGIN: f32 = 12.0;
+const WIDTH_IDLE: f64 = 560.0;
+const WIDTH_ACTIVE: f64 = 704.0;
+const MINI_WIDTH: f64 = 204.0;
+const MINI_HEIGHT: f64 = 64.0;
+/// Transparent breathing room around the paper panel for its soft shadow.
+const MARGIN: f32 = 18.0;
+const PANEL_PAD: f32 = 10.0;
+const PANEL_GAP: f32 = 7.0;
 const MINI_MARGIN: f64 = 12.0;
-const INITIAL_HEIGHT: f64 = 68.0;
+const INITIAL_HEIGHT: f64 = 100.0;
 
 fn main() {
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -298,7 +302,7 @@ fn mini_target_position(
 }
 
 fn composer_metrics(text: &str) -> (f32, f32) {
-    let lines = estimate_lines(text, 62).min(7);
+    let lines = estimate_lines(text, 58).min(7);
     let input_h = if text.trim().is_empty() {
         22.0
     } else {
@@ -319,13 +323,9 @@ fn desired_window_size(input: SizeInput<'_>) -> (f64, f64) {
     }
     let typing = !input.text.trim().is_empty();
     let working_full = input.running && !input.mini;
-    let show_secondary = typing
-        || input.menu.is_some()
-        || input.notice
-        || input.context
-        || input.active_extra
-        || working_full;
-    let active = show_secondary
+    let show_secondary = input.notice || input.context || input.active_extra || working_full;
+    let active = typing
+        || show_secondary
         || input.result_open
         || input.details_open
         || input.running
@@ -333,9 +333,9 @@ fn desired_window_size(input: SizeInput<'_>) -> (f64, f64) {
     let width = if active { WIDTH_ACTIVE } else { WIDTH_IDLE };
     let (_, capsule_h) = composer_metrics(input.text);
     let row_h = capsule_h.max(44.0);
-    let mut height = MARGIN as f64 * 2.0 + row_h as f64;
-    if show_secondary {
-        height += 6.0 + 30.0;
+    let mut height = MARGIN as f64 * 2.0 + PANEL_PAD as f64 * 2.0 + row_h as f64;
+    if input.context && !input.notice && !working_full {
+        height += PANEL_GAP as f64 + 28.0;
     }
     if input.notice {
         height += 4.0 + 20.0;
@@ -344,19 +344,19 @@ fn desired_window_size(input: SizeInput<'_>) -> (f64, f64) {
         height += 6.0 + menu_height(menu, input.provider_count) as f64;
     }
     if working_full {
-        height += 8.0 + 34.0;
+        height += PANEL_GAP as f64 + 34.0;
         if input.details_open {
             height += 8.0 + log_scroll_height(input.entries) as f64;
         }
     }
     if input.result_open && !input.running && input.report_present {
         let rep = input.report.unwrap_or("");
-        height += 8.0 + 56.0 + report_height(rep) as f64;
+        height += PANEL_GAP as f64 + 52.0 + report_height(rep) as f64;
         if input.details_open {
             height += 10.0 + log_scroll_height(input.entries) as f64;
         }
     }
-    (width, height.clamp(68.0, 820.0))
+    (width, height.clamp(100.0, 860.0))
 }
 
 // --- Submission --------------------------------------------------------------
@@ -368,9 +368,8 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
     }
     let ui_lang = resolve(config.language);
 
-    let credential = config.active_key_entry();
-    let provider_key = credential.as_ref().map(|(p, k)| (p, k));
-    let provider_ready = provider_key.is_some();
+    let target = config.planner_target();
+    let provider_ready = target.is_some();
 
     // With a ready planner, every prompt goes to the model so natural language
     // ("open digikala and find adidas shoes") is never hijacked by a local parser.
@@ -417,44 +416,52 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
         return;
     }
 
-    let (provider_base, key_entry) = credential.expect("provider ready");
+    let target = target.expect("provider ready");
+    let provider_base = target.provider.clone();
     let runtime_provider = ProviderConfig {
         id: provider_base.id.clone(),
         label: provider_base.label.clone(),
         protocol: provider_base.protocol,
-        base_url: key_entry.base_url.clone(),
-        model: key_entry.model.clone(),
+        base_url: target.base_url.clone(),
+        model: target.model.clone(),
         keys: Vec::new(),
+        local: provider_base.local,
     };
-    let account = config_store::keychain_account(&provider_base.id, &key_entry.id);
-    let api_key = match config_store::keychain_get_account(&account) {
-        Ok(Some(key)) => key,
-        Ok(None) => {
-            handles.command.set(prompt);
-            handles.notice.set(Some(Notice {
-                ok: false,
-                text: format!(
-                    "{} · {}: {}",
-                    provider_base.label,
-                    key_entry.title,
-                    tr(
-                        lang,
-                        "key not found in Keychain. Open Settings → Providers.",
-                        "کلید در Keychain پیدا نشد. تنظیمات → ارائه‌دهنده‌ها را باز کن.",
-                        "المفتاح غير موجود في Keychain. افتح الإعدادات ← المزوّدون.",
-                        "Keychain 里找不到这个密钥，请到设置 → 提供方处理。"
-                    )
-                ),
-            }));
-            return;
-        }
-        Err(err) => {
-            handles.command.set(prompt);
-            handles.notice.set(Some(Notice {
-                ok: false,
-                text: format!("Keychain: {err}"),
-            }));
-            return;
+    let api_key = if provider_base.local {
+        // Ollama and other local runtimes do not use API keys.
+        String::new()
+    } else {
+        let key_entry = target.key.as_ref().expect("cloud target has key metadata");
+        let account = config_store::keychain_account(&provider_base.id, &key_entry.id);
+        match config_store::keychain_get_account(&account) {
+            Ok(Some(key)) => key,
+            Ok(None) => {
+                handles.command.set(prompt);
+                handles.notice.set(Some(Notice {
+                    ok: false,
+                    text: format!(
+                        "{} · {}: {}",
+                        provider_base.label,
+                        key_entry.title,
+                        tr(
+                            lang,
+                            "key not found in Keychain. Open Settings → Models.",
+                            "کلید در Keychain پیدا نشد. تنظیمات → مدل‌ها را باز کن.",
+                            "المفتاح غير موجود في Keychain. افتح الإعدادات ← النماذج.",
+                            "Keychain 里找不到这个密钥，请到设置 → 模型处理。"
+                        )
+                    ),
+                }));
+                return;
+            }
+            Err(err) => {
+                handles.command.set(prompt);
+                handles.notice.set(Some(Notice {
+                    ok: false,
+                    text: format!("Keychain: {err}"),
+                }));
+                return;
+            }
         }
     };
 
@@ -488,7 +495,6 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
     let mut details_state = handles.details_open;
     let mut notice_state = handles.notice;
     let prompt_for_task = prompt.clone();
-    let voice_cfg = config.voice.clone();
 
     spawn_in_window(async move {
         agent::run_task(
@@ -538,7 +544,6 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     details_state.set(false);
                     result_state.set(true);
                     notice_state.set(None);
-                    maybe_speak(&voice_cfg, &summary);
                 }
                 AgentEvent::Stopped => {
                     entries.write().push(LogEntry::Assistant(
@@ -563,23 +568,6 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
         let lines = entries_to_history_lines(&entries.read());
         let summary = history_summary(&entries.read());
         config_store::append_history(&prompt_for_task, &summary, lines);
-    });
-}
-
-/// Optional read-aloud through the local tiny-ava (Mehdi Allahyari) TTS server.
-/// Failures are intentionally silent; speech is an opt-in convenience.
-fn maybe_speak(voice: &alterc_core::VoiceConfig, text: &str) {
-    if !voice.speak_replies || text.trim().is_empty() {
-        return;
-    }
-    let url = voice.local_tts_url.trim().to_owned();
-    if url.is_empty() {
-        return;
-    }
-    let language = voice.language.clone();
-    let text = text.trim().to_owned();
-    spawn_in_window(async move {
-        let _ = alterc_llm::speak_local_tts(&url, &text, &language).await;
     });
 }
 
@@ -911,7 +899,7 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig, lang: Lang)
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let language = config.voice.language.clone();
-    let engine = config.voice.engine;
+    let selected_model = config.voice.effective_input_model();
 
     let apple_locale: Option<&str> = match language.as_str() {
         "fa-IR" => apple_fa.then_some("fa-IR"),
@@ -926,91 +914,129 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig, lang: Lang)
             }
         }
     };
-    let use_apple = match engine {
-        VoiceEngine::Apple => apple_locale.is_some(),
-        VoiceEngine::Cloud | VoiceEngine::Local => false,
-        VoiceEngine::Auto => apple_locale.is_some(),
-    };
-
-    let local_url = config.voice.local_asr_url.trim().to_owned();
-    if engine == VoiceEngine::Local && local_url.is_empty() {
-        handles.notice.set(Some(Notice {
-            ok: false,
-            text: tr(
-                lang,
-                "Local ASR URL is empty. Set it in Settings → Voice.",
-                "آدرس Local ASR خالی است. در تنظیمات → صدا تنظیمش کن.",
-                "رابط ASR المحلي فارغ. اضبطه في الإعدادات ← الصوت.",
-                "本地 ASR 地址是空的，请到设置 → 语音里填写。",
-            )
-            .to_owned(),
-        }));
-        return;
-    }
-
-    if !use_apple {
-        if engine == VoiceEngine::Auto && language != "en-US" {
-            // Never silently hit a planner provider's endpoint for audio.
-            handles.notice.set(Some(Notice {
-                ok: false,
-                text: tr(
-                    lang,
-                    "Apple Speech has no Persian here. Pick Cloud or Local in Settings → Voice.",
-                    "Apple Speech برای فارسی روی این مک نیست. در تنظیمات → صدا یکی از Cloud یا Local را انتخاب کن.",
-                    "لا يدعم Apple Speech الفارسية هنا. اختر Cloud أو Local من الإعدادات ← الصوت.",
-                    "这台 Mac 的 Apple Speech 不支持波斯语，请在设置 → 语音里选择 Cloud 或 Local。",
-                )
-                .to_owned(),
-            }));
-            return;
-        }
-    }
 
     let (_, cloud_provider, cloud_model) = voice_settings(&config);
     let cloud_account = voice_key_account(&config, &cloud_provider.id);
     let mut cloud_key: Option<String> = None;
+    let mut local_model: Option<String> = None;
+    let mut use_apple = false;
 
-    if engine == VoiceEngine::Cloud || (engine == VoiceEngine::Auto && !use_apple) {
-        if cloud_provider.protocol != alterc_core::Protocol::OpenAi || cloud_model.is_empty() {
-            handles.notice.set(Some(Notice {
-                ok: false,
-                text: tr(
-                    lang,
-                    "Cloud transcription needs an OpenAI-compatible provider and model in Settings → Voice.",
-                    "رونویسی ابری به یک ارائه‌دهندهٔ سازگار OpenAI و مدل نیاز دارد؛ تنظیمات → صدا.",
-                    "تحتاج النسخ السحابي إلى مزوّد متوافق مع OpenAI ونموذج في الإعدادات ← الصوت.",
-                    "云端转录需要 OpenAI 兼容的提供方和模型，见设置 → 语音。",
-                )
-                .to_owned(),
-            }));
-            return;
+    match selected_model.as_str() {
+        "apple" => {
+            if apple_locale.is_none() {
+                handles.notice.set(Some(Notice {
+                    ok: false,
+                    text: tr(
+                        lang,
+                        "Apple Speech does not support this language on this Mac. Pick another model in Settings → Voice.",
+                        "Apple Speech این زبان را روی این مک پشتیبانی نمی‌کند. در تنظیمات → صدا مدل دیگری انتخاب کن.",
+                        "لا يدعم Apple Speech هذه اللغة على هذا الـ Mac. اختر نموذجًا آخر من الإعدادات ← الصوت.",
+                        "这台 Mac 的 Apple Speech 不支持所选语言，请在设置 → 语音里换一个模型。",
+                    )
+                    .to_owned(),
+                }));
+                return;
+            }
+            use_apple = true;
         }
-        match config_store::keychain_get_account(&cloud_account) {
-            Ok(Some(key)) => cloud_key = Some(key),
-            Ok(None) => {
+        "cloud" => {
+            if cloud_provider.protocol != alterc_core::Protocol::OpenAi || cloud_model.is_empty() {
+                handles.notice.set(Some(Notice {
+                    ok: false,
+                    text: tr(
+                        lang,
+                        "Cloud transcription needs an OpenAI-compatible provider with an API key in Settings → Models.",
+                        "رونویسی ابری به یک ارائه‌دهندهٔ سازگار OpenAI با کلید API در تنظیمات → مدل‌ها نیاز دارد.",
+                        "تحتاج النسخ السحابي إلى مزوّد متوافق مع OpenAI ومفتاح API في الإعدادات ← النماذج.",
+                        "云端转录需要带 API 密钥的 OpenAI 兼容提供方，见设置 → 模型。",
+                    )
+                    .to_owned(),
+                }));
+                return;
+            }
+            match config_store::keychain_get_account(&cloud_account) {
+                Ok(Some(key)) => cloud_key = Some(key),
+                Ok(None) => {
+                    handles.notice.set(Some(Notice {
+                        ok: false,
+                        text: format!(
+                            "{} · {}",
+                            cloud_provider.label,
+                            tr(
+                                lang,
+                                "has no API key for transcription. Add one in Settings → Models.",
+                                "برای رونویسی کلید API ندارد. در تنظیمات → مدل‌ها اضافه کن.",
+                                "ليس لديه مفتاح API للنسخ. أضف واحدًا في الإعدادات ← النماذج.",
+                                "没有可用于转录的 API 密钥，请到设置 → 模型添加。",
+                            )
+                        ),
+                    }));
+                    return;
+                }
+                Err(err) => {
+                    handles.notice.set(Some(Notice {
+                        ok: false,
+                        text: format!("Keychain: {err}"),
+                    }));
+                    return;
+                }
+            }
+        }
+        "auto" => {
+            if apple_locale.is_some() {
+                use_apple = true;
+            } else {
+                let candidates: &[&str] = if language == "en-US" {
+                    &["whisper-small", "shenava-koochik", "nemotron-farsi"]
+                } else {
+                    &["shenava-koochik", "whisper-small", "nemotron-farsi"]
+                };
+                if let Some(id) = candidates.iter().find(|id| voice_models::is_installed(id)) {
+                    local_model = Some((*id).to_owned());
+                } else {
+                    handles.notice.set(Some(Notice {
+                        ok: false,
+                        text: tr(
+                            lang,
+                            "Apple Speech has no Persian here. Open Settings → Voice and install a Persian speech model (for example Shenava Koochik).",
+                            "Apple Speech برای فارسی روی این مک نیست. تنظیمات → صدا را باز کن و یک مدل گفتار فارسی نصب کن (مثلاً Shenava Koochik).",
+                            "لا يدعم Apple Speech الفارسية هنا. افتح الإعدادات ← الصوت وثبّت نموذج كلام فارسيًا (مثل Shenava Koochik).",
+                            "这台 Mac 的 Apple Speech 不支持波斯语。请到设置 → 语音安装一个波斯语语音模型（如 Shenava Koochik）。",
+                        )
+                        .to_owned(),
+                    }));
+                    return;
+                }
+            }
+        }
+        other => {
+            let Some(model) = voice_models::spec(other) else {
                 handles.notice.set(Some(Notice {
                     ok: false,
                     text: format!(
-                        "{} · {}",
-                        cloud_provider.label,
+                        "Unknown speech model `{other}`. Choose one in Settings → Voice."
+                    ),
+                }));
+                return;
+            };
+            if !voice_models::is_installed(other) {
+                handles.notice.set(Some(Notice {
+                    ok: false,
+                    text: format!(
+                        "{}: {}",
+                        model.title,
                         tr(
                             lang,
-                            "has no API key for transcription. Add one in Settings → Providers.",
-                            "برای رونویسی کلید API ندارد. در تنظیمات → ارائه‌دهنده‌ها اضافه کن.",
-                            "ليس لديه مفتاح API للنسخ. أضف واحدًا في الإعدادات ← المزوّدون.",
-                            "没有可用于转录的 API 密钥，请到设置 → 提供方添加。",
+                            "not installed. Open Settings → Voice to download it.",
+                            "نصب نشده. تنظیمات → صدا را برای دانلود باز کن.",
+                            "غير مثبّت. افتح الإعدادات ← الصوت لتنزيله.",
+                            "尚未安装。请到设置 → 语音下载。",
                         )
                     ),
                 }));
                 return;
             }
-            Err(err) => {
-                handles.notice.set(Some(Notice {
-                    ok: false,
-                    text: format!("Keychain: {err}"),
-                }));
-                return;
-            }
+            local_model = Some(other.to_owned());
         }
     }
 
@@ -1038,6 +1064,7 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig, lang: Lang)
     let wav_string = wav_path.to_string_lossy().into_owned();
     let locale_owned = apple_locale.unwrap_or("en-US").to_owned();
     let engine_use_apple = use_apple;
+    let voice_language = language.clone();
 
     mic_busy.set(true);
     spawn_in_window(async move {
@@ -1136,8 +1163,8 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig, lang: Lang)
                     .map(|d| d.as_secs())
                     .unwrap_or(0)
             );
-            let attempt = if engine == VoiceEngine::Local {
-                alterc_llm::transcribe_local_audio(&local_url, &session, &wav_str).await
+            let attempt = if let Some(model_id) = local_model.clone() {
+                voice_models::transcribe_local(&model_id, &wav_str, &voice_language).await
             } else {
                 match cloud_key.clone() {
                     Some(key) => {
@@ -1306,15 +1333,11 @@ fn app() -> impl IntoElement {
     let report = report_text(&entries_now);
     let report_present = report.is_some();
 
-    let show_secondary = typing
-        || open_menu.is_some()
-        || notice_now.is_some()
-        || context_now.is_some()
-        || active_extra
-        || (running && !mini);
+    // Voice/Model chip row removed; only a picked screen-context chip needs a row.
+    let show_secondary = context_now.is_some();
     let dir = if text_now.chars().any(|c| c.is_alphabetic()) {
         detect_direction(&text_now)
-    } else if rtl {
+    } else if is_rtl(ph_lang) || rtl {
         TextDirection::Rtl
     } else {
         TextDirection::Ltr
@@ -1571,7 +1594,7 @@ fn app() -> impl IntoElement {
             .background(p.pill_bg)
             .corner_radius(squircle(20., 0.2))
             .padding(Gaps::new(0., 6., 0., 10.))
-            .shadow((0., 2., 0., 0., alpha((0, 0, 0), 70)))
+            .shadow((0., 4., 10., 0., alpha((0, 0, 0), 90)))
             .window_drag()
             .on_press(expand_mini)
             .child(
@@ -1623,29 +1646,11 @@ fn app() -> impl IntoElement {
         );
         return rect()
             .expanded()
-            .padding(Gaps::new_all(8.))
+            .padding(Gaps::new_all(10.))
             .font_family(root_font)
             .content(Content::Flex)
             .child(pill);
     }
-
-    let model_label = match config.active_key_entry() {
-        Some((pr, key)) => format!("{} · {}", pr.label, sidecars::truncate(&key.model, 22)),
-        None => match config.active_provider() {
-            Some(pr) => format!(
-                "{} · {}",
-                pr.label,
-                tr(lang, "no key", "بدون کلید", "بلا مفتاح", "无密钥")
-            ),
-            None => tr(lang, "No model", "بدون مدل", "بلا نموذج", "无模型").to_owned(),
-        },
-    };
-    let voice_lang = match config.voice.language.as_str() {
-        "fa-IR" => "فارسی",
-        "en-US" => "English",
-        _ => tr(lang, "Auto", "خودکار", "تلقائي", "自动"),
-    };
-    let voice_label = format!("{} · {}", config.voice.engine.label(), voice_lang);
 
     let (action_icon, action_color, action_bg, action_hover) = if running || recording {
         (icons::STOP, p.surface, p.text, p.muted)
@@ -1656,14 +1661,31 @@ fn app() -> impl IntoElement {
     };
     let action_bg_rgba = alpha(action_bg, 255);
 
+    // One clean paper sheet inside a transparent margin. All controls live on
+    // this surface so shadows/edges never float as clipped separate boxes.
     let mut root = rect()
         .expanded()
         .padding(Gaps::new_all(MARGIN))
-        .spacing(7.)
         .content(Content::Flex)
         .font_family(root_font)
         .font_size(13.5)
         .color(p.text);
+    let mut panel = rect()
+        .width(Size::fill())
+        .height(Size::fill())
+        .content(Content::Flex)
+        .background(p.bg)
+        .border(Border::new().width(1.).fill(p.border))
+        .corner_radius(squircle(22., 0.45))
+        .shadow((
+            0.,
+            8.,
+            20.,
+            0.,
+            alpha((0, 0, 0), if p.dark { 140 } else { 55 }),
+        ))
+        .padding(Gaps::new_all(PANEL_PAD))
+        .spacing(PANEL_GAP);
 
     // Row 1: logo block, composer capsule, pointer pick, settings. Mirrored for RTL UI.
     let logo = rect()
@@ -1680,7 +1702,7 @@ fn app() -> impl IntoElement {
                 .show_loader(false),
         );
 
-    let mut input = Input::new(handles.command)
+    let input = Input::new(handles.command)
         .multiline(true)
         .auto_focus(true)
         .flat()
@@ -1691,26 +1713,15 @@ fn app() -> impl IntoElement {
         .border_fill(alpha(p.surface, 0))
         .focus_border_fill(alpha(p.surface, 0))
         .color(p.text)
-        .placeholder_color(p.faint)
+        .placeholder(ph_phrase)
+        .placeholder_color(alpha(
+            p.faint,
+            (0.22 + 0.78 * ph_t).clamp(0.0, 1.0).mul_add(255.0, 0.0) as u8,
+        ))
         .corner_radius(0.)
         .padding(Gaps::new(3., 0., 3., 0.))
         .text_align(align)
         .on_pre_key_down(input_submit);
-    if text_now.is_empty() {
-        let ph = label()
-            .text(ph_phrase)
-            .font_family(ui_font(ph_lang))
-            .font_size(13.5)
-            .color(p.faint)
-            .opacity((0.35 + 0.65 * ph_t) as f32)
-            .into_element();
-        // RTL prompt sits at the right edge (trailing), LTR at the left (leading).
-        if placeholder_lang(ph_phrase) == Lang::Fa || placeholder_lang(ph_phrase) == Lang::Ar {
-            input = input.trailing(ph);
-        } else {
-            input = input.leading(ph);
-        }
-    }
 
     let capsule = rect()
         .horizontal()
@@ -1731,16 +1742,6 @@ fn app() -> impl IntoElement {
         } else {
             Gaps::new(3., 8., 3., 14.)
         })
-        .shadow((
-            0.,
-            2.,
-            0.,
-            0.,
-            alpha(
-                if p.dark { (0, 0, 0) } else { p.text },
-                if p.dark { 110 } else { 28 },
-            ),
-        ))
         .child(
             rect()
                 .width(Size::flex(1.))
@@ -1791,78 +1792,25 @@ fn app() -> impl IntoElement {
             .child(pick_button)
             .child(settings_button);
     }
-    root = root.child(row);
+    panel = panel.child(row);
 
     // Gaps::new(top, right, bottom, left). Indent rows past the logo block.
     let secondary_pad = if rtl {
-        Gaps::new(0., 52., 0., 0.)
+        Gaps::new(0., 50., 0., 0.)
     } else {
-        Gaps::new(0., 0., 0., 52.)
+        Gaps::new(0., 0., 0., 50.)
     };
-    let content_pad = if rtl {
-        Gaps::new(0., 52., 0., 0.)
-    } else {
-        Gaps::new(0., 0., 0., 52.)
-    };
+    let content_pad = secondary_pad;
 
     if show_secondary {
         let mut line = rect()
             .horizontal()
             .width(Size::fill())
-            .height(Size::px(30.))
+            .height(Size::px(28.))
             .padding(secondary_pad)
             .content(Content::Flex)
             .spacing(6.)
             .cross_align(Alignment::Center);
-        if recording {
-            line = line.child(mini_pill(
-                &tr(
-                    lang,
-                    "Listening… click stop to cancel",
-                    "می‌شنوم… برای لغو stop را بزن",
-                    "أستمع… اضغط إيقاف للإلغاء",
-                    "正在听… 点停止可取消",
-                ),
-                p,
-                p.accent_text,
-                p.accent_soft,
-                p.accent_soft,
-                |_| {},
-                true,
-                root_font,
-            ));
-        } else {
-            let voice_text = format!(
-                "{}  {}",
-                tr(lang, "VOICE", "صدا", "الصوت", "语音"),
-                voice_label
-            );
-            line = line.child(mini_pill(
-                &voice_text,
-                p,
-                p.muted,
-                p.surface,
-                p.surface_2,
-                voice_chip_click,
-                open_menu == Some(Menu::Voice),
-                root_font,
-            ));
-            let model_text = format!(
-                "{}  {}",
-                tr(lang, "MODEL", "مدل", "النموذج", "模型"),
-                model_label
-            );
-            line = line.child(mini_pill(
-                &model_text,
-                p,
-                p.muted,
-                p.surface,
-                p.surface_2,
-                model_chip_click,
-                open_menu == Some(Menu::Model),
-                root_font,
-            ));
-        }
         if let Some(ctx) = context_now.clone() {
             line = line.child(
                 rect()
@@ -1871,7 +1819,7 @@ fn app() -> impl IntoElement {
                     .spacing(5.)
                     .cross_align(Alignment::Center)
                     .padding(Gaps::new(0., 6., 0., 10.))
-                    .background(p.surface)
+                    .background(p.surface_2)
                     .border(Border::new().width(1.).fill(p.border))
                     .corner_radius(squircle(9., 0.3))
                     .child(
@@ -1881,6 +1829,7 @@ fn app() -> impl IntoElement {
                                 tr(lang, "Screen", "صفحه", "الشاشة", "屏幕"),
                                 ctx.lines().count()
                             ))
+                            .font_family(root_font)
                             .font_size(11.5)
                             .color(p.muted),
                     )
@@ -1888,11 +1837,11 @@ fn app() -> impl IntoElement {
             );
         }
         line = line.child(rect().width(Size::flex(1.)));
-        root = root.child(line);
+        panel = panel.child(line);
     }
 
     if let Some(notice) = notice_now {
-        root = root.child(
+        panel = panel.child(
             rect()
                 .horizontal()
                 .width(Size::fill())
@@ -1919,7 +1868,7 @@ fn app() -> impl IntoElement {
     }
 
     if let Some(menu) = open_menu {
-        root = root.child(render_menu(
+        panel = panel.child(render_menu(
             menu,
             &config,
             p,
@@ -1982,7 +1931,7 @@ fn app() -> impl IntoElement {
         } else {
             block = block.child(head);
         }
-        root = root.child(block);
+        panel = panel.child(block);
     }
 
     // Final report: shown automatically when a task reaches its answer or a
@@ -2030,23 +1979,13 @@ fn app() -> impl IntoElement {
                     root_font,
                 ))
                 .child(small_x_button(p, close_result_click));
-            let mut panel = rect()
+            let mut report_card = rect()
                 .width(Size::fill())
                 .background(p.surface)
-                .border(Border::new().width(1.).fill(p.border_strong))
-                .corner_radius(squircle(15., 0.32))
+                .border(Border::new().width(1.).fill(p.border))
+                .corner_radius(squircle(14., 0.32))
                 .padding(Gaps::new(12., 14., 14., 14.))
                 .spacing(8.)
-                .shadow((
-                    0.,
-                    2.,
-                    0.,
-                    0.,
-                    alpha(
-                        if p.dark { (0, 0, 0) } else { p.text },
-                        if p.dark { 110 } else { 28 },
-                    ),
-                ))
                 .child(header)
                 .child(
                     label()
@@ -2058,12 +1997,18 @@ fn app() -> impl IntoElement {
                         .width(Size::fill()),
                 );
             if details_open {
-                panel = panel.child(activity_list(entries_now.clone(), p, rtl, lang));
+                report_card = report_card.child(activity_list(entries_now.clone(), p, rtl, lang));
             }
-            root = root.child(rect().width(Size::fill()).padding(content_pad).child(panel));
+            panel = panel.child(
+                rect()
+                    .width(Size::fill())
+                    .padding(content_pad)
+                    .child(report_card),
+            );
         }
     }
 
+    root = root.child(panel);
     root
 }
 

@@ -12,7 +12,9 @@ Speech and language models are optional. The app asks before downloading one, sh
 
 | Candidate | Size | License | Where it fits | Caveat |
 |---|---|---|---|---|
-| Nemotron Farsi streaming (`mehdi-hf/nemotron-asr-streaming-farsi`) | ~0.6B, multi-hundred MB | Repo Apache-2.0; HF card `other` | Shipped Local engine option via user-run `scripts/mehdi/asr_server.py` | Base NVIDIA terms need review before redistributing weights |
+| Shenava Koochik v1.0 sherpa-onnx | ~460 MB | Apache-2.0 | Default downloadable Persian model in Settings → Voice | Verified install + worker pipeline in v0.2.3 |
+| Nemotron Farsi streaming (`mehdi-hf/nemotron-asr-streaming-farsi`) | ~2.5 GB | Repo Apache-2.0; HF card `other` | High-accuracy downloadable option | Base NVIDIA terms need review before redistributing weights |
+| Whisper Small MLX | ~481 MB | MIT | Multilingual downloadable option | Verify MLX wheel/deps support on the user’s Python via uv |
 | Shenava-Koochik v1.5 RNNT int8 | ~137 MB | Apache-2.0 | Future default light Persian ASR, if quality holds on our command vocabulary | Re-check the exact checkpoint and LICENSE in its repository |
 | Shenava-Rizeh v1.6 int8 | ~70 MB | GPL-3.0 in v1.6 | Ultra-light mode only if GPL is acceptable | v1.0 and v1.5 were Apache-2.0; pin an Apache release or ask the authors |
 | Nemotron Farsi int8 | ~670 MB | Hugging Face `other` / NVIDIA terms | High-accuracy opt-in pack | Larger than we want as a default; read the model agreement before redistribution |
@@ -21,19 +23,21 @@ Speech and language models are optional. The app asks before downloading one, sh
 
 For text-to-speech and Persian G2P, the clean candidates are **tiny-ava v2** (34.4 MB ONNX, CC BY 4.0) and **persian-g2p-tiny** (8.4 MB ONNX, MIT). Avoid making `Cilla Mini`, `Cilla Lite`, or `pocket-tts-farsi-v2` defaults: they are CC BY-NC 4.0, which does not fit a product that may be commercial.
 
-## Mehdi Allahyari models (added v0.2.2)
+## Speech-model catalog in v0.2.3
 
-Suggested during v0.2.2 as the Persian + English model layer: https://github.com/mallahyari. None of these weights are bundled; each stays opt-in and runs locally where applicable.
+Settings → Voice lists speech-to-text models and manages download/install/remove itself; no ports or URLs are exposed. `scripts/voice_worker.py` is embedded in the app and run through `uv run --with ...`; weights land in `~/Library/Application Support/AlterC/models/<id>` only after the user presses Install. The same page covers Mehdi Allahyari's models (https://github.com/mallahyari) suggested for Persian + English; none of their weights are bundled.
 
 | Model | Repo | Size / runtime | License | How AlterC uses it |
 |---|---|---|---|---|
-| **Nemotron Farsi ASR** (`mehdi-hf/nemotron-asr-streaming-farsi`) | [mallahyari/nemotron-asr-streaming-farsi](https://github.com/mallahyari/nemotron-asr-streaming-farsi) | 0.6B streaming Persian ASR; needs Python + `uv` + ffmpeg; model downloads on first run | Training repo Apache-2.0; HF model card lists `other` because the NVIDIA base carries its own terms — check before redistributing | `VoiceEngine::Local`: AlterC records a WAV, POSTs raw bytes to `voice.local_asr_url` (default `http://127.0.0.1:8765/transcribe`). Reference server: `scripts/mehdi/asr_server.py` |
-| **tiny-ava v2** (`mehdi-hf/tiny-ava`) | [mallahyari/tiny-ava](https://github.com/mallahyari/tiny-ava) | 8.2M params, 34.4 MB ONNX, 24 kHz, Persian + English, 3 voices | Repo code Apache-2.0; weights CC BY 4.0 | Opt-in `Read replies aloud`: AlterC POSTs `{text, language}` to `voice.local_tts_url` (default `http://127.0.0.1:8766/speak`), expects WAV bytes, plays with `afplay`. The demo/ONNX runtime lives in that repo; AlterC ships only the HTTP client hook |
+| **Nemotron Farsi ASR** (`mehdi-hf/nemotron-asr-streaming-farsi`) | [mallahyari/nemotron-asr-streaming-farsi](https://github.com/mallahyari/nemotron-asr-streaming-farsi) | 0.6B streaming Persian ASR, ~2.5 GB weights, `transformers` + `torch` runtime; install via Settings → Voice | Training repo Apache-2.0; HF model card lists `other` because the NVIDIA base carries its own terms — check before redistributing | Downloadable row in Settings → Voice; `voice_worker.py` runs it locally on the recorded WAV and returns JSON stdout (no server, no port) |
+| **Shenava Koochik v1.0** (`Reza2kn/Shenava-Koochik-v1.0-sherpa-onnx`) | HF `Reza2kn/Shenava-Koochik-v1.0-sherpa-onnx` | ~460 MB ONNX + tokens, Persian, sherpa-onnx CTC | Apache-2.0 | Downloadable row in Settings → Voice (recommended Persian default); `voice_worker.py` uses `sherpa_onnx.OfflineRecognizer.from_nemo_ctc` plus optional Persian ITN |
+| **Whisper Small** (`mlx-community/whisper-small-mlx`) | HF `mlx-community/whisper-small-mlx` | ~481 MB, multilingual (Persian + English), MLX runtime | MIT (Whisper weights/code; MLX port same terms) | Downloadable row in Settings → Voice; `voice_worker.py` uses `mlx_whisper.transcribe` on the local model directory |
+| **tiny-ava v2** (`mehdi-hf/tiny-ava`) | [mallahyari/tiny-ava](https://github.com/mallahyari/tiny-ava) | 8.2M params, 34.4 MB ONNX, 24 kHz, Persian + English, 3 voices | Repo code Apache-2.0; weights CC BY 4.0 | Not integrated as a running model in v0.2.3 (read-aloud hook was removed); kept as a future TTS candidate once a local runtime is wired the same way |
 | **persian-g2p-tiny** | `mehdi-hf/persian-g2p-tiny` | 8.26M params, 8.4 MB ONNX int8 | MIT | Persian G2P companion for tiny-ava; not called directly by AlterC |
 | **Zir o Zebar** | [mallahyari/zir-o-zebar](https://github.com/mallahyari/zir-o-zebar) | Two small neural nets + fonts; browser-only demo | Code MIT, fonts SIL OFL 1.1 | Roadmap: optional Persian vowel/diacritic reading aid |
 | **Ghalatyab** | [mallahyari/ghalatyab](https://github.com/mallahyari/ghalatyab) | Rule fonts (no model download) that underline Persian spelling/half-space mistakes | Code MIT, fonts SIL OFL 1.1 | Roadmap: optional Persian writing aid; not bundled |
 
-Why this is the preferred path over TinyASR: Nemotron Farsi is Apache-2.0 at the training-repo level, tiny-ava weights are CC BY 4.0, and AlterC stays model-free by default. The `Local` engine fails with a clear message if the local server is not running; nothing is downloaded automatically and no audio leaves the machine.
+Why this is the preferred path over TinyASR: Shenava Koochik and the Nemotron training repo are Apache-2.0, Whisper is MIT, and AlterC stays model-free by default. These local models run only after Install in Settings → Voice; nothing is downloaded automatically and no audio leaves the machine. Verify the exact license files in each downloaded directory before redistribution.
 
 ## TinyASR review
 
@@ -47,7 +51,7 @@ Why this is the preferred path over TinyASR: Nemotron Farsi is Apache-2.0 at the
 
 ### Verdict
 
-TinyASR is a strong technical option, but **do not bundle it or link it into AlterC** while AlterC is distributed under a source-available or permissive license. A separate-process boundary does not make the licensing question go away, so that route also needs legal review first. See [`LICENSING.md`](LICENSING.md) for the license options table; the practical alternative in v0.2.2 is Nemotron Farsi Local ASR + tiny-ava TTS.
+TinyASR is a strong technical option, but **do not bundle it or link it into AlterC** while AlterC is distributed under a source-available or permissive license. A separate-process boundary does not make the licensing question go away, so that route also needs legal review first. See [`LICENSING.md`](LICENSING.md) for the license options table; the practical alternative in v0.2.3 is the downloadable speech-model catalog (Shenava Koochik, Whisper Small, Nemotron Farsi).
 
 Keep it on the "revisit if" list:
 
@@ -63,7 +67,7 @@ Whether to offer TinyASR as an optional, user-selected download inside the UI is
 
 ## Voice input in v0.2 (fact check)
 
-On the reference macOS 27.3 machine, `alterc-system status` reports Apple Speech supports **en-US** with on-device recognition, but **does not list fa-IR** (supported locales include ar-SA but not Persian). v0.2.2 keeps Apple Speech for supported locales and offers two explicit paths for Persian: **Cloud** uses a dedicated transcription provider's own Base URL and Keychain key (`POST /audio/transcriptions`, default model `whisper-1`), and **Local · Nemotron Farsi** records a 16 kHz WAV and posts it to the local `scripts/mehdi/asr_server.py` server. Auto mode never sends audio to a planner endpoint; if Apple Speech does not support the locale it asks you to choose Cloud or Local in Settings → Voice.
+On the reference macOS 27.3 machine, `alterc-system status` reports Apple Speech supports **en-US** with on-device recognition, but **does not list fa-IR** (supported locales include ar-SA but not Persian). v0.2.3 keeps Apple Speech for supported locales and shows a Speech-to-text model list in Settings → Voice: **Automatic** (Apple when supported, else the first installed local model), **Apple Speech**, **Cloud transcription** (OpenAI-compatible provider key from Models, default `whisper-1`, `POST /audio/transcriptions`), and downloadable local models (**Shenava Koochik**, **Whisper Small**, **Nemotron Farsi**) installed/removed in Settings. Auto mode never sends audio to a planner endpoint and never exposes a port/URL; local models are run as a one-shot `uv run voice_worker.py` subprocess on a recorded 16 kHz WAV.
 
 ## Evaluation checklist for any new model
 

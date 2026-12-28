@@ -19,8 +19,10 @@ AlterC already works with zero bundled speech models. For Persian speech, two of
 
 | Piece | What it is | License (checked 2026-12-28) | How AlterC exposes it |
 |---|---|---|---|
-| `mehdi-hf/nemotron-asr-streaming-farsi` | Persian streaming ASR, fine-tuned from NVIDIA Nemotron 0.6B | Training repo `mallahyari/nemotron-asr-streaming-farsi`: Apache-2.0. HF model card lists `other` because the NVIDIA base has its own terms — re-check before redistributing weights | Optional `Local · Nemotron Farsi` engine. AlterC ships no weights; the user runs `scripts/mehdi/asr_server.py` and points Settings → Voice at `http://127.0.0.1:8765/transcribe` |
-| `tiny-ava` v2 (`mehdi-hf/tiny-ava`) | 34.4 MB Persian + English TTS (3 voices) | Repo code Apache-2.0; model weights CC BY 4.0 (attribution required) | Optional read-aloud: Settings → Voice sends finished replies to a local HTTP endpoint and plays the returned WAV with `afplay` |
+| `mehdi-hf/nemotron-asr-streaming-farsi` | Persian streaming ASR, fine-tuned from NVIDIA Nemotron 0.6B; ~2.5 GB | Training repo `mallahyari/nemotron-asr-streaming-farsi`: Apache-2.0. HF model card lists `other` because the NVIDIA base has its own terms — re-check before redistributing weights | Downloadable row in Settings → Voice (Install / Remove), run locally by `voice_worker.py`; no bundled weights, no ports |
+| Shenava Koochik v1.0 (`Reza2kn/Shenava-Koochik-v1.0-sherpa-onnx`) | ~460 MB Persian ASR, Apache-2.0 | Apache-2.0 (ONNX export of Reza2kn/Shenava-Koochik-v1.0) | Default downloadable Persian model in Settings → Voice |
+| Whisper Small MLX (`mlx-community/whisper-small-mlx`) | ~481 MB multilingual ASR | MIT | Downloadable row in Settings → Voice |
+| `tiny-ava` v2 (`mehdi-hf/tiny-ava`) | 34.4 MB Persian + English TTS (3 voices) | Repo code Apache-2.0; model weights CC BY 4.0 (attribution required) | Not wired as a running TTS model in v0.2.3; kept as a future candidate |
 | `persian-g2p-tiny` | Persian grapheme-to-phoneme helper | MIT (per repo/README) | Used alongside tiny-ava; not integrated directly by AlterC yet |
 | `zir-o-zebar` | Persian vowel/diacritic helpers and fonts | Code MIT; fonts SIL OFL 1.1 | Roadmap: optional Persian reading aid; not bundled |
 | `ghalatyab` | Persian spelling/half-space error highlighting fonts | Code MIT; fonts SIL OFL 1.1 | Roadmap: optional Persian writing aid; not bundled |
@@ -46,6 +48,6 @@ Whichever license you pick, add these ownership tools: copyright headers in ever
 - AlterC app code: ACRCL-1.0 (interim; `LICENSE`).
 - Fonts: Vazirmatn and Instrument Sans under SIL OFL 1.1 (`apps/alterc-desktop/assets/fonts/OFL-*.txt`).
 - Embedded Freya 0.5.4 patches in `vendor/`: MIT (see `THIRD_PARTY_NOTICES.md`).
-- No speech model weights, no TinyASR code, and no Mehdi Allahyari model weights are redistributed here. The local ASR/TTS servers and `uv` scripts download models from Hugging Face only when the user runs them.
+- No speech model weights, no TinyASR code, and no third-party model weights are redistributed here. `scripts/voice_worker.py` downloads Shenava Koochik, Whisper Small, or Nemotron Farsi from Hugging Face only after the user presses Install in Settings → Voice; deleting the model removes its directory.
 
 If you later choose to bundle TinyASR anyway, choose **GPL-3.0-or-later for that distribution**, replace ACRCL-1.0 in that build with GPL-3.0-or-later plus a short copyright notice for your own code, publish the source and build scripts, and keep the brand/website under separate proprietary terms.

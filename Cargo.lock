@@ -181,7 +181,7 @@ dependencies = [
 
 [[package]]
 name = "alterc-core"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -189,7 +189,7 @@ dependencies = [
 
 [[package]]
 name = "alterc-desktop"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "alterc-core",
  "alterc-llm",
@@ -203,7 +203,7 @@ dependencies = [
 
 [[package]]
 name = "alterc-llm"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "alterc-core",
  "reqwest",
@@ -1366,8 +1366,6 @@ dependencies = [
 [[package]]
 name = "freya-components"
 version = "0.5.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a3eb426641bd9f65eddd0eb5aaab2cc446f57e8778461d401be6e188b5bbff60"
 dependencies = [
  "accesskit",
  "anyhow",

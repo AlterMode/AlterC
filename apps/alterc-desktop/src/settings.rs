@@ -14,6 +14,7 @@ use crate::i18n::{Lang, is_rtl, resolve, tr, ui_font};
 use crate::icons;
 use crate::palette::{Palette, alpha, palette};
 use crate::sidecars;
+use crate::voice_models;
 
 static SETTINGS_OPEN: AtomicBool = AtomicBool::new(false);
 static ADD_KEY_OPEN: AtomicBool = AtomicBool::new(false);
@@ -43,7 +44,7 @@ impl Section {
     fn label(self, lang: Lang) -> &'static str {
         match self {
             Section::General => tr(lang, "General", "عمومی", "عام", "通用"),
-            Section::Providers => tr(lang, "Providers", "ارائه‌دهنده‌ها", "المزوّدون", "提供方"),
+            Section::Providers => tr(lang, "Models", "مدل‌ها", "النماذج", "模型"),
             Section::Voice => tr(lang, "Voice", "صدا", "الصوت", "语音"),
             Section::Permissions => tr(lang, "Permissions", "دسترسی‌ها", "الأذونات", "权限"),
             Section::Mcp => tr(
@@ -478,16 +479,6 @@ fn card(p: Palette) -> Rect {
         .corner_radius(squircle(12., 0.3))
         .padding(Gaps::new(14., 16., 14., 16.))
         .spacing(8.)
-        .shadow((
-            0.,
-            1.,
-            0.,
-            0.,
-            alpha(
-                if p.dark { (0, 0, 0) } else { p.text },
-                if p.dark { 80 } else { 16 },
-            ),
-        ))
 }
 
 fn card_title(text: &str, p: Palette) -> Label {
@@ -542,38 +533,49 @@ fn pill_button(
     p: Palette,
     on_press: impl FnMut(Event<PressEventData>) + 'static,
 ) -> Button {
+    // Ink selected segment on a quiet surface track: one accent (vermilion) is
+    // reserved for primary actions, not for every selected option.
+    let selected_bg = alpha(p.text, 255);
+    let unselected_bg = alpha(p.surface_2, 255);
+    let unselected_hover = alpha(p.surface_3, 255);
     Button::new()
         .flat()
-        .background(if selected {
-            alpha(p.accent, 255)
-        } else {
-            alpha(p.surface_2, 255)
-        })
+        .background(if selected { selected_bg } else { unselected_bg })
         .hover_background(if selected {
-            alpha(p.accent_hover, 255)
+            selected_bg
         } else {
-            alpha(p.surface_3, 255)
+            unselected_hover
         })
         .border_fill(if selected {
-            alpha(p.accent, 255)
+            selected_bg
         } else {
             alpha(p.border, 255)
         })
-        .corner_radius(squircle(9., 0.3))
-        .height(Size::px(29.))
-        .padding(Gaps::new(0., 12., 0., 12.))
+        .corner_radius(squircle(8., 0.25))
+        .height(Size::px(28.))
+        .padding(Gaps::new(0., 11., 0., 11.))
         .on_press(on_press)
         .child(
             label()
                 .text(text.to_owned())
-                .font_size(12.)
+                .font_size(11.5)
                 .font_weight(if selected {
                     FontWeight::MEDIUM
                 } else {
                     FontWeight::NORMAL
                 })
-                .color(if selected { p.on_accent } else { p.muted }),
+                .color(if selected { p.bg } else { p.muted }),
         )
+}
+
+fn segmented_track(p: Palette) -> Rect {
+    rect()
+        .horizontal()
+        .spacing(2.)
+        .padding(Gaps::new_all(3.))
+        .background(p.surface_2)
+        .border(Border::new().width(1.).fill(p.border))
+        .corner_radius(squircle(10., 0.3))
 }
 
 fn action_button(
@@ -719,9 +721,7 @@ fn general_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             card(p)
                 .child(card_title(tr(lang, "Appearance", "ظاهر", "المظهر", "外观"), p))
                 .child(
-                    rect()
-                        .horizontal()
-                        .spacing(8.)
+                    segmented_track(p)
                         .children(ThemeMode::ALL.into_iter().map(|theme| {
                             let selected = theme == current_theme;
                             pill_button(theme_label(theme, lang), selected, p, move |_| {
@@ -745,9 +745,7 @@ fn general_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             card(p)
                 .child(card_title(tr(lang, "Language", "زبان", "اللغة", "语言"), p))
                 .child(
-                    rect()
-                        .horizontal()
-                        .spacing(8.)
+                    segmented_track(p)
                         .children(UiLanguage::ALL.into_iter().map(|choice| {
                             let selected = choice == ui_language;
                             pill_button(choice.label(), selected, p, move |_| {
@@ -774,9 +772,7 @@ fn general_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                     p,
                 ))
                 .child(
-                    rect()
-                        .horizontal()
-                        .spacing(8.)
+                    segmented_track(p)
                         .children(MiniCorner::ALL.into_iter().map(|choice| {
                             let selected = choice == corner;
                             pill_button(corner_label(choice, lang), selected, p, move |_| {
@@ -880,8 +876,8 @@ fn general_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
 // --- Providers ----------------------------------------------------------------
 
 fn providers_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
-    let active_line = match config.active_key_entry() {
-        Some((provider, key)) => format!(
+    let active_line = match config.planner_target() {
+        Some(target) if target.provider.local => format!(
             "{} · {} · {}",
             tr(
                 lang,
@@ -890,15 +886,31 @@ fn providers_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                 "المخطط النشط",
                 "当前规划模型"
             ),
-            provider.label,
-            key.title
+            target.provider.label,
+            target.model
+        ),
+        Some(target) => format!(
+            "{} · {} · {}",
+            tr(
+                lang,
+                "Active planner",
+                "پلنر فعال",
+                "المخطط النشط",
+                "当前规划模型"
+            ),
+            target.provider.label,
+            target
+                .key
+                .as_ref()
+                .map(|k| k.title.clone())
+                .unwrap_or_default()
         ),
         None => tr(
             lang,
-            "No active planner key yet. Add a key to any provider below.",
-            "هنوز کلید پلنر فعالی نداری. برای یکی از ارائه‌دهنده‌های زیر کلید اضافه کن.",
-            "لا يوجد مفتاح مخطط نشط بعد. أضف مفتاحًا لأي مزوّد أدناه.",
-            "还没有可用的规划密钥，在下面任意提供方添加一个。",
+            "No active planner yet. Pick an Ollama model below or add a cloud key.",
+            "هنوز پلنر فعالی نداری. از پایین یک مدل Ollama انتخاب کن یا کلید ابری اضافه کن.",
+            "لا يوجد مخطط نشط بعد. اختر نموذج Ollama أدناه أو أضف مفتاحًا سحابيًا.",
+            "还没有主力模型。在下面选一个 Ollama 模型，或添加云端密钥。",
         )
         .to_owned(),
     };
@@ -906,13 +918,13 @@ fn providers_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
     let mut info = rect()
         .spacing(14.)
         .child(section_header(
-            tr(lang, "Providers", "ارائه‌دهنده‌ها", "المزوّدون", "提供方"),
+            tr(lang, "Models", "مدل‌ها", "النماذج", "模型"),
             tr(
                 lang,
-                "Pick a provider, press Add, and paste one API key with its URL and model. Keys are listed by title with Use / Test / Remove; secrets stay in macOS Keychain.",
-                "یک ارائه‌دهنده را انتخاب کن، افزودن را بزن و کلید API را همراه URL و مدل وارد کن. کلیدها با عنوان در فهرست می‌آیند و Use / Test / Remove دارند؛ خود کلید در Keychain مک می‌ماند.",
-                "اختر مزوّدًا واضغط إضافة وأدخل مفتاح API مع الرابط والنموذج. تظهر المفاتيح بعناوينها مع Use / Test / Remove؛ يبقى السر في Keychain.",
-                "选择提供方后点添加，填入 API 密钥、地址和模型。密钥按标题列出，可设为主力、测试或移除；密钥本身只保存在 macOS Keychain。",
+                "Ollama runs local models without an API key. Cloud models need a key: press Add on a provider, paste one key, and choose it with Use.",
+                "Ollama مدل‌های محلی را بدون کلید API اجرا می‌کند. مدل‌های ابری کلید می‌خواهند: روی افزودن یک ارائه‌دهنده بزن، کلید را وارد کن و با Use انتخابش کن.",
+                "يشغّل Ollama النماذج المحلية دون مفتاح API. تحتاج النماذج السحابية مفتاحًا: اضغط إضافة لدى مزوّد وألصق المفتاح ثم اختره بـ Use.",
+                "Ollama 无需 API 密钥即可运行本地模型。云端模型需要密钥：在提供方旁点“添加”，粘贴密钥后用“使用”选中。",
             ),
             p,
             lang,
@@ -932,8 +944,19 @@ fn providers_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                         .color(p.text)
                         .text_align(align),
                 ),
+        )
+        .child(
+            OllamaCard {
+                config: config.clone(),
+                p,
+                lang,
+            }
+            .into_element(),
         );
     for provider in &config.providers {
+        if provider.id == "ollama" {
+            continue;
+        }
         let active_key_id = if provider.id == config.active_provider {
             config.selected_key_id(provider)
         } else {
@@ -951,6 +974,327 @@ fn providers_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
         );
     }
     info
+}
+
+/// Ollama is the one local-LLM path: AlterC talks to its local server and lists
+/// installed models; no API key is involved.
+#[derive(PartialEq)]
+struct OllamaCard {
+    config: AppConfig,
+    p: Palette,
+    lang: Lang,
+}
+
+impl Component for OllamaCard {
+    fn render(&self) -> impl IntoElement {
+        let p = self.p;
+        let lang = self.lang;
+        let provider = self.config.provider("ollama").cloned().unwrap_or_else(|| {
+            alterc_core::default_providers()
+                .into_iter()
+                .find(|x| x.id == "ollama")
+                .expect("ollama preset")
+        });
+        let initial_url = provider.base_url.clone();
+        let active = self.config.active_provider == "ollama";
+        let active_model = provider.model.clone();
+        let mut server_url = use_state(|| initial_url.clone());
+        let mut result = use_state(|| None::<Result<Vec<String>, String>>);
+        let mut loading = use_state(|| true);
+        let mut result_for_hook = result;
+        let mut loading_for_hook = loading;
+        let url_for_hook = initial_url.clone();
+        use_hook(move || {
+            spawn(async move {
+                let res = alterc_llm::ollama_models(&url_for_hook).await;
+                result_for_hook.set(Some(res));
+                loading_for_hook.set(false);
+            });
+        });
+
+        let refresh_status = loading;
+        let refresh_result = result;
+        let refresh_url = server_url;
+        let reload = move || {
+            let url = refresh_url.read().clone();
+            loading.set(true);
+            let mut res_state = refresh_result;
+            let mut load_state = refresh_status;
+            spawn_in_window(async move {
+                let res = alterc_llm::ollama_models(&url).await;
+                res_state.set(Some(res));
+                load_state.set(false);
+            });
+        };
+        let mut reload_for_button = reload;
+        let mut reload_for_save = reload;
+        let save_url_state = server_url;
+        let mut url_for_list = server_url;
+
+        let mut card_el = rect()
+            .width(Size::fill())
+            .background(p.surface)
+            .border(Border::new().width(1.).fill(if active { p.border_strong } else { p.border }))
+            .corner_radius(squircle(12., 0.3))
+            .padding(Gaps::new(14., 16., 14., 16.))
+            .spacing(9.)
+            .child(
+                rect()
+                    .horizontal()
+                    .width(Size::fill())
+                    .main_align(Alignment::SpaceBetween)
+                    .cross_align(Alignment::Center)
+                    .child(
+                        rect()
+                            .spacing(3.)
+                            .child(
+                                rect()
+                                    .horizontal()
+                                    .spacing(7.)
+                                    .cross_align(Alignment::Center)
+                                    .child(card_title("Ollama (local)", p))
+                                    .maybe(active, |el| {
+                                        el.child(
+                                            label()
+                                                .text(tr(lang, "ACTIVE", "فعال", "نشط", "当前").to_ascii_uppercase())
+                                                .font_family("Menlo")
+                                                .font_size(9.)
+                                                .color(p.accent_text),
+                                        )
+                                    }),
+                            )
+                            .child(card_note(
+                                tr(
+                                    lang,
+                                    "Local text models through Ollama. No API key; models stay on this Mac.",
+                                    "مدل‌های متنی محلی از طریق Ollama. بدون کلید API؛ مدل‌ها روی همین مک می‌مانند.",
+                                    "نماذج نصية محلية عبر Ollama. بلا مفتاح API؛ تبقى النماذج على هذا الـ Mac.",
+                                    "通过 Ollama 使用本地文本模型，不需要 API 密钥，模型只在这台 Mac 上。",
+                                ),
+                                p,
+                                lang,
+                            )),
+                    )
+                    .child(action_button(
+                        tr(lang, "Refresh", "به‌روزرسانی", "تحديث", "刷新"),
+                        false,
+                        p,
+                        move |_| reload_for_button(),
+                    )),
+            );
+
+        // Server URL is the only address exposed in Settings, because this is
+        // the local-model case; default stays http://127.0.0.1:11434/v1.
+        card_el = card_el.child(
+            rect()
+                .horizontal()
+                .width(Size::fill())
+                .content(Content::Flex)
+                .spacing(8.)
+                .cross_align(Alignment::Center)
+                .child(
+                    label()
+                        .text(tr(
+                            lang,
+                            "Server URL (local)",
+                            "آدرس سرور (محلی)",
+                            "رابط الخادم (محلي)",
+                            "服务地址（本地）",
+                        ))
+                        .font_family("Menlo")
+                        .font_size(10.)
+                        .color(p.faint)
+                        .width(Size::px(150.)),
+                )
+                .child(rect().width(Size::flex(1.)).child(settings_input(
+                    server_url,
+                    "http://127.0.0.1:11434/v1",
+                    p,
+                    lang,
+                )))
+                .child(action_button(
+                    tr(lang, "Save", "ذخیره", "حفظ", "保存"),
+                    false,
+                    p,
+                    move |_| {
+                        let mut value = save_url_state
+                            .read()
+                            .trim()
+                            .trim_end_matches('/')
+                            .to_owned();
+                        if !value.starts_with("http://") && !value.starts_with("https://") {
+                            value = format!("http://{value}");
+                        }
+                        if !value.ends_with("/v1") {
+                            value.push_str("/v1");
+                        }
+                        config_store::update(move |cfg| {
+                            if let Some(pr) = cfg.provider_mut("ollama") {
+                                pr.base_url = value.clone();
+                                pr.local = true;
+                            } else {
+                                cfg.providers.push(ProviderConfig {
+                                    id: "ollama".to_owned(),
+                                    label: "Ollama (local)".to_owned(),
+                                    protocol: alterc_core::Protocol::OpenAi,
+                                    base_url: value.clone(),
+                                    model: "llama3.2".to_owned(),
+                                    keys: Vec::new(),
+                                    local: true,
+                                });
+                            }
+                        });
+                        reload_for_save();
+                    },
+                )),
+        );
+
+        let value = result.read().clone();
+        let body = if *loading.read() {
+            label()
+                .text(tr(
+                    lang,
+                    "Checking Ollama…",
+                    "در حال بررسی Ollama…",
+                    "جارٍ فحص Ollama…",
+                    "正在检测 Ollama…",
+                ))
+                .font_family(ui_font(lang))
+                .font_size(12.)
+                .color(p.muted)
+                .into_element()
+        } else {
+            match value {
+                Some(Ok(models)) if models.is_empty() => label()
+                    .text(tr(
+                        lang,
+                        "Ollama is running but has no models. In Terminal run:  ollama pull llama3.2",
+                        "Ollama اجراست ولی مدلی ندارد. در ترمینال اجرا کن:  ollama pull llama3.2",
+                        "Ollama يعمل لكن لا نماذج لديه. نفّذ في الطرفية:  ollama pull llama3.2",
+                        "Ollama 正在运行但还没有模型。在终端运行：ollama pull llama3.2",
+                    ))
+                    .font_family(ui_font(lang))
+                    .font_size(12.)
+                    .color(p.muted)
+                    .into_element(),
+                Some(Ok(models)) => {
+                    let url_value = url_for_list.read().clone();
+                    let mut list = rect().width(Size::fill()).spacing(4.);
+                    for name in models {
+                        let is_active = active && active_model == name;
+                        let model_name = name.clone();
+                        let model_url = url_value.clone();
+                        let mut row = rect()
+                            .horizontal()
+                            .width(Size::fill())
+                            .content(Content::Flex)
+                            .padding(Gaps::new(8., 10., 8., 10.))
+                            .spacing(8.)
+                            .cross_align(Alignment::Center)
+                            .background(if is_active { p.accent_soft } else { p.surface_2 })
+                            .border(Border::new().width(1.).fill(if is_active { p.accent } else { p.border }))
+                            .corner_radius(squircle(8., 0.25))
+                            .child(
+                                label()
+                                    .text(name.clone())
+                                    .font_family("Menlo")
+                                    .font_size(11.5)
+                                    .color(p.text)
+                                    .width(Size::flex(1.)),
+                            );
+                        if is_active {
+                            row = row.child(
+                                label()
+                                    .text(tr(lang, "ACTIVE", "فعال", "نشط", "当前").to_ascii_uppercase())
+                                    .font_family("Menlo")
+                                    .font_size(9.)
+                                    .color(p.accent_text),
+                            );
+                        } else {
+                            row = row.child(action_button(
+                                tr(lang, "Use", "استفاده", "استخدام", "使用"),
+                                true,
+                                p,
+                                move |_| {
+                                    let model = model_name.clone();
+                                    let base_url = model_url.clone();
+                                    config_store::update(move |cfg| {
+                                        if let Some(pr) = cfg.provider_mut("ollama") {
+                                            pr.base_url = base_url.clone();
+                                            pr.model = model.clone();
+                                            pr.local = true;
+                                        } else {
+                                            cfg.providers.push(ProviderConfig {
+                                                id: "ollama".to_owned(),
+                                                label: "Ollama (local)".to_owned(),
+                                                protocol: alterc_core::Protocol::OpenAi,
+                                                base_url: base_url.clone(),
+                                                model: model.clone(),
+                                                keys: Vec::new(),
+                                                local: true,
+                                            });
+                                        }
+                                        cfg.active_provider = "ollama".to_owned();
+                                        cfg.active_key = String::new();
+                                    });
+                                },
+                            ));
+                        }
+                        list = list.child(row);
+                    }
+                    list.into_element()
+                }
+                Some(Err(_err)) => rect()
+                    .spacing(6.)
+                    .child(
+                        label()
+                            .text(tr(
+                                lang,
+                                "Ollama was not found on this Mac. Install it from ollama.com, run `ollama serve`, then press Refresh. If your server uses another address, edit Server URL above.",
+                                "Ollama روی این مک پیدا نشد. از ollama.com نصبش کن، «ollama serve» را اجرا کن و بعد Refresh را بزن. اگر سرور آدرس دیگری دارد همان Server URL بالا را عوض کن.",
+                                "لم يتم العثور على Ollama على هذا الـ Mac. ثبّته من ollama.com وشغّل `ollama serve` ثم اضغط تحديث. إن كان الخادم بعنوان آخر فعدّل Server URL أعلاه.",
+                                "这台 Mac 上没有检测到 Ollama。请从 ollama.com 安装，运行 `ollama serve` 后点刷新；如果服务在其他地址，修改上面的 Server URL。",
+                            ))
+                            .font_family(ui_font(lang))
+                            .font_size(12.)
+                            .color(p.muted),
+                    )
+                    .child(
+                        rect()
+                            .horizontal()
+                            .spacing(8.)
+                            .child(action_button(
+                                "ollama.com",
+                                false,
+                                p,
+                                move |_| {
+                                    let _ = sidecars::open_url("https://ollama.com/download");
+                                },
+                            ))
+                            .child(action_button(
+                                tr(lang, "Refresh", "به‌روزرسانی", "تحديث", "刷新"),
+                                false,
+                                p,
+                                move |_| reload_for_button(),
+                            )),
+                    )
+                    .into_element(),
+                None => rect().into_element(),
+            }
+        };
+        card_el = card_el.child(body).child(card_note(
+            tr(
+                lang,
+                "Use the default http://127.0.0.1:11434/v1 unless your Ollama runs elsewhere. Chat never needs a cloud key here.",
+                "همان http://127.0.0.1:11434/v1 پیش‌فرض را نگه دار، مگر اینکه Ollama جای دیگری اجرا شود. چت اینجا به کلید ابری نیاز ندارد.",
+                "استخدم http://127.0.0.1:11434/v1 الافتراضي إلا إذا كان Ollama يعمل في مكان آخر. الدردشة هنا لا تحتاج مفتاحًا سحابيًا.",
+                "除非 Ollama 在别处运行，否则保持默认 http://127.0.0.1:11434/v1。这里的聊天不需要云端密钥。",
+            ),
+            p,
+            lang,
+        ));
+        card_el
+    }
 }
 
 #[derive(PartialEq)]
@@ -1543,14 +1887,365 @@ fn engine_label(engine: VoiceEngine, lang: Lang) -> &'static str {
     }
 }
 
+fn radio_dot(selected: bool, p: Palette) -> Rect {
+    rect()
+        .width(Size::px(17.))
+        .height(Size::px(17.))
+        .corner_radius(9.)
+        .background(p.surface)
+        .border(
+            Border::new()
+                .width(1.5)
+                .fill(if selected { p.accent } else { p.border }),
+        )
+        .center()
+        .maybe_child(selected.then(|| {
+            rect()
+                .width(Size::px(8.))
+                .height(Size::px(8.))
+                .corner_radius(4.)
+                .background(p.accent)
+                .into_element()
+        }))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn voice_builtin_row(
+    id: &'static str,
+    title: &str,
+    subtitle: &str,
+    meta: &str,
+    meta_ok: bool,
+    selected: bool,
+    p: Palette,
+    lang: Lang,
+    on_press: impl FnMut(Event<PressEventData>) + 'static,
+) -> Rect {
+    let align = align_for(lang);
+    rect()
+        .horizontal()
+        .width(Size::fill())
+        .content(Content::Flex)
+        .padding(Gaps::new(12., 14., 12., 14.))
+        .spacing(11.)
+        .cross_align(Alignment::Center)
+        .child(radio_dot(selected, p))
+        .child(
+            rect()
+                .width(Size::flex(1.))
+                .min_width(Size::px(0.))
+                .spacing(2.)
+                .child(
+                    label()
+                        .text(title.to_owned())
+                        .font_size(13.5)
+                        .font_weight(FontWeight::BOLD)
+                        .color(p.text)
+                        .text_align(align),
+                )
+                .child(
+                    label()
+                        .text(subtitle.to_owned())
+                        .font_size(11.5)
+                        .color(p.muted)
+                        .text_align(align),
+                )
+                .child(
+                    label()
+                        .text(meta.to_owned())
+                        .font_family("Menlo")
+                        .font_size(9.5)
+                        .color(if meta_ok { p.success } else { p.faint })
+                        .text_align(align),
+                ),
+        )
+        .child(if selected {
+            label()
+                .text(tr(lang, "SELECTED", "انتخاب‌شده", "محدّد", "已选").to_ascii_uppercase())
+                .font_family("Menlo")
+                .font_size(9.)
+                .color(p.accent_text)
+                .into_element()
+        } else {
+            action_button(
+                tr(lang, "Use", "استفاده", "استخدام", "使用"),
+                false,
+                p,
+                on_press,
+            )
+            .into_element()
+        })
+        .key(id)
+}
+
+fn thin_rule(p: Palette) -> Rect {
+    rect()
+        .width(Size::fill())
+        .height(Size::px(1.))
+        .background(p.border)
+}
+
+#[derive(PartialEq)]
+struct VoiceModelRow {
+    id: &'static str,
+    selected: bool,
+    installed: bool,
+    p: Palette,
+    lang: Lang,
+    revision: State<u32>,
+}
+
+impl Component for VoiceModelRow {
+    fn render(&self) -> impl IntoElement {
+        let p = self.p;
+        let lang = self.lang;
+        let model = voice_models::spec(self.id).expect("voice model spec");
+        let mut busy = use_state(|| false);
+        let mut message = use_state(|| None::<(bool, String)>);
+        let mut revision = self.revision;
+        let busy_now = *busy.read();
+
+        // Install
+        let install_id = self.id;
+        let mut install_busy = busy;
+        let mut install_msg = message;
+        // Remove
+        let remove_id = self.id;
+        let mut remove_busy = busy;
+        let mut remove_msg = message;
+        // Use
+        let use_id = self.id;
+
+        let mut row = rect()
+            .horizontal()
+            .width(Size::fill())
+            .content(Content::Flex)
+            .padding(Gaps::new(12., 14., 12., 14.))
+            .spacing(11.)
+            .cross_align(Alignment::Center)
+            .child(radio_dot(self.selected, p))
+            .child(
+                rect()
+                    .width(Size::flex(1.))
+                    .min_width(Size::px(0.))
+                    .spacing(2.)
+                    .child(
+                        rect()
+                            .horizontal()
+                            .spacing(7.)
+                            .cross_align(Alignment::Center)
+                            .child(
+                                label()
+                                    .text(model.title.to_owned())
+                                    .font_size(13.5)
+                                    .font_weight(FontWeight::BOLD)
+                                    .color(p.text),
+                            )
+                            .maybe(self.selected, |el| {
+                                el.child(
+                                    label()
+                                        .text(
+                                            tr(lang, "SELECTED", "انتخاب‌شده", "محدّد", "已选")
+                                                .to_ascii_uppercase(),
+                                        )
+                                        .font_family("Menlo")
+                                        .font_size(9.)
+                                        .color(p.accent_text),
+                                )
+                            })
+                            .maybe(self.installed && !self.selected, |el| {
+                                el.child(
+                                    label()
+                                        .text(
+                                            tr(lang, "INSTALLED", "نصب‌شده", "مثبّت", "已安装")
+                                                .to_ascii_uppercase(),
+                                        )
+                                        .font_family("Menlo")
+                                        .font_size(9.)
+                                        .color(p.success),
+                                )
+                            }),
+                    )
+                    .child(
+                        label()
+                            .text(model.subtitle.to_owned())
+                            .font_size(11.5)
+                            .color(p.muted)
+                            .text_align(align_for(lang)),
+                    )
+                    .child(
+                        label()
+                            .text(format!("{} · {}", model.size_label, model.license))
+                            .font_family("Menlo")
+                            .font_size(9.5)
+                            .color(p.faint)
+                            .text_align(align_for(lang)),
+                    ),
+            );
+
+        if self.installed {
+            if !self.selected {
+                row = row.child(action_button(
+                    tr(lang, "Use", "استفاده", "استخدام", "使用"),
+                    false,
+                    p,
+                    move |_| {
+                        config_store::update(move |cfg| {
+                            cfg.voice.input_model = use_id.to_owned();
+                        });
+                    },
+                ));
+            }
+            row = row.child(
+                Button::new()
+                    .flat()
+                    .background(alpha(p.surface, 0))
+                    .hover_background(alpha(p.danger, 26))
+                    .border_fill(alpha(p.surface, 0))
+                    .corner_radius(squircle(8., 0.3))
+                    .width(Size::px(30.))
+                    .height(Size::px(30.))
+                    .padding(Gaps::new_all(0.))
+                    .enabled(!busy_now)
+                    .on_press(move |_| {
+                        let id = remove_id;
+                        remove_busy.set(true);
+                        remove_msg.set(None);
+                        spawn_in_window(async move {
+                            let res = voice_models::remove_model(id);
+                            remove_busy.set(false);
+                            match res {
+                                Ok(()) => {
+                                    config_store::update(move |cfg| {
+                                        if cfg.voice.input_model == id {
+                                            cfg.voice.input_model = "auto".to_owned();
+                                        }
+                                    });
+                                    let next = revision.read().wrapping_add(1);
+                                    revision.set(next);
+                                }
+                                Err(err) => remove_msg.set(Some((false, err))),
+                            }
+                        });
+                    })
+                    .child(icons::icon(
+                        icons::TRASH,
+                        13.,
+                        if busy_now { p.faint } else { p.muted },
+                    )),
+            );
+        } else {
+            let label_text = if busy_now {
+                tr(
+                    lang,
+                    "Installing…",
+                    "در حال نصب…",
+                    "جارٍ التثبيت…",
+                    "正在安装…",
+                )
+                .to_owned()
+            } else {
+                tr(lang, "Install", "نصب", "تثبيت", "安装").to_owned()
+            };
+            row = row.child(
+                Button::new()
+                    .flat()
+                    .background(if busy_now {
+                        alpha(p.surface_2, 255)
+                    } else {
+                        alpha(p.accent, 255)
+                    })
+                    .hover_background(if busy_now {
+                        alpha(p.surface_2, 255)
+                    } else {
+                        alpha(p.accent_hover, 255)
+                    })
+                    .border_fill(if busy_now {
+                        alpha(p.border, 255)
+                    } else {
+                        alpha(p.accent, 255)
+                    })
+                    .corner_radius(squircle(8., 0.3))
+                    .height(Size::px(30.))
+                    .padding(Gaps::new(0., 12., 0., 12.))
+                    .enabled(!busy_now)
+                    .on_press(move |_| {
+                        if *install_busy.read() {
+                            return;
+                        }
+                        let id = install_id;
+                        install_busy.set(true);
+                        install_msg.set(None);
+                        spawn_in_window(async move {
+                            let res = voice_models::install_model(id).await;
+                            install_busy.set(false);
+                            match res {
+                                Ok(()) => {
+                                    // First install of a speech model becomes the active one when
+                                    // nothing local/built-in was explicitly chosen yet.
+                                    config_store::update(move |cfg| {
+                                        let current = cfg.voice.input_model.trim();
+                                        if current.is_empty() || current == "auto" {
+                                            cfg.voice.input_model = id.to_owned();
+                                        }
+                                    });
+                                    let next = revision.read().wrapping_add(1);
+                                    revision.set(next);
+                                }
+                                Err(err) => install_msg.set(Some((false, err))),
+                            }
+                        });
+                    })
+                    .child(
+                        label()
+                            .text(label_text)
+                            .font_size(12.)
+                            .font_weight(FontWeight::MEDIUM)
+                            .color(if busy_now { p.muted } else { p.on_accent }),
+                    ),
+            );
+        }
+
+        let mut out = rect().width(Size::fill()).spacing(0.).child(row);
+        if busy_now {
+            out = out.child(
+                label()
+                    .text(format!(
+                        "{} ({})",
+                        tr(
+                            lang,
+                            "Downloading and preparing the local runtime. Keep AlterC open; this can take a few minutes the first time.",
+                            "در حال دانلود و آماده‌سازی رانتایم محلی. AlterC را باز نگه دار؛ بار اول ممکن است چند دقیقه طول بکشد.",
+                            "جارٍ التنزيل وتجهيز بيئة التشغيل المحلية. أبقِ AlterC مفتوحًا؛ قد يستغرق ذلك دقائق أول مرة.",
+                            "正在下载并准备本地运行环境。请保持 AlterC 打开；首次可能需要几分钟。",
+                        ),
+                        model.size_label
+                    ))
+                    .font_family(ui_font(lang))
+                    .font_size(11.)
+                    .color(p.muted)
+                    .padding(Gaps::new(0., 14., 10., 44.)),
+            );
+        }
+        if let Some((ok, text)) = message.read().clone() {
+            out = out.child(
+                label()
+                    .text(text)
+                    .font_family(ui_font(lang))
+                    .font_size(11.)
+                    .color(if ok { p.success } else { p.danger_text })
+                    .padding(Gaps::new(0., 14., 10., 44.)),
+            );
+        }
+        out
+    }
+}
+
 fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
-    let mut cloud_model = use_state(|| config.voice.cloud_model.clone());
-    let mut local_asr_url = use_state(|| config.voice.local_asr_url.clone());
-    let mut local_tts_url = use_state(|| config.voice.local_tts_url.clone());
+    let mut revision = use_state(|| 0u32);
+    let _revision_value = *revision.read();
     let mut status =
         use_state(|| sidecars::system_status().unwrap_or_else(|_| json!({"error": "unavailable"})));
-    let engine = config.voice.engine;
-    let language = config.voice.language.clone();
     let status_value = status.read().clone();
     let apple_fa = status_value
         .get("apple_fa")
@@ -1560,161 +2255,172 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
         .get("apple_en")
         .and_then(Value::as_bool)
         .unwrap_or(false);
-    let on_device_en = status_value
-        .get("on_device_en")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
+    let selected_model = config.voice.effective_input_model();
+    let language = config.voice.language.clone();
+    let apple_supported = match language.as_str() {
+        "fa-IR" => apple_fa,
+        "en-US" => apple_en,
+        _ => apple_fa || apple_en,
+    };
+    let apple_meta = if apple_supported {
+        tr(
+            lang,
+            "Supported for the current spoken language",
+            "برای زبان گفتار فعلی پشتیبانی می‌شود",
+            "مدعوم للغة الكلام الحالية",
+            "支持当前口语语言",
+        )
+    } else if language == "fa-IR" || language == "auto" {
+        tr(
+            lang,
+            "English only on this Mac — no Persian",
+            "روی این مک فقط انگلیسی — بدون فارسی",
+            "الإنجليزية فقط على هذا الـ Mac — لا فارسية",
+            "这台 Mac 仅支持英语 — 不支持波斯语",
+        )
+    } else {
+        tr(
+            lang,
+            "Not supported for this language on this Mac",
+            "برای این زبان روی این مک پشتیبانی نمی‌شود",
+            "غير مدعوم لهذه اللغة على هذا الـ Mac",
+            "这台 Mac 不支持该语言",
+        )
+    };
 
+    // Cloud entry is useful only when a cloud provider has a saved key.
+    let cloud_provider_id = if config.voice.cloud_provider.trim().is_empty() {
+        "openai"
+    } else {
+        config.voice.cloud_provider.as_str()
+    };
+    let has_cloud_key = config
+        .provider(cloud_provider_id)
+        .map(|provider| !provider.local && config.key_entry(&provider.id, None).is_some())
+        .unwrap_or(false);
+    let cloud_meta = if has_cloud_key {
+        tr(
+            lang,
+            "OpenAI-compatible key found in Models",
+            "کلید سازگار OpenAI در مدل‌ها پیدا شد",
+            "وُجد مفتاح متوافق مع OpenAI في النماذج",
+            "在“模型”里找到了 OpenAI 兼容密钥",
+        )
+    } else {
+        tr(
+            lang,
+            "Needs an OpenAI-compatible key in Models",
+            "به کلید سازگار OpenAI در بخش مدل‌ها نیاز دارد",
+            "يحتاج مفتاحًا متوافقًا مع OpenAI في النماذج",
+            "需要在“模型”里添加 OpenAI 兼容密钥",
+        )
+    };
+    let mut auto_model = selected_model == "auto";
+    let mut apple_model = selected_model == "apple";
+    let mut cloud_model = selected_model == "cloud";
+    let select_auto = move |_: Event<PressEventData>| {
+        auto_model = auto_model;
+        config_store::update(|cfg| cfg.voice.input_model = "auto".to_owned());
+    };
+    let select_apple = move |_: Event<PressEventData>| {
+        apple_model = apple_model;
+        config_store::update(|cfg| cfg.voice.input_model = "apple".to_owned());
+    };
+    let select_cloud = move |_: Event<PressEventData>| {
+        cloud_model = cloud_model;
+        config_store::update(|cfg| cfg.voice.input_model = "cloud".to_owned());
+    };
+
+    let mut list = rect()
+        .width(Size::fill())
+        .background(p.surface)
+        .border(Border::new().width(1.).fill(p.border))
+        .corner_radius(squircle(13., 0.3))
+        .spacing(0.)
+        .child(voice_builtin_row(
+            "auto",
+            tr(lang, "Automatic", "خودکار", "تلقائي", "自动"),
+            tr(
+                lang,
+                "Apple Speech when the language is supported; otherwise the first installed local model.",
+                "Apple Speech وقتی زبان پشتیبانی شود؛ در غیر این صورت اولین مدل محلی نصب‌شده.",
+                "Apple Speech عندما تكون اللغة مدعومة؛ وإلا فأول نموذج محلي مثبّت.",
+                "语言受支持时用 Apple Speech，否则使用第一个已安装的本地模型。",
+            ),
+            tr(lang, "No download needed", "بدون نیاز به دانلود", "لا حاجة للتنزيل", "无需下载"),
+            true,
+            selected_model == "auto",
+            p,
+            lang,
+            select_auto,
+        ))
+        .child(thin_rule(p))
+        .child(voice_builtin_row(
+            "apple",
+            "Apple Speech",
+            tr(
+                lang,
+                "Built into macOS; on-device recognition for supported locales.",
+                "داخل macOS؛ تشخیص روی دستگاه برای زبان‌های پشتیبانی‌شده.",
+                "مدمج في macOS؛ تعرّف على الجهاز للغات المدعومة.",
+                "macOS 内置；对受支持的语言在本机识别。",
+            ),
+            apple_meta,
+            apple_supported,
+            selected_model == "apple",
+            p,
+            lang,
+            select_apple,
+        ))
+        .child(thin_rule(p))
+        .child(voice_builtin_row(
+            "cloud",
+            tr(lang, "Cloud transcription", "رونویسی ابری", "النسخ السحابي", "云端转录"),
+            tr(
+                lang,
+                "Sends a short WAV to an OpenAI-compatible /audio/transcriptions endpoint with your key.",
+                "یک WAV کوتاه را با کلید تو به endpoint سازگار OpenAI با ‏/audio/transcriptions می‌فرستد.",
+                "يرسل WAV قصيرًا إلى نقطة /audio/transcriptions متوافقة مع OpenAI بمفتاحك.",
+                "使用你的密钥把短 WAV 发到 OpenAI 兼容的 /audio/transcriptions 接口。",
+            ),
+            cloud_meta,
+            has_cloud_key,
+            selected_model == "cloud",
+            p,
+            lang,
+            select_cloud,
+        ));
+
+    for model in voice_models::LOCAL_MODELS {
+        let installed = voice_models::is_installed(model.id);
+        list = list.child(thin_rule(p)).child(
+            VoiceModelRow {
+                id: model.id,
+                selected: selected_model == model.id,
+                installed,
+                p,
+                lang,
+                revision,
+            }
+            .into_element(),
+        );
+    }
+
+    let align = align_for(lang);
     rect()
         .spacing(14.)
         .child(section_header(
             tr(lang, "Voice", "صدا", "الصوت", "语音"),
             tr(
                 lang,
-                "Speak a command; the transcript lands in the composer (not auto-sent) so you can fix words before pressing Enter.",
-                "دستور را بگو؛ متن گفتار در ورودی می‌نشیند و خودکار ارسال نمی‌شود تا بتوانی اصلاحش کنی و بعد Enter بزنی.",
-                "تحدّث بأمر؛ يظهر النص في مربع الإدخال (لا يُرسل تلقائيًا) لتعديله قبل Enter.",
-                "说出指令后，转写会放进输入框而不会自动发送，方便先改词再按 Enter。",
+                "Pick a speech-to-text model. Downloadable models are installed here and can be removed at any time; no ports or URLs to manage.",
+                "یک مدل تبدیل گفتار به متن انتخاب کن. مدل‌های قابل‌دانلود از همین‌جا نصب و هر وقت بخواهی حذف می‌شوند؛ هیچ پورت یا آدرسی دست تو نیست.",
+                "اختر نموذج تحويل الكلام إلى نص. النماذج القابلة للتنزيل تُثبَّت هنا ويمكن حذفها متى شئت؛ لا منافذ أو روابط لإدارتها.",
+                "选择语音转文字模型。可下载模型在这里安装，也可以随时移除；不需要管理端口或地址。",
             ),
             p,
             lang,
         ))
-        .child(
-            card(p)
-                .child(card_title(tr(lang, "Engine", "موتور", "المحرّك", "引擎"), p))
-                .child(
-                    rect()
-                        .horizontal()
-                        .spacing(8.)
-                        .children(VoiceEngine::ALL.into_iter().map(|value| {
-                            let selected = value == engine;
-                            pill_button(engine_label(value, lang), selected, p, move |_| {
-                                config_store::update(move |cfg| cfg.voice.engine = value);
-                            })
-                        })),
-                )
-                .child(card_note(
-                    tr(
-                        lang,
-                        "Auto uses Apple Speech when the locale is supported; Local records a WAV, then posts it to your local Nemotron Farsi server. Cloud posts it to the chosen transcription provider's /audio/transcriptions endpoint.",
-                        "حالت خودکار وقتی زبان پشتیبانی شود از Apple Speech استفاده می‌کند؛ Local یک WAV می‌گیرد و به سرور محلی Nemotron فارسی می‌فرستد؛ Cloud آن را به endpoint ‏/audio/transcriptions ارائه‌دهندهٔ رونویسی می‌فرستد.",
-                        "يستخدم التلقائي Apple Speech عند دعم اللغة؛ المحلي يسجّل WAV ويرسله إلى خادم Nemotron الفارسي؛ السحابي يرسله إلى نقطة /audio/transcriptions لمزوّد النسخ.",
-                        "自动模式在语言受支持时用 Apple Speech；本地模式录制 WAV 后发给本机 Nemotron Farsi 服务；云端模式发给所选转录提供方的 /audio/transcriptions。",
-                    ),
-                    p,
-                    lang,
-                ))
-                .child(card_title(tr(lang, "Spoken language", "زبان گفتار", "لغة الكلام", "口语语言"), p))
-                .child(
-                    rect()
-                        .horizontal()
-                        .spacing(8.)
-                        .children([("auto", tr(lang, "Auto", "خودکار", "تلقائي", "自动")), ("fa-IR", "فارسی"), ("en-US", "English")].into_iter().map(|(value, title)| {
-                            let selected = language == value;
-                            let value = value.to_owned();
-                            pill_button(title, selected, p, move |_| {
-                                let value = value.clone();
-                                config_store::update(move |cfg| cfg.voice.language = value.clone());
-                            })
-                        })),
-                ),
-        )
-        .child(
-            card(p)
-                .child(card_title(
-                    tr(lang, "Cloud transcription provider", "ارائه‌دهندهٔ رونویسی ابری", "مزوّد النسخ السحابي", "云端转录提供方"),
-                    p,
-                ))
-                .child(
-                    rect()
-                        .horizontal()
-                        .spacing(6.)
-                        .children(config.providers.iter().map(|provider| {
-                            let selected = provider.id == config.voice.cloud_provider;
-                            let id = provider.id.clone();
-                            pill_button(&provider.label, selected, p, move |_| {
-                                let value = id.clone();
-                                config_store::update(move |cfg| cfg.voice.cloud_provider = value.clone());
-                            })
-                        })),
-                )
-                .child(card_title(
-                    tr(lang, "Cloud transcription model", "مدل رونویسی ابری", "نموذج النسخ السحابي", "云端转录模型"),
-                    p,
-                ))
-                .child(
-                    rect()
-                        .horizontal()
-                        .width(Size::fill())
-                        .content(Content::Flex)
-                        .spacing(8.)
-                        .cross_align(Alignment::Center)
-                        .child(
-                            rect().width(Size::flex(1.)).child(settings_input(cloud_model, "whisper-1", p, lang)),
-                        )
-                        .child(action_button(
-                            tr(lang, "Save", "ذخیره", "حفظ", "保存"),
-                            false,
-                            p,
-                            move |_| {
-                                let value = cloud_model.read().clone();
-                                config_store::update(move |cfg| cfg.voice.cloud_model = value.clone());
-                            },
-                        )),
-                )
-                .child(card_note(
-                    tr(
-                        lang,
-                        "Independent from the planner: uses this provider's own Base URL and Keychain key with POST /audio/transcriptions. Pick an audio-capable OpenAI-compatible provider (for example OpenAI with whisper-1).",
-                        "مستقل از پلنر: از Base URL و کلید Keychain خود همان ارائه‌دهنده با POST /audio/transcriptions استفاده می‌کند. یک ارائه‌دهندهٔ سازگار OpenAI با قابلیت صدا انتخاب کن (مثلاً OpenAI با whisper-1).",
-                        "مستقل عن المخطط: يستخدم رابط ومفتاح Keychain الخاصين بهذا المزوّد مع POST /audio/transcriptions. اختر مزوّدًا متوافقًا مع OpenAI يدعم الصوت (مثل OpenAI مع whisper-1).",
-                        "与规划模型无关：使用该提供方自己的 Base URL 和 Keychain 密钥，调用 POST /audio/transcriptions。请选择支持音频的 OpenAI 兼容提供方（如 OpenAI + whisper-1）。",
-                    ),
-                    p,
-                    lang,
-                )),
-        )
-        .child(
-            card(p)
-                .child(card_title(
-                    tr(lang, "Local · Nemotron Farsi", "محلی · Nemotron فارسی", "محلي · Nemotron فارسي", "本地 · Nemotron Farsi"),
-                    p,
-                ))
-                .child(card_note(
-                    tr(
-                        lang,
-                        "Mehdi Allahyari's Apache-2.0 streaming Persian ASR (nemotron-asr-streaming-farsi). Run scripts/mehdi/asr_server.py, then pick Local above. Nothing is downloaded automatically.",
-                        "مدل ASR فارسیِ استریم Mehdi Allahyari با لایسنس Apache-2.0 (‏nemotron-asr-streaming-farsi). scripts/mehdi/asr_server.py را اجرا کن و بالا Local را انتخاب کن. هیچ مدلی خودکار دانلود نمی‌شود.",
-                        "نموذج ASR الفارسي الانسيابي من Mehdi Allahyari برخصة Apache-2.0 ‏(nemotron-asr-streaming-farsi). شغّل scripts/mehdi/asr_server.py ثم اختر Local أعلاه. لا يُنزَّل أي شيء تلقائيًا.",
-                        "Mehdi Allahyari 的 Apache-2.0 流式波斯语 ASR（nemotron-asr-streaming-farsi）。运行 scripts/mehdi/asr_server.py 后在上方选择“本地”。不会自动下载模型。",
-                    ),
-                    p,
-                    lang,
-                ))
-                .child(field_label("Local ASR URL", p))
-                .child(
-                    rect()
-                        .horizontal()
-                        .width(Size::fill())
-                        .content(Content::Flex)
-                        .spacing(8.)
-                        .cross_align(Alignment::Center)
-                        .child(
-                            rect()
-                                .width(Size::flex(1.))
-                                .child(settings_input(local_asr_url, "http://127.0.0.1:8765/transcribe", p, lang)),
-                        )
-                        .child(action_button(
-                            tr(lang, "Save", "ذخیره", "حفظ", "保存"),
-                            false,
-                            p,
-                            move |_| {
-                                let value = local_asr_url.read().trim().to_owned();
-                                config_store::update(move |cfg| cfg.voice.local_asr_url = value.clone());
-                            },
-                        )),
-                ),
-        )
         .child(
             card(p)
                 .child(
@@ -1723,63 +2429,59 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                         .width(Size::fill())
                         .main_align(Alignment::SpaceBetween)
                         .cross_align(Alignment::Center)
-                        .child(
-                            rect()
-                                .spacing(4.)
-                                .child(card_title(
-                                    tr(lang, "Read replies aloud · tiny-ava", "خواندن پاسخ‌ها · tiny-ava", "قراءة الردود صوتيًا · tiny-ava", "朗读回复 · tiny-ava"),
-                                    p,
-                                ))
-                                .child(card_note(
-                                    tr(
-                                        lang,
-                                        "Mehdi Allahyari's tiny-ava (Apache-2.0 code, CC BY 4.0 weights) speaks completed Persian and English replies through a local server. Off by default.",
-                                        "مدل tiny-ava از Mehdi Allahyari (کد Apache-2.0، وزن‌ها CC BY 4.0) پاسخ‌های کامل فارسی و انگلیسی را از طریق سرور محلی می‌خواند. پیش‌فرض خاموش است.",
-                                        "نموذج tiny-ava من Mehdi Allahyari (الشيفرة Apache-2.0 والأوزان CC BY 4.0) ينطق الردود الفارسية والإنجليزية المكتملة عبر خادم محلي. متوقف افتراضيًا.",
-                                        "Mehdi Allahyari 的 tiny-ava（代码 Apache-2.0，权重 CC BY 4.0）通过本地服务朗读已完成的波斯语和英语回复。默认关闭。",
-                                    ),
-                                    p,
-                                    lang,
-                                )),
-                        )
-                        .child(pill_button(
-                            if config.voice.speak_replies {
-                                tr(lang, "On", "روشن", "مفعّل", "开")
-                            } else {
-                                tr(lang, "Off", "خاموش", "متوقف", "关")
-                            },
-                            config.voice.speak_replies,
+                        .child(card_title(
+                            tr(lang, "Spoken language", "زبان گفتار", "لغة الكلام", "口语语言"),
                             p,
-                            move |_| {
-                                config_store::update(move |cfg| {
-                                    cfg.voice.speak_replies = !cfg.voice.speak_replies
-                                });
-                            },
-                        )),
+                        ))
+                        .child(
+                            segmented_track(p).children(
+                                [
+                                    ("auto", tr(lang, "Auto", "خودکار", "تلقائي", "自动")),
+                                    ("fa-IR", "فارسی"),
+                                    ("en-US", "English"),
+                                ]
+                                .into_iter()
+                                .map(|(value, title)| {
+                                    let selected = language == value;
+                                    let value = value.to_owned();
+                                    pill_button(title, selected, p, move |_| {
+                                        let value = value.clone();
+                                        config_store::update(move |cfg| {
+                                            cfg.voice.language = value.clone()
+                                        });
+                                    })
+                                }),
+                            ),
+                        ),
                 )
-                .child(field_label("Local TTS URL", p))
+                .child(card_note(
+                    tr(
+                        lang,
+                        "The transcript lands in the composer and is not sent automatically; click the mic again to cancel recording.",
+                        "متن گفتار داخل ورودی می‌آید و خودکار ارسال نمی‌شود؛ برای لغو ضبط دوباره روی میکروفون بزن.",
+                        "يظهر النص في مربع الإدخال ولا يُرسل تلقائيًا؛ اضغط الميكروفون مجددًا لإلغاء التسجيل.",
+                        "转写会放进输入框，不会自动发送；再次点麦克风可取消录音。",
+                    ),
+                    p,
+                    lang,
+                )),
+        )
+        .child(
+            rect()
+                .spacing(4.)
                 .child(
                     rect()
-                        .horizontal()
-                        .width(Size::fill())
-                        .content(Content::Flex)
-                        .spacing(8.)
-                        .cross_align(Alignment::Center)
+                        .padding(Gaps::new(0., 3., 4., 3.))
                         .child(
-                            rect()
-                                .width(Size::flex(1.))
-                                .child(settings_input(local_tts_url, "http://127.0.0.1:8766/speak", p, lang)),
-                        )
-                        .child(action_button(
-                            tr(lang, "Save", "ذخیره", "حفظ", "保存"),
-                            false,
-                            p,
-                            move |_| {
-                                let value = local_tts_url.read().trim().to_owned();
-                                config_store::update(move |cfg| cfg.voice.local_tts_url = value.clone());
-                            },
-                        )),
-                ),
+                            label()
+                                .text(tr(lang, "SPEECH-TO-TEXT MODELS", "مدل‌های گفتار به متن", "نماذج تحويل الكلام إلى نص", "语音转文字模型")
+                                    .to_ascii_uppercase())
+                                .font_family("Menlo")
+                                .font_size(9.5)
+                                .color(p.faint),
+                        ),
+                )
+                .child(list),
         )
         .child(
             card(p)
@@ -1790,7 +2492,7 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                         .main_align(Alignment::SpaceBetween)
                         .cross_align(Alignment::Center)
                         .child(card_title(
-                            tr(lang, "Apple Speech on this Mac", "Apple Speech روی این مک", "Apple Speech على هذا الـ Mac", "这台 Mac 的 Apple Speech"),
+                            tr(lang, "Model notes", "نکته‌های مدل‌ها", "ملاحظات النماذج", "模型说明"),
                             p,
                         ))
                         .child(action_button(
@@ -1798,43 +2500,19 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                             false,
                             p,
                             move |_| {
-                                status.set(sidecars::system_status().unwrap_or_else(|err| json!({"error": err})));
+                                status.set(
+                                    sidecars::system_status().unwrap_or_else(|err| json!({"error": err})),
+                                );
                             },
                         )),
-                )
-                .child(
-                    label()
-                        .text(format!(
-                            "{} {} · {} {} · {} {}",
-                            tr(lang, "Persian:", "فارسی:", "الفارسية:", "波斯语："),
-                            if apple_fa {
-                                tr(lang, "supported", "پشتیبانی می‌شود", "مدعومة", "支持")
-                            } else {
-                                tr(lang, "not supported", "پشتیبانی نمی‌شود", "غير مدعومة", "不支持")
-                            },
-                            tr(lang, "English:", "انگلیسی:", "الإنجليزية:", "英语："),
-                            if apple_en {
-                                tr(lang, "supported", "پشتیبانی می‌شود", "مدعومة", "支持")
-                            } else {
-                                tr(lang, "not supported", "پشتیبانی نمی‌شود", "غير مدعومة", "不支持")
-                            },
-                            tr(lang, "on-device English:", "انگلیسی روی دستگاه:", "الإنجليزية على الجهاز:", "设备端英语："),
-                            if on_device_en {
-                                tr(lang, "yes", "بله", "نعم", "是")
-                            } else {
-                                tr(lang, "no", "خیر", "لا", "否")
-                            }
-                        ))
-                        .font_size(12.)
-                        .color(if apple_fa { p.success } else { p.danger_text }),
                 )
                 .child(card_note(
                     tr(
                         lang,
-                        "macOS Apple Speech does not list fa-IR, so Persian voice input needs Local (Nemotron Farsi) or Cloud transcription. Recordings stay in the system temporary directory until transcribed (or immediately deleted when cancelled).",
-                        "Apple Speech روی macOS زبان fa-IR را ندارد؛ برای فارسی Local (Nemotron Farsi) یا Cloud را انتخاب کن. ضبط‌ها تا پایان رونویسی در پوشهٔ موقت می‌مانند و در صورت لغو فوراً حذف می‌شوند.",
-                        "لا يدعم Apple Speech على macOS اللغة fa-IR؛ للفارسية اختر Local (Nemotron Farsi) أو Cloud. يبقى التسجيل في المجلد المؤقت حتى النسخ (ويُحذف فورًا عند الإلغاء).",
-                        "macOS 的 Apple Speech 不支持 fa-IR，波斯语语音请输入需要选 Local（Nemotron Farsi）或云端转录。录音只留在系统临时目录，取消时立即删除。",
+                        "Apple Speech ships with macOS. Shenava Koochik (Apache-2.0), Whisper Small (MIT) and Nemotron Farsi (Mehdi Allahyari; Apache-2.0 training repo, NVIDIA base terms) download only when you press Install with uv and run entirely on this Mac. Removing a model deletes its files from Application Support/AlterC/models.",
+                        "Apple Speech همراه macOS است. Shenava Koochik (‏Apache-2.0)، Whisper Small (‏MIT) و Nemotron Farsi (مهدی اللهیاری؛ ریپوی آموزشی Apache-2.0 با شرایط مدل پایهٔ NVIDIA) فقط وقتی Install را بزنی با uv دانلود می‌شوند و کاملاً روی همین مک اجرا می‌شوند. حذف مدل فایل‌هایش را از Application Support/AlterC/models پاک می‌کند.",
+                        "Apple Speech مدمج في macOS. تُنزَّل Shenava Koochik (Apache-2.0) وWhisper Small (MIT) وNemotron Farsi (Mehdi Allahyari؛ مستودع Apache-2.0 وشروط قاعدة NVIDIA) فقط عند الضغط على Install عبر uv وتعمل كليًا على هذا الـ Mac. حذف النموذج يمسح ملفاته من Application Support/AlterC/models.",
+                        "Apple Speech 随 macOS 提供。Shenava Koochik（Apache-2.0）、Whisper Small（MIT）和 Nemotron Farsi（Mehdi Allahyari；训练仓库 Apache-2.0，底层 NVIDIA 条款）只在你点“安装”后通过 uv 下载，并完全在本机运行。移除模型会删除 Application Support/AlterC/models 里的文件。",
                     ),
                     p,
                     lang,
@@ -1844,9 +2522,69 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
 
 // --- Permissions --------------------------------------------------------------
 
+fn permission_row(
+    title: &'static str,
+    state_text: String,
+    ok: bool,
+    p: Palette,
+    lang: Lang,
+    button: Button,
+) -> Rect {
+    card(p).spacing(0.).child(
+        rect()
+            .horizontal()
+            .width(Size::fill())
+            .content(Content::Flex)
+            .main_align(Alignment::SpaceBetween)
+            .cross_align(Alignment::Center)
+            .spacing(8.)
+            .child(
+                rect()
+                    .horizontal()
+                    .spacing(9.)
+                    .cross_align(Alignment::Center)
+                    .width(Size::flex(1.))
+                    .min_width(Size::px(0.))
+                    .child(status_dot(ok, p))
+                    .child(
+                        label()
+                            .text(title)
+                            .font_family(ui_font(lang))
+                            .font_size(13.)
+                            .font_weight(FontWeight::BOLD)
+                            .color(p.text),
+                    )
+                    .child(
+                        label()
+                            .text(state_text)
+                            .font_family("Menlo")
+                            .font_size(10.)
+                            .color(if ok { p.success } else { p.danger_text }),
+                    ),
+            )
+            .child(button),
+    )
+}
+
 fn permissions_section(p: Palette, lang: Lang) -> Rect {
     let mut status =
         use_state(|| sidecars::system_status().unwrap_or_else(|_| json!({"error": "unavailable"})));
+    let mut hint = use_state(|| None::<(bool, String)>);
+    let mut status_for_focus = status;
+    let window = Platform::get().current_window();
+    let focused = *window.is_app_focused.read();
+    use_side_effect_with_deps(&focused, move |is_focused| {
+        if *is_focused {
+            status_for_focus
+                .set(sidecars::system_status().unwrap_or_else(|err| json!({"error": err})));
+        }
+    });
+    let refresh = {
+        let mut status = status;
+        move || {
+            status.set(sidecars::system_status().unwrap_or_else(|err| json!({"error": err})));
+        }
+    };
     let value = status.read().clone();
     let screen = value
         .get("screen_capture")
@@ -1874,7 +2612,7 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
     };
     let speech_label = match speech_raw {
         3 => tr(lang, "Granted", "داده شده", "ممنوح", "已授权").to_owned(),
-        2 => tr(lang, "Restricted", "محدود", "مقيّد", "受限").to_owned(),
+        2 => tr(lang, "Restricted", "محدود", "مقيّث", "受限").replace("مقيّث", "مقيّد"),
         1 => tr(lang, "Denied", "رد شده", "مرفوض", "已拒绝").to_owned(),
         -1 => tr(lang, "Unknown", "نامشخص", "غير معروف", "未知").to_owned(),
         _ => tr(
@@ -1887,61 +2625,159 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
         .to_owned(),
     };
 
-    let row = |title: &'static str, state_text: &str, ok: bool, anchor: &'static str| {
-        card(p).spacing(8.).child(
-            rect()
-                .horizontal()
-                .width(Size::fill())
-                .main_align(Alignment::SpaceBetween)
-                .cross_align(Alignment::Center)
-                .child(
-                    rect()
-                        .horizontal()
-                        .spacing(9.)
-                        .cross_align(Alignment::Center)
-                        .child(status_dot(ok, p))
-                        .child(
-                            label()
-                                .text(title)
-                                .font_size(13.5)
-                                .font_weight(FontWeight::BOLD)
-                                .color(p.text),
+    let screen_button = if screen {
+        action_button(
+            tr(
+                lang,
+                "Open System Settings",
+                "باز کردن تنظیمات سیستم",
+                "فتح إعدادات النظام",
+                "打开系统设置",
+            ),
+            false,
+            p,
+            move |_| {
+                let _ = sidecars::open_system_settings("Privacy_ScreenCapture");
+            },
+        )
+    } else {
+        let mut status_after_request = status;
+        let mut hint_state = hint;
+        action_button(
+            tr(
+                lang,
+                "Grant Screen Recording",
+                "اعطای دسترسی ضبط صفحه",
+                "منح تسجيل الشاشة",
+                "授权屏幕录制",
+            ),
+            true,
+            p,
+            move |_| {
+                let granted = sidecars::request_screen_capture();
+                status_after_request
+                    .set(sidecars::system_status().unwrap_or_else(|err| json!({"error": err})));
+                if granted {
+                    hint_state.set(Some((
+                        true,
+                        tr(
+                            lang,
+                            "Screen Recording is already allowed. If capture still fails, press Relaunch AlterC.",
+                            "ضبط صفحه از قبل مجاز است. اگر باز هم نشد Relaunch AlterC را بزن.",
+                            "تسجيل الشاشة مسموح به بالفعل. إذا فشل الالتقاط بعد، اضغط إعادة تشغيل AlterC.",
+                            "屏幕录制已经授权。如果仍无法捕获，请点击重启 AlterC。",
                         )
-                        .child(
-                            label()
-                                .text(state_text.to_owned())
-                                .font_family("Menlo")
-                                .font_size(10.)
-                                .color(if ok { p.success } else { p.danger_text }),
-                        ),
-                )
-                .child(action_button(
-                    tr(
-                        lang,
-                        "Open System Settings",
-                        "باز کردن تنظیمات سیستم",
-                        "فتح إعدادات النظام",
-                        "打开系统设置",
-                    ),
-                    false,
-                    p,
-                    move |_| {
-                        let _ = sidecars::open_system_settings(anchor);
-                    },
-                )),
+                        .to_owned(),
+                    )));
+                } else {
+                    let _ = sidecars::open_system_settings("Privacy_ScreenCapture");
+                    hint_state.set(Some((
+                        false,
+                        tr(
+                            lang,
+                            "Turn on AlterC in System Settings → Screen & System Audio Recording, then come back and press Relaunch AlterC (macOS needs a fresh process to apply it).",
+                            "در تنظیمات سیستم → ضبط صفحه و صدای سیستم، AlterC را روشن کن، برگرد و Relaunch AlterC را بزن (macOS برای اعمالش به اجرای مجدد نیاز دارد).",
+                            "شغّل AlterC في إعدادات النظام ← تسجيل الشاشة والصوت系统工程， ثم ارجع واضغط إعادة تشغيل AlterC (يحتاج macOS إلى عملية جديدة لتطبيقه).",
+                            "在系统设置 → 屏幕与系统音频录制里打开 AlterC，然后回来点击重启 AlterC（macOS 需要新进程才会生效）。",
+                        )
+                        .replace("النظام ← تسجيل الشاشة والصوت系统工程", "النظام ← تسجيل الشاشة والصوت")
+                        .to_owned(),
+                    )));
+                }
+            },
         )
     };
+    let ax_button = if ax {
+        action_button(
+            tr(
+                lang,
+                "Open System Settings",
+                "باز کردن تنظیمات سیستم",
+                "فتح إعدادات النظام",
+                "打开系统设置",
+            ),
+            false,
+            p,
+            move |_| {
+                let _ = sidecars::open_system_settings("Privacy_Accessibility");
+            },
+        )
+    } else {
+        let mut status_after_request = status;
+        let mut hint_state = hint;
+        action_button(
+            tr(
+                lang,
+                "Grant Accessibility",
+                "اعطای دسترسی دسترس‌پذیری",
+                "منح إمكانية الوصول",
+                "授权辅助功能",
+            ),
+            true,
+            p,
+            move |_| {
+                let _ = sidecars::request_accessibility();
+                let _ = sidecars::open_system_settings("Privacy_Accessibility");
+                status_after_request
+                    .set(sidecars::system_status().unwrap_or_else(|err| json!({"error": err})));
+                hint_state.set(Some((
+                    false,
+                    tr(
+                        lang,
+                        "Turn on AlterC under Accessibility in System Settings. macOS usually applies it immediately; this page refreshes when you come back.",
+                        "در تنظیمات سیستم بخش دسترس‌پذیری AlterC را روشن کن. macOS معمولاً فوراً اعمال می‌کند؛ با برگشتن به این پنجره وضعیت به‌روز می‌شود.",
+                        "شغّل AlterC ضمن إمكانية الوصول في إعدادات النظام. يطبّقه macOS عادةً فورًا؛ تتحدّث هذه الصفحة عند العودة.",
+                        "在系统设置的“辅助功能”里打开 AlterC，macOS 通常立即生效；回到此窗口会自动刷新。",
+                    )
+                    .to_owned(),
+                )));
+            },
+        )
+    };
+    let mic_button = action_button(
+        tr(
+            lang,
+            "Open System Settings",
+            "باز کردن تنظیمات سیستم",
+            "فتح إعدادات النظام",
+            "打开系统设置",
+        ),
+        false,
+        p,
+        move |_| {
+            let _ = sidecars::open_system_settings("Privacy_Microphone");
+        },
+    );
+    let speech_button = action_button(
+        tr(
+            lang,
+            "Open System Settings",
+            "باز کردن تنظیمات سیستم",
+            "فتح إعدادات النظام",
+            "打开系统设置",
+        ),
+        false,
+        p,
+        move |_| {
+            let _ = sidecars::open_system_settings("Privacy_SpeechRecognition");
+        },
+    );
 
-    rect()
+    let mut refresh_header = refresh;
+    let mut relaunch_click = |_: Event<PressEventData>| {
+        let _ = sidecars::relaunch_current_bundle();
+    };
+
+    let mut out = rect()
         .spacing(14.)
         .child(section_header(
             tr(lang, "Permissions & Safety", "دسترسی‌ها و امنیت", "الأذونات والأمان", "权限与安全"),
             tr(
                 lang,
-                "Live checks run in AlterC.app itself. macOS applies Screen Recording and Accessibility changes to this app after it is relaunched.",
-                "بررسی‌ها مستقیم داخل خود AlterC.app اجرا می‌شوند. macOS تغییرات Screen Recording و Accessibility را بعد از اجرای مجدد اپ اعمال می‌کند.",
-                "تُنفَّذ الفحوص داخل AlterC.app نفسه. يطبّق macOS تغييرات تسجيل الشاشة وإمكانية الوصول بعد إعادة تشغيل التطبيق.",
-                "检查直接在 AlterC.app 进程里运行。macOS 对屏幕录制和辅助功能的更改通常要重启应用后生效。",
+                "These checks run in the AlterC.app process itself. Use Grant to make macOS list AlterC; then return here. Screen Recording takes effect after Relaunch AlterC.",
+                "این بررسی‌ها داخل خود پردازش AlterC.app اجرا می‌شوند. با Grant، AlterC در macOS ثبت می‌شود؛ بعد به همین صفحه برگرد. Screen Recording بعد از Relaunch AlterC اعمال می‌شود.",
+                "تُنفَّذ هذه الفحوص داخل عملية AlterC.app نفسها. استخدم Grant لإضافة AlterC في macOS ثم ارجع هنا. يسري تسجيل الشاشة بعد إعادة تشغيل AlterC.",
+                "这些检查直接在 AlterC.app 进程里运行。点“授权”让 macOS 列出 AlterC，然后回到这里。屏幕录制需要重启 AlterC 后生效。",
             ),
             p,
             lang,
@@ -1952,57 +2788,117 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
                 .width(Size::fill())
                 .main_align(Alignment::SpaceBetween)
                 .cross_align(Alignment::Center)
+                .spacing(8.)
                 .child(
                     label()
-                        .text(if value.get("helper_missing").and_then(Value::as_bool).unwrap_or(false) {
-                            tr(lang, "Voice helper missing from this build — microphone/speech status unavailable.", "هلپر صدا در این بیلد نیست — وضعیت میکروفون/گفتار معلوم نیست.", "أداة الصوت غير موجودة في هذا الإصدار — حالة الميكروفون/الكلام غير متاحة.", "此构建缺少语音助手，无法读取麦克风/语音权限状态。")
-                        } else {
-                            tr(lang, "Screen Recording & Accessibility are checked directly in this window.", "Screen Recording و Accessibility مستقیم در همین پنجره چک می‌شوند.", "يُفحص تسجيل الشاشة وإمكانية الوصول مباشرة في هذه النافذة.", "屏幕录制与辅助功能直接在此窗口内检测。")
-                        })
+                        .text(tr(
+                            lang,
+                            "Screen Recording and Accessibility are checked directly in this window and refresh when AlterC becomes active.",
+                            "Screen Recording و Accessibility مستقیم در همین پنجره چک می‌شوند و با فعال‌شدن AlterC به‌روز می‌شوند.",
+                            "يُفحص تسجيل الشاشة وإمكانية الوصول مباشرة في هذه النافذة ويتحدّثان عند تنشيط AlterC.",
+                            "屏幕录制与辅助功能直接在此窗口检测，AlterC 回到前台时自动刷新。",
+                        ))
+                        .font_family(ui_font(lang))
                         .font_size(11.)
-                        .color(p.faint),
+                        .color(p.faint)
+                        .width(Size::flex(1.)),
+                )
+                .child(action_button(
+                    tr(lang, "Refresh", "به‌روزرسانی", "تحديث", "刷新"),
+                    false,
+                    p,
+                    move |_| refresh_header(),
+                ))
+                .child(action_button(
+                    tr(lang, "Relaunch AlterC", "اجرای مجدد AlterC", "إعادة تشغيل AlterC", "重启 AlterC"),
+                    true,
+                    p,
+                    move |e| relaunch_click(e),
+                )),
+        );
+    if let Some((ok, text)) = hint.read().clone() {
+        out = out.child(
+            rect()
+                .horizontal()
+                .width(Size::fill())
+                .padding(Gaps::new(9., 12., 9., 12.))
+                .spacing(8.)
+                .cross_align(Alignment::Center)
+                .background(if ok { p.accent_soft } else { p.surface_2 })
+                .border(
+                    Border::new()
+                        .width(1.)
+                        .fill(if ok { p.accent } else { p.border }),
+                )
+                .corner_radius(squircle(9., 0.3))
+                .child(
+                    label()
+                        .text(if ok { "●" } else { "!" })
+                        .font_size(10.)
+                        .color(if ok { p.success } else { p.accent_text }),
                 )
                 .child(
-                    rect()
-                        .horizontal()
-                        .spacing(6.)
-                        .child(action_button(
-                            tr(lang, "Refresh", "به‌روزرسانی", "تحديث", "刷新"),
-                            false,
-                            p,
-                            move |_| {
-                                status.set(sidecars::system_status().unwrap_or_else(|err| json!({"error": err})));
-                            },
-                        ))
-                        .child(action_button(
-                            tr(lang, "Relaunch AlterC", "اجرای مجدد AlterC", "إعادة تشغيل AlterC", "重启 AlterC"),
-                            true,
-                            p,
-                            move |_| {
-                                let _ = sidecars::relaunch_current_bundle();
-                            },
-                        )),
+                    label()
+                        .text(text)
+                        .font_family(ui_font(lang))
+                        .font_size(11.5)
+                        .color(p.text)
+                        .width(Size::flex(1.)),
                 ),
-        )
-        .child(row("Screen Recording", &permission_word_ok(screen, lang), screen, "Privacy_ScreenCapture"))
-        .child(row("Accessibility", &permission_word_ok(ax, lang), ax, "Privacy_Accessibility"))
-        .child(row("Microphone", &mic_label, mic_raw == 3, "Privacy_Microphone"))
-        .child(row("Speech Recognition", &speech_label, speech_raw == 3, "Privacy_SpeechRecognition"))
+        );
+    }
+    out = out
+        .child(permission_row(
+            "Screen Recording",
+            permission_word_ok(screen, lang),
+            screen,
+            p,
+            lang,
+            screen_button,
+        ))
+        .child(permission_row(
+            "Accessibility",
+            permission_word_ok(ax, lang),
+            ax,
+            p,
+            lang,
+            ax_button,
+        ))
+        .child(permission_row(
+            "Microphone",
+            mic_label,
+            mic_raw == 3,
+            p,
+            lang,
+            mic_button,
+        ))
+        .child(permission_row(
+            "Speech Recognition",
+            speech_label,
+            speech_raw == 3,
+            p,
+            lang,
+            speech_button,
+        ))
         .child(
             card(p)
-                .child(card_title(tr(lang, "Autonomy", "خودمختاری", "الاستقلالية", "自主执行"), p))
+                .child(card_title(
+                    tr(lang, "Autonomy", "خودمختاری", "الاستقلالية", "自主执行"),
+                    p,
+                ))
                 .child(card_note(
                     tr(
                         lang,
-                        "Fully autonomous. After you send a prompt, AlterC's planner calls tools directly without per-step confirmation. Press the stop button in the composer or on the mini puck to interrupt; permission failures stop the run and appear in the report.",
-                        "کاملاً خودمختار. بعد از فرستادن درخواست، پلنر AlterC بدون تأیید مرحله‌به‌مرحله ابزارها را صدا می‌زند. برای قطع، دکمهٔ stop در ورودی یا روی قرص کوچک را بزن؛ خطای دسترسی اجرا را متوقف و در گزارش نشان می‌دهد.",
-                        "مستقل بالكامل. بعد إرسال الطلب يستدعي مخطط AlterC الأدوات مباشرة دون تأكيد لكل خطوة. اضغط إيقاف في مربع الإدخال أو على القرص المصغّر للمقاطعة؛ أخطاء الأذونات توقف التنفيذ وتظهر في التقرير.",
+                        "Fully autonomous. After you send a prompt, the planner calls tools directly without per-step confirmation. Press Stop in the composer or on the mini puck to interrupt; permission failures stop the run and appear in the report.",
+                        "کاملاً خودمختار. بعد از فرستادن درخواست، پلنر بدون تأیید مرحله‌به‌مرحله ابزارها را صدا می‌زند. برای قطع، دکمهٔ Stop در ورودی یا روی قرص کوچک را بزن؛ خطای دسترسی اجرا را متوقف و در گزارش نشان می‌دهد.",
+                        "مستقل بالكامل. بعد إرسال الطلب يستدعي المخطط الأدوات مباشرة دون تأكيد لكل خطوة. اضغط إيقاف في مربع الإدخال أو على القرص المصغّر للمقاطعة؛ أخطاء الأذونات توقف التنفيذ وتظهر في التقرير.",
                         "完全自主。发送提示后，规划模型会直接调用工具，无需逐步确认。按输入框或迷你胶囊上的停止键可中断；权限失败会中止任务并显示在报告里。",
                     ),
                     p,
                     lang,
                 )),
-        )
+        );
+    out
 }
 
 // --- MCP ----------------------------------------------------------------------
@@ -2312,10 +3208,10 @@ fn about_section(p: Palette, lang: Lang) -> Rect {
                 .child(card_note(
                     tr(
                         lang,
-                        "License: AlterC Restricted Commercial License 1.0 (ACRCL-1.0), interim. Speech models are not bundled; API keys stay in macOS Keychain. Optional Mehdi Allahyari models (Nemotron Farsi ASR, tiny-ava TTS) run as separate local servers.",
-                        "لایسنس: AlterC Restricted Commercial License 1.0 (ACRCL-1.0) به‌صورت موقت. مدل‌های گفتار همراه برنامه نیستند و کلیدها در Keychain مک می‌مانند. مدل‌های اختیاری Mehdi Allahyari (‏Nemotron Farsi ASR و tiny-ava TTS) به‌صورت سرور محلی جدا اجرا می‌شوند.",
-                        "الرخصة: AlterC Restricted Commercial License 1.0 (ACRCL-1.0) مؤقتًا. لا تُضمَّن نماذج الكلام؛ المفاتيح في Keychain. نماذج Mehdi Allahyari الاختيارية (Nemotron Farsi ASR و tiny-ava TTS) تعمل كخوادم محلية منفصلة.",
-                        "许可证：AlterC Restricted Commercial License 1.0（ACRCL-1.0，临时）。不内置语音模型，密钥只存于 macOS Keychain。可选的 Mehdi Allahyari 模型（Nemotron Farsi ASR、tiny-ava TTS）作为独立本地服务运行。",
+                        "License: AlterC Restricted Commercial License 1.0 (ACRCL-1.0), interim. No model weights are bundled; API keys stay in macOS Keychain. Speech models (Shenava, Whisper, Nemotron Farsi) download only from Settings → Voice and can be removed there. Ollama is the local text-model path; see docs/LICENSING.md.",
+                        "لایسنس: AlterC Restricted Commercial License 1.0 (ACRCL-1.0) به‌صورت موقت. هیچ وزن مدلی همراه برنامه نیست و کلیدها در Keychain مک می‌مانند. مدل‌های گفتار (Shenava، Whisper، Nemotron Farsi) فقط از تنظیمات → صدا دانلود و از همان‌جا حذف می‌شوند. Ollama مسیر مدل‌های متنی محلی است؛ docs/LICENSING.md را ببین.",
+                        "الرخصة: AlterC Restricted Commercial License 1.0 (ACRCL-1.0) مؤقتًا. لا تُضمَّن أي أوزان نماذج؛ المفاتيح في Keychain. تُنزَّل نماذج الكلام (Shenava وWhisper وNemotron Farsi) فقط من الإعدادات ← الصوت ويمكن حذفها هناك. Ollama هو مسار النماذج النصية المحلية؛ انظر docs/LICENSING.md.",
+                        "许可证：AlterC Restricted Commercial License 1.0（ACRCL-1.0，临时）。不内置任何模型权重，密钥只存于 macOS Keychain。语音模型（Shenava、Whisper、Nemotron Farsi）只从设置 → 语音下载，也可在那里移除。本地文本模型通过 Ollama 使用；详见 docs/LICENSING.md。",
                     ),
                     p,
                     lang,

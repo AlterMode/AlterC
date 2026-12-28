@@ -6,18 +6,18 @@
 
 AlterC در private preview است. مک اول است؛ ویندوز و لینوکس بعد از آن می‌آیند.
 
-## الان توی ریپو چی هست (نسخهٔ 0.2.2)
+## الان توی ریپو چی هست (نسخهٔ 0.2.3)
 
 | بخش | وضعیت |
 |---|---|
-| `apps/alterc-desktop` | اپ مک روی Freya 0.5.4: پنل کاغذ-و-جوهری (Vazirmatn + Instrument Sans)، composer هوشمند با placeholder چندزبانهٔ محوشونده، مینی‌مود، رابط چندزبانه (EN/FA/AR/ZH)، مدیریت چند کلید، حلقهٔ autonomous agent، ورودی صدا و سوییچ MCP |
+| `apps/alterc-desktop` | اپ مک روی Freya 0.5.4: پنل کاغذ-و-جوهری (Vazirmatn + Instrument Sans)، composer هوشمند با placeholder چندزبانهٔ محوشونده، مینی‌مود، رابط چندزبانه (EN/FA/AR/ZH)، مدیریت مدل‌های Ollama/ابر، نصب مدل‌های صوتی، حلقهٔ autonomous agent، ورودی صدا و سوییچ MCP |
 | `apps/alterc-desktop/swift/alterc_system.swift` | هلپر Swift برای وضعیت دسترسی‌ها، Apple Speech و ضبط WAV برای رونویسی ابری |
 | `apps/alterc-desktop/src/bin/alterc-mcp.rs` | سرور stdio MCP؛ تا وقتی در Settings روشن نشود درخواست‌ها را رد می‌کند |
-| `crates/core` | config، modeها، پارس دستور، recipe، تشخیص جهت متن و helperها؛ ۱۴ تست |
-| `crates/llm` | کلاینت OpenAI-compatible Chat Completions و Anthropic Messages، tool calling، رونویسی ابری/محلی و هوک TTS محلی؛ ۵ تست |
+| `crates/core` | config، modeها، پارس دستور، recipe، تشخیص جهت متن و helperها؛ ۱۵ تست |
+| `crates/llm` | کلاینت OpenAI-compatible Chat Completions و Anthropic Messages، tool calling، رونویسی ابری و لیست مدل‌های Ollama؛ ۵ تست |
 | `scripts/` — `ui-scan`، `ui-act`، `ui-ax`، `ui-app` | ابزارهای مک v1.2.0: Apple Vision OCR، دیتکتور 5.2MB Core ML، ورودی اسکریپتی، AX و launch/quit |
-| `apps/alterc-desktop/assets/fonts`، `vendor/freya-core`، `vendor/freya-edit` | فونت‌های Vazirmatn و Instrument Sans (SIL OFL 1.1)؛ نسخهٔ patched Freya برای جهت bidi راست‌به‌چپ و اصلاح ویرایش متن |
-| `scripts/mehdi/asr_server.py` | سرور اختیاری ASR فارسی محلی با مدل Nemotron Farsi از مهدی اللهیاری؛ هیچ وزن مدلی داخل بسته نیست |
+| `apps/alterc-desktop/assets/fonts`، `vendor/freya-*` | فونت‌های Vazirmatn و Instrument Sans (SIL OFL 1.1)؛ نسخهٔ patched Freya برای جهت bidi راست‌به‌چپ، شورتکات‌های Cmd/Ctrl مستقل از کیبورد و اصلاح ویرایش متن |
+| `scripts/voice_worker.py` | ورکر داخلی کاتالوگ مدل‌های صوتی (Shenava Koochik، Whisper Small، Nemotron Farsi)؛ دانلود فقط از تنظیمات → صدا و بدون وزن داخل بسته |
 | `docs/CHECKLIST-v0.2.md`، `docs/ROADMAP.md`، `docs/MODELS.md`، `docs/LICENSING.md` | چک‌لیست، رودمپ، یادداشت مدل‌ها و گزینه‌های لایسنس (TinyASR در برابر مدل‌های مهدی) |
 | سورس سایت | ریپوی خصوصی [AlterMode/altermode.xyz](https://github.com/AlterMode/altermode.xyz) |
 
@@ -36,12 +36,12 @@ open dist/AlterC.app
 ```
 
 اسکریپت bundle باینری‌های `alterc-desktop` و `alterc-mcp` را می‌سازد، `alterc-system` را با `swiftc` کامپایل می‌کند، چهار sidecar و دیتکتور را داخل بسته می‌گذارد، آیکون را از SVG می‌سازد، `Info.plist` را با bundle id `xyz.altermode.alterc` و متن‌های مجوز میکروفون/Speech می‌نویسد و همه را ad-hoc sign می‌کند. هنوز Developer ID sign یا notarize نشده است.
-روی M1 با رم 8GB و کش گرم: کامپایل release حدود ۱ دقیقه، `.app` حدود 34MB و zip حدود 16MB (`dist/AlterC-0.2.2-macos-arm64.zip`). فونت‌ها قبل از فشرده‌سازی حدود 0.8MB اضافه می‌کنند.
+روی M1 با رم 8GB و کش گرم: کامپایل release حدود ۱ دقیقه، `.app` حدود 34MB و zip حدود 16MB (`dist/AlterC-0.2.3-macos-arm64.zip`). فونت‌ها قبل از فشرده‌سازی حدود 0.8MB اضافه می‌کنند.
 
-## استفاده از نسخهٔ 0.2.2
+## استفاده از نسخهٔ 0.2.3
 
 ### پنل
-- پنل شناور کوچک نزدیک بالای وسط صفحه باز می‌شود؛ با بلوک لوگو جابه‌جایش کن. هویت بصری عمداً «کاغذ و جوهر» است: کاغذ گرم، جوهر تیره، یک رنگ سیگنال قرمز-نارنجی (vermilion)، سایهٔ سخت ۲px و گوشه‌های squircle؛ تم تیره پالت گرم مستقل دارد، نه معکوس‌شدن رنگ‌ها.
+- پنل شناور کوچک نزدیک بالای وسط صفحه باز می‌شود؛ با بلوک لوگو جابه‌جایش کن. همه‌چیز روی یک «برگ کاغذ» تمیز می‌نشیند: کاغذ گرم، جوهر تیره، یک رنگ سیگنال vermilion، سایهٔ نرم و گوشه‌های squircle؛ تم تیره پالت گرم مستقل دارد.
 - حالت idle: لوگو، composer تک‌خطی کوتاه، میکروفون/ارسال، انتخاب ناحیه و تنظیمات. composer خالی در حد چند کلمه است و با تایپ خط‌به‌خط تا حداکثر هفت خط دیده‌شده رشد می‌کند؛ پنل فقط هنگام تایپ یا کار کردن عریض می‌شود.
 - پیام placeholder خالی با افکت محو هر چند ثانیه عوض می‌شود: در حالت System بین فارسی، انگلیسی، عربی و چینی؛ اگر در Settings → General → Language یک زبان انتخاب کنی فقط همان زبان.
 - فونت: Vazirmatn برای فارسی/عربی و Instrument Sans برای لاتین (CJK از فونت سیستم). Enter می‌فرستد و Shift+Enter خط جدید می‌زند.
@@ -49,31 +49,32 @@ open dist/AlterC.app
 - دکمهٔ انتهای composer خالی = میکروفون، دارای متن = ارسال، در حال اجرا = Stop. Stop در میانهٔ درخواست provider هم سریع برمی‌گردد.
 - رابط چندزبانه است (System / English / فارسی / العربية / 中文). فارسی و عربی ردیف اصلی و سایدبار Settings را آینه می‌کنند.
 - **مینی‌مود:** وقتی prompt اجرا می‌شود پنجره به یک قرص کوچک قابل‌کشیدن در گوشهٔ انتخابی (Settings → General → Mini mode corner) تبدیل می‌شود و لاگ بسته می‌ماند. هر جا بکشی موقعیتش ذخیره و دفعهٔ بعد استفاده می‌شود. کلیک روی قرص پنجره را باز می‌کند؛ با تمام‌شدن کار، AlterC خودش باز می‌شود و پنل **گزارش** را نشان می‌دهد. لاگ خام **فعالیت** پیش‌فرض بسته است و فقط با زدن Activity باز می‌شود.
-- ردیف دوم فقط وقتی فعال است ظاهر می‌شود: انتخاب Voice/Model و چیپ context صفحه.
+- ردیف چیپ‌های Voice/Model حذف شد؛ مدل‌ها و صدا از Settings انتخاب می‌شوند تا پنل یک composer جمع‌وجور بماند. چیپ context فقط بعد از انتخاب ناحیه ظاهر می‌شود.
 
 ### دستورهای محلی (بدون مدل)
 `help`، `about`، `scan <app>` (پیش‌فرض Finder)، `open <url>`، `recipe list`، `recipe <name>` و `mode <keys|voice|recipe|agents>` محلی اجرا می‌شوند. اگر planner فعال کلید ذخیره‌شده داشته باشد، هر prompt (حتی جمله‌هایی که با `open` یا `scan` شروع می‌شوند) به مدل می‌رود و پارس محلی فقط fallback بدون کلید است.
 
-### Planner خودگردان و Providerها
-Settings → Providers هر ارائه‌دهنده را با اسم و دکمهٔ **افزودن** نشان می‌دهد. افزودن یک پنجرهٔ کوچک جدا باز می‌کند: عنوان، API key، Base URL و Model؛ با Save کلید در Keychain و بقیه در config ذخیره می‌شود. زیر هر ارائه‌دهنده کلیدها با عنوان، چهار کاراکتر آخر، مدل و URL می‌آیند و دکمه‌های **Use / Test / Remove** دارند. اولین کلید یک ارائه‌دهنده‌ای که planner ندارد خودکار فعال می‌شود.
+### مدل‌ها: Ollama و ارائه‌دهنده‌های ابری
+Settings → Models اول کارت **Ollama (local)** را دارد: پیش‌فرض `http://127.0.0.1:11434/v1` (تنها آدرسی که در تنظیمات دیده می‌شود چون runtime محلی ممکن است جای دیگری باشد)، مدل‌های نصب‌شده از `/api/tags` لیست می‌شوند و با Use انتخاب می‌شوند — بدون کلید API. آدرس سرور در همین کارت برای حالت محلی قابل تغییر است.
 
-پیش‌فرض‌ها: OpenAI، OpenRouter، OpenCode، CommandCode (با هدر `CommandCode-Session-Id`)، Anthropic (Messages) و Custom. کلیدها فقط در macOS Keychain با account `provider::key-id` ذخیره می‌شوند؛ حساب قدیمی `provider` هم شناسایی و مهاجرت می‌شود (کلید CommandCode موجود جابه‌جا نمی‌شود). config در `~/Library/Application Support/AlterC/config.json` فقط عنوان، URL، مدل و چهار کاراکتر آخر را دارد.
+بعد ارائه‌دهنده‌های ابری با دکمهٔ **Add** می‌آیند: پنجرهٔ کوچک (عنوان، کلید API، Base URL، مدل)؛ Save کلید را در Keychain و بقیه را در config می‌نویسد. زیر هر ارائه‌دهنده کلیدها با hint، مدل، URL و **Use / Test / Remove** فهرست می‌شوند؛ اولین کلید وقتی planner فعالی نیست خودکار فعال می‌شود.
 
-متن آزاد یک حلقهٔ **autonomous** شروع می‌کند: مدل بدون تأیید مرحله‌به‌مرحله ابزارها را صدا می‌زند تا کار تمام شود، کاربر Stop بزند، یا ۱۲ مرحله پر شود. ابزارها: `scan_window`، `ax_windows`، `app_launch`، `click_text`، `type_text`، `press_key`، `wait_text`، `open_url`، `list_recipes`. نتیجه در پنل گزارش می‌آید و Activity (کاربر/دستیار/ابزار) بسته است مگر بازش کنی.
+پیش‌فرض‌ها: OpenAI، OpenRouter، OpenCode، CommandCode (با هدر `CommandCode-Session-Id`)، Anthropic (Messages)، Custom و Ollama (local). کلیدها در macOS Keychain با account `provider::key-id` ذخیره می‌شوند؛ حساب قدیمی `provider` شناسایی و مهاجرت می‌شود. config فقط عنوان، URL، مدل و چهار کاراکتر آخر را دارد.
+
+متن آزاد یک حلقهٔ **autonomous** شروع می‌کند: مدل بدون تأیید مرحله‌به‌مرحله ابزارها را صدا می‌زند تا کار تمام شود، کاربر Stop بزند، یا ۱۲ مرحله پر شود. ابزارها: `scan_window`، `ax_windows`، `app_launch`، `click_text`، `type_text`، `press_key`، `wait_text`، `open_url`، `list_recipes`. نتیجه در پنل گزارش می‌آید و Activity بسته است مگر بازش کنی.
 
 ### صدا
-- Settings → Voice: موتور Auto / Apple Speech / Cloud / Local · Nemotron Farsi؛ زبان گفتار Auto / فارسی / en-US؛ ارائه‌دهنده و مدل رونویسی ابری؛ آدرس ASR محلی؛ و آدرس TTS محلی برای خواندن پاسخ‌ها (tiny-ava).
+- Settings → Voice به‌جای پورت و آدرس، **لیست مدل‌های گفتار به متن** را نشان می‌دهد: Automatic، Apple Speech، Cloud transcription و مدل‌های محلی قابل‌دانلود با Install / Remove و Use.
+- مدل‌های قابل‌دانلود: **Shenava Koochik v1.0** (حدود ۴۶۰MB، Apache-2.0، فارسی، sherpa-onnx CTC)، **Whisper Small** (حدود ۴۸۱MB، MIT، چندزبانه با MLX) و **Nemotron Farsi** (حدود ۲.۵GB، مهدی اللهیاری؛ ریپوی Apache-2.0 با شرایط مدل پایهٔ NVIDIA). نصب با `uv` (https://docs.astral.sh/uv) رانتایم هر مدل را آماده و وزن‌ها را در `~/Library/Application Support/AlterC/models/<id>` دانلود می‌کند؛ Remove همان پوشه را پاک می‌کند. تا Install نزنی چیزی دانلود نمی‌شود.
 - با کلیک روی میکروفون صحبت کن و pause بزن؛ متن داخل composer می‌آید و **خودکار ارسال نمی‌شود**. کلیک دوم ضبط را لغو می‌کند.
-- Apple Speech روی این مک انگلیسی (en-US، on-device) را دارد ولی **fa-IR را پشتیبانی نمی‌کند**. Auto فقط وقتی زبان پشتیبانی شود از Apple Speech استفاده می‌کند و هرگز صدا را بی‌صدا به planner نمی‌فرستد. برای فارسی Cloud (پیش‌فرض `whisper-1` با Base URL و کلید Keychain ارائه‌دهندهٔ رونویسی) یا Local را انتخاب کن.
-- **محلی:** `uv run scripts/mehdi/asr_server.py` را اجرا کن (مدل `mehdi-hf/nemotron-asr-streaming-farsi` از مهدی اللهیاری؛ وزن‌ها فقط بار اول از Hugging Face دانلود می‌شوند و در بسته نیستند). AlterC یک WAV 16kHz می‌گیرد و بایت‌های خام را به `http://127.0.0.1:8765/transcribe` می‌فرستد.
-- خواندن پاسخ (پیش‌فرض خاموش) پاسخ کامل را به `http://127.0.0.1:8766/speak` می‌فرستد و WAV برگشتی را با `afplay` پخش می‌کند؛ tiny-ava v2 موتور محلی پیشنهادی است.
-- اولین استفاده، اجازهٔ Microphone و Speech Recognition را از مک می‌گیرد. Settings → Permissions & Safety وضعیت زنده را نشان می‌دهد و System Settings مربوط را باز می‌کند.
+- Apple Speech روی این مک انگلیسی (en-US، on-device) را دارد ولی **fa-IR را پشتیبانی نمی‌کند**. Automatic وقتی زبان پشتیبانی شود Apple Speech را برمی‌دارد، وگرنه اولین مدل محلی نصب‌شده را. Cloud از کلید ارائه‌دهندهٔ سازگار OpenAI در Models استفاده می‌کند (پیش‌فرض `whisper-1`) و هرگز صدا را بی‌صدا به planner نمی‌فرستد.
+- رونویسی بدون سرور یا پورت محلی انجام می‌شود: AlterC یک WAV 16kHz می‌نویسد، `voice_worker.py` داخلی را با `uv run` برای مدل انتخابی اجرا می‌کند و JSON خروجی را می‌خواند. اولین استفاده اجازهٔ Microphone و Speech Recognition را از مک می‌گیرد؛ Settings → Permissions & Safety وضعیت زنده را نشان می‌دهد و پنجرهٔ درست System Settings را باز می‌کند.
 
 ### انتخاب ناحیه از صفحه
 دکمهٔ crosshair ابزار `screencapture -i` را اجرا می‌کند تا روی صفحه درگ کنی؛ AlterC همان تصویر را با `ui-scan --image --no-detect` می‌خواند و متنش را به‌عنوان context به prompt بعدی وصل می‌کند. برای این کار Screen Recording برای خود AlterC لازم است.
 
 ### پنجرهٔ Settings
-با gear باز می‌شود (تک‌نمونه؛ وقتی Settings باز است پنل اصلی hide می‌شود و با بستنش برمی‌گردد). هفت بخش: General (ظاهر، زبان، گوشهٔ مینی‌مود و موقعیت ذخیره‌شده، اجرا در لاگین، توضیح composer)، Providers، Voice، Permissions & Safety، Agents & MCP، History & Privacy، About.
+با gear باز می‌شود (تک‌نمونه؛ وقتی Settings باز است پنل اصلی hide می‌شود و با بستنش برمی‌گردد). هفت بخش: General، Models، Voice، Permissions & Safety، Agents & MCP، History & Privacy، About. در Permissions دکمه‌های **Grant Screen Recording** و **Grant Accessibility** مستقیم از پردازش AlterC.app درخواست macOS را صدا می‌زنند و پنجرهٔ درست System Settings را باز می‌کنند؛ وضعیت با فعال‌شدن AlterC خودکار refresh می‌شود و Screen Recording بعد از **Relaunch AlterC** اعمال می‌شود.
 
 ### MCP
 سرور `alterc-mcp` در `AlterC.app/Contents/MacOS/alterc-mcp` با stdin/stdout و JSON-RPC کار می‌کند و تا وقتی **Enable MCP server** در Settings روشن نشده درخواست‌ها را رد می‌کند. ابزارها همان sidecarها هستند: `scan_window`، `ax_windows`، `app_launch`، `click_text`، `type_text`، `press_key`، `wait_text`، `open_url`، `list_recipes`. Settings یک snippet آمادهٔ `mcpServers` برای copy دارد. هیچ port شبکه‌ای باز نمی‌شود.
@@ -84,11 +85,11 @@ Settings → Providers هر ارائه‌دهنده را با اسم و دکمه
 
 ## محدودیت‌ها
 
-- v0.2.2 فقط macOS arm64 است، ad-hoc sign است و notarize نشده. لایسنس موقت ACRCL-1.0 است؛ گزینه‌های لایسنس و TinyASR در `docs/LICENSING.md` آمده‌اند.
+- v0.2.3 فقط macOS arm64 است، ad-hoc sign است و notarize نشده؛ با هر rebuild امضای ad-hoc عوض می‌شود و ممکن است macOS دوباره دسترسی TCC بخواهد. مدل‌های صوتی محلی به `uv` نیاز دارند و وزن‌ها هرگز همراه بسته نیستند. لایسنس موقت ACRCL-1.0 است؛ گزینه‌های لایسنس و TinyASR در `docs/LICENSING.md` آمده‌اند.
 - داخل bundle باید Screen Recording و Accessibility را به خود AlterC بدهی تا `scan`، `click_text` و انتخاب ناحیه کار کنند.
 - حالت autonomous واقعاً کلیک و تایپ می‌کند و تأیید مرحله‌ای نمی‌گیرد؛ مراقب صفحه باش و Stop را دم دست داشته باش.
 - مدل planner باید tool calling داشته باشد؛ مدل فقط متنی می‌تواند جواب دهد ولی کنترل OS را نمی‌تواند اجرا کند.
-- هیچ مدل صدا/TTS همراه اپ نیست؛ Apple Speech در این مک fa-IR ندارد و صدای فارسی به رونویسی ابری با یک provider OpenAI-compatible نیاز دارد. TTS و پک‌های محلی در رودمپ می‌مانند.
+- هیچ وزن مدلی همراه اپ نیست؛ Apple Speech در این مک fa-IR ندارد، بنابراین برای فارسی یا مدل محلی را از Settings → Voice نصب کن (Shenava Koochik / Whisper Small / Nemotron Farsi) یا رونویسی ابری را با کلید سازگار OpenAI انتخاب کن. TTS هنوز در رودمپ است.
 - TinyASR (GPL-3.0-or-later) نه bundle شده و نه link؛ تصمیم مربوط به گزینهٔ دانلود اختیاری در `docs/ROADMAP.md` باز است.
 
 ## لایسنس
