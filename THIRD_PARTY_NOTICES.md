@@ -32,3 +32,7 @@ The Swift scripts, installer, site files, skill files and documentation written 
 ## Evaluated models (not bundled)
 
 No speech or language model weights are shipped in this repository. The TinyASR review in `docs/MODELS.md` covers a GPL-3.0-or-later model that is intentionally not bundled or linked. The site uses system fonts only and includes no third-party fonts, images, scripts, or analytics.
+
+## AlterC desktop app
+
+`apps/alterc-desktop` uses Freya 0.5.4 (MIT) and its transitive Rust dependencies pinned in `Cargo.lock`; rendering goes through Skia via `skia-safe` (BSD-3-Clause for Skia). A complete third-party license bundle should be generated from `Cargo.lock` before a public binary release. The macOS sidecars and the bundled Rocuronium detector keep the notices above.

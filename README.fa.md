@@ -2,7 +2,7 @@
 
 [English](README.md) | [فارسی](README.fa.md) | [简体中文](README.zh-CN.md)
 
-**AlterC** اولین محصول [AlterMode](https://altermode.xyz) است: یک لایهٔ فرمان local-first برای دسکتاپ که با کیبورد، صدا و recipe کار می‌کند و در صورت نیاز، یک سرور MCP اختیاری هم برای agent harnessها دارد. سایت استودیو [altermode.xyz](https://altermode.xyz) است و این ریپو منبع اصلی اپ، ابزارهای مک که پایهٔ آن شدند و خود سایت است.
+**AlterC** اولین محصول [AlterMode](https://altermode.xyz) است: یک لایهٔ فرمان local-first برای دسکتاپ که با کیبورد، صدا و recipe کار می‌کند و در صورت نیاز، یک سرور MCP اختیاری هم برای agent harnessها دارد. سایت استودیو [altermode.xyz](https://altermode.xyz) است و سورسش در ریپوی خصوصی [AlterMode/altermode.xyz](https://github.com/AlterMode/altermode.xyz) نگه‌داری می‌شود؛ این ریپو منبع اصلی اپ و ابزارهای مک است.
 
 AlterC فعلاً در private preview است. مک اول است؛ ویندوز و لینوکس هم با همین رویکرد native-first بعد از آن می‌آیند.
 
@@ -10,14 +10,33 @@ AlterC فعلاً در private preview است. مک اول است؛ ویندوز
 
 | بخش | وضعیت |
 |---|---|
+| `apps/alterc-desktop` | اپ اولیهٔ مک (v0.1.0، Freya 0.5.4): کنسول چهار mode، command bar، recipeهای از پیش تعریف‌شده، اکشن‌های `scan` و `open`، و اسکریپت bundle مک |
+| `crates/core` | پارس دستورها، modeها و recipeها مستقل از پلتفرم، همراه با تست |
 | `scripts/` — `ui-scan`، `ui-act`، `ui-ax`، `ui-app` | ابزارهای مک (نسخهٔ 1.2.0): OCR با Apple Vision، دیتکتور 5.2 مگابایتی Core ML، ورودی اسکریپتی، دسترسی‌پذیری native و مدیریت launch/quit |
-| `site/` — [altermode.xyz](https://altermode.xyz) | سایت تک‌صفحه‌ای و لایو؛ HTML/CSS ساده به‌همراه یک اسکریپت کوچک برای انتخاب mode |
-| `docs/MODELS.md` | لیست مدل‌های صدا و زبان، و بررسی لایسنس TinyASR |
+| `docs/MODELS.md`، `docs/ROADMAP.md` | لیست مدل‌ها و بررسی TinyASR؛ رودمپ شامل تصمیم باز TinyASR |
 | `SKILL.md` | مهارت agent برای استفاده از ابزارهای مک |
 | `bench/` | بنچمارک‌های scan و flow |
-| Rust workspace (`apps/`، `crates/`، سرور MCP) | هنوز در این درخت نیست؛ مرحلهٔ بعدی ساخت است |
+| سورس سایت | ریپوی خصوصی [AlterMode/altermode.xyz](https://github.com/AlterMode/altermode.xyz) |
 
-ابزارهای مک همان لایهٔ دیدن و ورودی AlterC هستند که اپ Rust روی آن ساخته می‌شود. این ابزارها با همان دستورها و مسیرهای نصب قبلی در ریپو می‌مانند تا نصب‌های موجود نشکنند.
+ابزارهای مک همان لایهٔ دیدن و ورودی AlterC هستند که اپ Rust روی آن ساخته می‌شود. voice capture، اجرای واقعی recipeها و سرور MCP هنوز جلوتر در رودمپ‌اند (`docs/ROADMAP.md`).
+
+## ساخت اپ مک
+
+این بیلد اولیه یک پوستهٔ native با Freya 0.5 برای Apple silicon است: کنسول چهار mode، command bar، recipeهای از پیش تعریف‌شده، `open <url>` محلی، و `scan <app>` که `ui-scan` را صدا می‌زند.
+
+```bash
+# یک‌بار نصب ابزارهای مک
+./scripts/install.sh
+
+cargo test -p alterc-core
+cargo run -p alterc-desktop
+
+# ساخت .app و zip در dist/
+apps/alterc-desktop/scripts/bundle_macos.sh
+open dist/AlterC.app
+```
+
+اسکریپت bundle، فایل `dist/AlterC.app` و `dist/AlterC-0.1.0-macos-arm64.zip` را می‌سازد، چهار sidecar و دیتکتور را داخل بسته می‌گذارد، `AppIcon.icns` را از `apps/alterc-desktop/assets/icon.svg` می‌سازد، `Info.plist` با bundle id `xyz.altermode.alterc` می‌نویسد و بسته را ad-hoc sign می‌کند. هنوز Developer ID sign/notarize نشده. اگر `ui-scan` داخل bundle خطای Screen Recording داد، دسترسی Screen Recording را به AlterC بده؛ بقیهٔ اپ بدون آن کار می‌کند. بیلد release روی M1 با رم 8 گیگ حدود 1m41s طول کشید و خروجی 27 MB `.app` و zip 14 MB است.
 
 ## نصب ابزارهای مک
 
@@ -67,11 +86,11 @@ stepها شامل `click`، `type` (پیش‌فرض paste از clipboard؛ بر�
 
 ## سایت
 
-`site/` سورس [altermode.xyz](https://altermode.xyz) است: HTML/CSS ساده، یک اسکریپت کوچک برای mode selector، بدون فونت خارجی، analytics یا cookie. راهنمای deploy در [`site/README.md`](site/README.md) هست.
+سورس [altermode.xyz](https://altermode.xyz) از ۲۸ دسامبر ۲۰۲۶ به ریپوی خصوصی و جداگانهٔ [AlterMode/altermode.xyz](https://github.com/AlterMode/altermode.xyz) منتقل شده است. سایت HTML/CSS ساده به‌همراه یک اسکریپت کوچک برای mode selector است، بدون فونت خارجی، analytics یا cookie. راهنمای deploy، DNS کلادفلر و nginx ارجین در README همان ریپو است.
 
 ## مدل‌ها
 
-AlterC بدون دانلود مدل صدا یا زبان شروع می‌به کار می‌کند؛ تنها weight همراه ابزارهای مک همان دیتکتور 5.2 مگابایتی است. لیست کاندیداهای صدای فارسی، بررسی TinyASR و شرط‌های لایسنس برای packهای بعدی در [`docs/MODELS.md`](docs/MODELS.md) آمده است.
+AlterC بدون دانلود مدل صدا یا زبان شروع می‌به کار می‌کند؛ تنها weight همراه ابزارهای مک همان دیتکتور 5.2 مگابایتی است. لیست کاندیداهای صدای فارسی، بررسی TinyASR و شرط‌های لایسنس برای packهای بعدی در [`docs/MODELS.md`](docs/MODELS.md) آمده است. تصمیم باز دربارهٔ نصب اختیاری TinyASR از داخل UI در [`docs/ROADMAP.md`](docs/ROADMAP.md) ثبت شده است.
 
 ## لایسنس
 

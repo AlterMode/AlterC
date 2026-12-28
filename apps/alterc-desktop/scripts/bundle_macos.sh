@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+# Build AlterC.app for macOS (Apple silicon).
+#
+# Usage:
+#   apps/alterc-desktop/scripts/bundle_macos.sh
+#   ALTERC_PROFILE=debug app.../bundle_macos.sh   # faster, not for sharing
+#
+# The script compiles the Rust app, copies the four Swift sidecars and the
+# optional 5.2 MB detector into the bundle, builds the .icns from assets/icon.svg,
+# writes Info.plist, ad-hoc signs the app, and zips it under dist/.
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
+APP_DIR="$ROOT/apps/alterc-desktop"
+DIST="$ROOT/dist"
+BUNDLE="$DIST/AlterC.app"
+PROFILE="${ALTERC_PROFILE:-release}"
+VERSION="$(awk -F'"' '/^version = /{print $2; exit}' "$ROOT/Cargo.toml")"
+SIDECAR_BIN="${ALTERC_SIDECARS:-$HOME/.local/bin}"
+MODEL_SRC="${ALTERC_MODEL:-$HOME/.local/share/local-eyes}"
+SIDECARS=(ui-scan ui-act ui-ax ui-app)
+
+cd "$ROOT"
+
+if [[ "${ALTERC_SKIP_BUILD:-0}" != "1" ]]; then
+  echo "==> Building alterc-desktop ($PROFILE)"
+  cargo build -p alterc-desktop --profile "$PROFILE"
+fi
+
+if [[ "$PROFILE" == "release" ]]; then
+  BIN="$ROOT/target/release/alterc-desktop"
+else
+  BIN="$ROOT/target/$PROFILE/alterc-desktop"
+fi
+
+if [[ ! -x "$BIN" ]]; then
+  echo "error: built binary not found at $BIN" >&2
+  exit 1
+fi
+
+for tool in "${SIDECARS[@]}"; do
+  if [[ ! -x "$SIDECAR_BIN/$tool" ]]; then
+    echo "error: sidecar $SIDECAR_BIN/$tool is missing." >&2
+    echo "Run ./scripts/install.sh from the repository root once, then re-run this script." >&2
+    exit 1
+  fi
+done
+
+echo "==> Creating $BUNDLE"
+rm -rf "$BUNDLE"
+mkdir -p \
+  "$BUNDLE/Contents/MacOS" \
+  "$BUNDLE/Contents/Resources/bin" \
+  "$BUNDLE/Contents/Resources/models"
+
+cp "$BIN" "$BUNDLE/Contents/MacOS/AlterC"
+chmod 755 "$BUNDLE/Contents/MacOS/AlterC"
+
+for tool in "${SIDECARS[@]}"; do
+  cp "$SIDECAR_BIN/$tool" "$BUNDLE/Contents/Resources/bin/$tool"
+  chmod 755 "$BUNDLE/Contents/Resources/bin/$tool"
+done
+
+if [[ -d "$MODEL_SRC/model.mlmodelc" ]]; then
+  cp -R "$MODEL_SRC/model.mlmodelc" "$BUNDLE/Contents/Resources/models/model.mlmodelc"
+  if [[ -f "$MODEL_SRC/LICENSE-rocuronium" ]]; then
+    cp "$MODEL_SRC/LICENSE-rocuronium" "$BUNDLE/Contents/Resources/models/LICENSE-rocuronium"
+  fi
+  echo "    bundled detector: $(du -sh "$BUNDLE/Contents/Resources/models" | awk '{print $1}')"
+else
+  echo "    warning: $MODEL_SRC/model.mlmodelc not found; ui-scan will run OCR without the detector" >&2
+fi
+
+echo "==> Building AppIcon.icns"
+ICON_BUILD="$DIST/.icon-build"
+rm -rf "$ICON_BUILD"
+mkdir -p "$ICON_BUILD/AppIcon.iconset"
+magick -background none "$APP_DIR/assets/icon.svg" -resize 1024x1024 "$ICON_BUILD/icon_1024.png"
+for spec in "16 icon_16x16" "32 icon_16x16@2x" "32 icon_32x32" "64 icon_32x32@2x" "128 icon_128x128" "256 icon_128x128@2x" "256 icon_256x256" "512 icon_256x256@2x" "512 icon_512x512"; do
+  size="${spec%% *}"
+  name="${spec#* }"
+  sips -z "$size" "$size" "$ICON_BUILD/icon_1024.png" --out "$ICON_BUILD/AppIcon.iconset/$name.png" >/dev/null
+done
+cp "$ICON_BUILD/icon_1024.png" "$ICON_BUILD/AppIcon.iconset/icon_512x512@2x.png"
+iconutil -c icns "$ICON_BUILD/AppIcon.iconset" -o "$BUNDLE/Contents/Resources/AppIcon.icns"
+rm -rf "$ICON_BUILD"
+
+echo "==> Writing Info.plist"
+cat > "$BUNDLE/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleDisplayName</key>
+  <string>AlterC</string>
+  <key>CFBundleExecutable</key>
+  <string>AlterC</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
+  <key>CFBundleIdentifier</key>
+  <string>xyz.altermode.alterc</string>
+  <key>CFBundleInfoDictionaryVersion</key>
+  <string>6.0</string>
+  <key>CFBundleName</key>
+  <string>AlterC</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>$VERSION</string>
+  <key>CFBundleVersion</key>
+  <string>1</string>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.productivity</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>13.0</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>NSHumanReadableCopyright</key>
+  <string>© 2026 Morteza Bahmani (@mortezabahmani), AlterMode. Private preview.</string>
+  <key>NSPrincipalClass</key>
+  <string>NSApplication</string>
+  <key>NSSupportsAutomaticGraphicsSwitching</key>
+  <true/>
+</dict>
+</plist>
+PLIST
+plutil -lint "$BUNDLE/Contents/Info.plist" >/dev/null
+
+echo "==> Ad-hoc signing"
+for tool in "${SIDECARS[@]}"; do
+  codesign --force --sign - --timestamp=none "$BUNDLE/Contents/Resources/bin/$tool" >/dev/null
+done
+codesign --force --sign - --timestamp=none "$BUNDLE/Contents/MacOS/AlterC" >/dev/null
+codesign --force --deep --sign - --timestamp=none "$BUNDLE" >/dev/null
+codesign --verify --deep --strict "$BUNDLE"
+echo "    signature ok (ad-hoc)"
+
+ZIP="$DIST/AlterC-${VERSION}-macos-arm64.zip"
+rm -f "$ZIP"
+ditto -c -k --sequesterRsrc --keepParent "$BUNDLE" "$ZIP"
+
+echo
+echo "Built:"
+du -sh "$BUNDLE" "$ZIP"
+echo "  $BUNDLE"
+echo "  $ZIP"
+echo
+echo "Run:  open \"$BUNDLE\""

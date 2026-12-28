@@ -1,0 +1,10 @@
+[package]
+name = "alterc-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+license-file.workspace = true
+description = "Platform-independent command, mode, and recipe logic for AlterC."
+
+[dependencies]

@@ -1,5 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="AlterMode">
-  <circle cx="16" cy="16" r="12.5" fill="none" stroke="#0C1415" stroke-width="2.4" stroke-dasharray="58 20.5" transform="rotate(-60 16 16)"/>
-  <circle cx="16" cy="16" r="2.4" fill="#0C1415"/>
-  <path d="M16 16 23 9" fill="none" stroke="#2B46FF" stroke-width="2.4" stroke-linecap="round"/>
-</svg>

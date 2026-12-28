@@ -42,6 +42,10 @@ Keep it on the "revisit if" list:
 
 Until one of those happens, Shenava (Apache-2.0 release) is the practical Persian speech candidate, with Nemotron Farsi as the opt-in accuracy tier.
 
+### Roadmap status (2026-12-28)
+
+Whether to offer TinyASR as an optional, user-selected download inside the UI is deferred. It is tracked in [`ROADMAP.md`](ROADMAP.md) under "Open decision". Default installs still must not bundle or link it; any optional download/install UI needs the license analysis above and legal review first.
+
 ## Evaluation checklist for any new model
 
 Before adding a model to `models/catalog.json`:

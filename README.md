@@ -2,7 +2,7 @@
 
 [English](README.md) | [فارسی](README.fa.md) | [简体中文](README.zh-CN.md)
 
-**AlterC** is the first product from [AlterMode](https://altermode.xyz): a local-first desktop command layer driven by keyboard, voice, and recipes, with an optional MCP server for agent harnesses. The studio site is [altermode.xyz](https://altermode.xyz), and this repository is the source of truth for the app, the macOS sidecars it grew out of, and the site.
+**AlterC** is the first product from [AlterMode](https://altermode.xyz): a local-first desktop command layer driven by keyboard, voice, and recipes, with an optional MCP server for agent harnesses. The studio site is [altermode.xyz](https://altermode.xyz); its source lives in the private repository [AlterMode/altermode.xyz](https://github.com/AlterMode/altermode.xyz), and this repository is the source of truth for the app and the macOS sidecars it grew out of.
 
 AlterC is in private preview. macOS comes first; Windows and Linux follow the same native-first approach.
 
@@ -10,14 +10,33 @@ AlterC is in private preview. macOS comes first; Windows and Linux follow the sa
 
 | Part | State |
 |---|---|
+| `apps/alterc-desktop` | Initial macOS app (v0.1.0, Freya 0.5.4): four-mode console, command bar, built-in recipes, `scan` / `open` actions, and a macOS `.app` bundler |
+| `crates/core` | Platform-independent command parsing, modes, and recipes, with tests |
 | `scripts/` — `ui-scan`, `ui-act`, `ui-ax`, `ui-app` | Working macOS sidecars (v1.2.0): Apple Vision OCR, the 5.2 MB Core ML control detector, scripted input, native accessibility, and app lifecycle |
-| `site/` — [altermode.xyz](https://altermode.xyz) | Live single-page site; plain HTML, CSS, and one small script |
-| `docs/MODELS.md` | Speech and model shortlist, plus the TinyASR license review |
+| `docs/MODELS.md`, `docs/ROADMAP.md` | Speech/model shortlist and TinyASR license review; roadmap including the deferred TinyASR decision |
 | `SKILL.md` | Agent Skill describing when and how to use the macOS sidecars |
 | `bench/` | Repeatable scan and flow benchmarks for the macOS sidecars |
-| Rust workspace (`apps/`, `crates/`, MCP server) | Not in this tree yet; it is the next build stage |
+| Site source | Private repository [AlterMode/altermode.xyz](https://github.com/AlterMode/altermode.xyz) |
 
-The sidecars are the perception and input layer that AlterC is being built on. They stay in the repository and keep their own stable commands while the Rust workspace is added around them.
+The sidecars are the perception and input layer that AlterC is built on. The Rust workspace wraps them now; voice capture, real recipe playback, and the optional MCP server are still ahead (see `docs/ROADMAP.md`).
+
+## Build the macOS app
+
+This first build is a native Freya 0.5 shell for Apple silicon. It includes the four-mode console, command bar, built-in recipes, a fake-free local `open <url>`, and a `scan <app>` action that calls the `ui-scan` sidecar.
+
+```bash
+# one-time sidecar install (compiles ui-* into ~/.local/bin and the 5.2 MB detector)
+./scripts/install.sh
+
+cargo test -p alterc-core
+cargo run -p alterc-desktop
+
+# Release .app + zip under dist/
+apps/alterc-desktop/scripts/bundle_macos.sh
+open dist/AlterC.app
+```
+
+The bundle script builds `dist/AlterC.app` and `dist/AlterC-0.1.0-macos-arm64.zip`, embeds the four sidecars and the detector, generates `AppIcon.icns` from `apps/alterc-desktop/assets/icon.svg` (needs `magick`/ImageMagick together with macOS `sips` and `iconutil`), writes `Info.plist` (`xyz.altermode.alterc`), and ad-hoc signs the result. It is not Developer ID signed or notarized yet. If `ui-scan` gets a Screen Recording error inside the bundle, grant Screen Recording to AlterC in System Settings; until then the rest of the app still works. The build was measured at ~1m41s for the release compile on an M1 8 GB with the crate cache warm, and produces a 27 MB `.app` / 14 MB zip.
 
 ## Install the macOS sidecars
 
@@ -69,25 +88,28 @@ The sidecars use only system frameworks (Vision, CoreML, AppKit, CoreGraphics, F
 
 ## Site
 
-`site/` is the source for [altermode.xyz](https://altermode.xyz). It is plain HTML, CSS, and a small mode-selector script with no external fonts, analytics, or cookies. Deployment notes are in [`site/README.md`](site/README.md).
+The [altermode.xyz](https://altermode.xyz) source lives in its own private repository, [AlterMode/altermode.xyz](https://github.com/AlterMode/altermode.xyz). It moved out of this monorepo on 2026-12-28. It is plain HTML, CSS, and a small mode-selector script with no external fonts, analytics, or cookies; deployment notes, Cloudflare/DNS details, and the nginx origin live in that repository's README.
 
 ## Models
 
-AlterC starts without a speech or language model download. The macOS sidecars bundle only the 5.2 MB Rocuronium detector. The shortlist for Persian speech, the TinyASR review, and the licensing rules for future model packs are in [`docs/MODELS.md`](docs/MODELS.md).
+AlterC starts without a speech or language model download. The macOS sidecars bundle only the 5.2 MB Rocuronium detector. The shortlist for Persian speech, the TinyASR review, and the licensing rules for future model packs are in [`docs/MODELS.md`](docs/MODELS.md). The open decision about a user-selectable TinyASR install is tracked in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Files
 
+- `Cargo.toml`, `Cargo.lock` — Rust workspace.
+- `apps/alterc-desktop/` — Freya 0.5 desktop app, icon, `src/sidecars.rs`, and `scripts/bundle_macos.sh`.
+- `crates/core/` — command parsing, modes, recipes, and tests.
 - `scripts/ui-scan.swift` — capture, Vision OCR, Core ML detector, merge, text/JSON output.
 - `scripts/ui-act.swift` — click/type/key/wait/waitTitle runner plus `clickText`/`waitText` scanning.
 - `scripts/ui-ax.swift` — native accessibility helper (`windows`, `dump`, `click`, `set`, `wait`), including off-screen windows.
 - `scripts/ui-app.swift` — launch/quit/activate/status with real readiness waits.
 - `scripts/install.sh` — pinned download, checksum verification, compilation of the four binaries.
 - `bench/scan-bench.py`, `bench/flow-bench.py`, `bench/README.md` — repeatable timing, bytes, and rough token-estimate benchmarks.
-- `site/` — source for altermode.xyz.
-- `docs/MODELS.md` — model due diligence.
+- `docs/MODELS.md` — model due diligence; `docs/ROADMAP.md` — what is next.
 - `SKILL.md` — agent-facing instructions and routing rules.
 - `README.md`, `README.fa.md`, `README.zh-CN.md` — English, Persian, and Simplified Chinese docs.
 - `THIRD_PARTY_NOTICES.md` — model source and licenses.
+- Site source: `AlterMode/altermode.xyz` (private).
 
 ## Limits
 

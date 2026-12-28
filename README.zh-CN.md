@@ -2,7 +2,7 @@
 
 [English](README.md) | [فارسی](README.fa.md) | [简体中文](README.zh-CN.md)
 
-**AlterC** 是 [AlterMode](https://altermode.xyz) 的第一款产品：一个本地优先（local-first）的桌面命令层，用键盘、语音和 recipe 驱动操作，并可选提供 MCP 服务器给 agent harness 使用。工作室网站是 [altermode.xyz](https://altermode.xyz)，这个仓库同时保存应用、macOS 端工具和网站源码。
+**AlterC** 是 [AlterMode](https://altermode.xyz) 的第一款产品：一个本地优先（local-first）的桌面命令层，用键盘、语音和 recipe 驱动操作，并可选提供 MCP 服务器给 agent harness 使用。工作室网站是 [altermode.xyz](https://altermode.xyz)，网站源码保存在私有仓库 [AlterMode/altermode.xyz](https://github.com/AlterMode/altermode.xyz)；本仓库保存应用和 macOS 端工具的源码。
 
 AlterC 目前处于 private preview。先支持 macOS，随后以同样的 native-first 方式支持 Windows 和 Linux。
 
@@ -10,14 +10,32 @@ AlterC 目前处于 private preview。先支持 macOS，随后以同样的 nativ
 
 | 部分 | 状态 |
 |---|---|
+| `apps/alterc-desktop` | 初始 macOS 应用（v0.1.0，Freya 0.5.4）：四 mode 控制台、命令栏、内置 recipe、`scan`/`open` 操作和 macOS `.app` 打包脚本 |
+| `crates/core` | 与平台无关的命令解析、mode 和 recipe，带测试 |
 | `scripts/` — `ui-scan`、`ui-act`、`ui-ax`、`ui-app` | 可用的 macOS 工具（v1.2.0）：Apple Vision OCR、5.2 MB Core ML 控件检测器、脚本化输入、原生辅助功能和应用生命周期 |
-| `site/` — [altermode.xyz](https://altermode.xyz) | 已上线的单页网站，纯 HTML/CSS 加一个小的 mode 切换脚本 |
-| `docs/MODELS.md` | 语音/语言模型候选清单，以及 TinyASR 的许可证审查 |
+| `docs/MODELS.md`、`docs/ROADMAP.md` | 语音/语言模型候选清单与 TinyASR 审查；路线图（包括暂缓的 TinyASR 决定） |
 | `SKILL.md` | 告诉 agent 何时以及如何使用 macOS 工具的 Agent Skill |
 | `bench/` | 扫描与流程基准测试 |
-| Rust workspace（`apps/`、`crates/`、MCP server） | 尚未加入，是下一阶段的工作 |
+| 网站源码 | 私有仓库 [AlterMode/altermode.xyz](https://github.com/AlterMode/altermode.xyz) |
 
-`scripts/` 里的工具是 AlterC 的感知与输入层，后续 Rust 应用会建立在它们之上；已有命令和安装路径保持不变，避免破坏现有安装。
+`scripts/` 里的工具是 AlterC 的感知与输入层，Rust 应用现在建立在其上。语音采集、真实 recipe 回放和可选 MCP 服务器仍在路线图中（见 `docs/ROADMAP.md`）。
+
+## 构建 macOS 应用
+
+首个版本是面向 Apple silicon 的 Freya 0.5 原生外壳：四 mode 控制台、命令栏、内置 recipe、本地 `open <url>`，以及调用 `ui-scan` 的 `scan <app>`。
+
+```bash
+./scripts/install.sh
+
+cargo test -p alterc-core
+cargo run -p alterc-desktop
+
+# 在 dist/ 下生成 .app 和 zip
+apps/alterc-desktop/scripts/bundle_macos.sh
+open dist/AlterC.app
+```
+
+打包脚本生成 `dist/AlterC.app` 与 `dist/AlterC-0.1.0-macos-arm64.zip`，把四个 sidecar 和检测器放进 bundle，用 `apps/alterc-desktop/assets/icon.svg` 生成 `AppIcon.icns`，写入 `Info.plist`（bundle id `xyz.altermode.alterc`），并进行 ad-hoc 签名。目前还没有 Developer ID 签名或 notarize。如果 bundle 内的 `ui-scan` 报 Screen Recording 错误，可在系统设置中给 AlterC 开启权限；其余功能不受影响。在 M1 8 GB 上，release 编译约需 1m41s，产物为 27 MB `.app` 和 14 MB zip。
 
 ## 安装 macOS 工具
 
@@ -64,8 +82,8 @@ ui-act --window-id 251 --steps '[
 
 ## 网站与模型
 
-- `site/` 是 [altermode.xyz](https://altermode.xyz) 的源码，无外部字体、无统计、无 Cookie，部署说明见 [`site/README.md`](site/README.md)。
-- AlterC 启动时不下载任何语音或语言模型；唯一随工具提供的是 5.2 MB 的 Rocuronium 检测器。波斯语语音候选、TinyASR 评估和许可证注意点见 [`docs/MODELS.md`](docs/MODELS.md)。
+- 网站源码自 2026-12-28 起移到独立私有仓库 [AlterMode/altermode.xyz](https://github.com/AlterMode/altermode.xyz)。它是纯 HTML/CSS 加一个小的 mode 切换脚本，无外部字体、无统计、无 Cookie；部署、Cloudflare DNS 和 nginx origin 说明见该仓库 README。
+- AlterC 启动时不下载任何语音或语言模型；唯一随工具提供的是 5.2 MB 的 Rocuronium 检测器。波斯语语音候选、TinyASR 评估和许可证注意点见 [`docs/MODELS.md`](docs/MODELS.md)。关于在 UI 中提供可选 TinyASR 安装的未决问题记录在 [`docs/ROADMAP.md`](docs/ROADMAP.md)。
 
 ## 许可证
 

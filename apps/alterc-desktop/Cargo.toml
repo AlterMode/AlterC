@@ -1,0 +1,16 @@
+[package]
+name = "alterc-desktop"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+license-file.workspace = true
+description = "AlterC desktop app (Freya UI)."
+
+[[bin]]
+name = "alterc-desktop"
+path = "src/main.rs"
+
+[dependencies]
+alterc-core.workspace = true
+freya.workspace = true
