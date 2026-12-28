@@ -1,8 +1,17 @@
 //! Platform-independent building blocks for AlterC.
 //!
 //! The GUI and the future CLI/MCP frontends use this crate for command parsing,
-//! mode metadata, and built-in recipes. Anything that touches the OS lives
-//! outside this crate so it stays testable everywhere.
+//! mode metadata, built-in recipes, settings, and text direction. Anything
+//! that touches the OS lives outside this crate so it stays testable everywhere.
+
+pub mod config;
+pub mod direction;
+
+pub use config::{
+    AppConfig, McpConfig, PrivacyConfig, Protocol, ProviderConfig, ThemeMode, VoiceConfig,
+    VoiceEngine, default_providers,
+};
+pub use direction::{TextDirection, detect_direction, estimate_lines, summarize};
 
 /// The four primary modes shown in the UI and on the site.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -257,9 +266,10 @@ pub fn help_lines() -> Vec<String> {
 /// Lines shown for `about`.
 pub fn about_lines() -> Vec<String> {
     vec![
-        format!("AlterC {}", env!("CARGO_PKG_VERSION")),
-        "An AlterMode project — https://altermode.xyz".to_owned(),
-        "Local-first desktop command layer. This first macOS build focuses on the UI shell, command parsing, built-in recipes, and optional ui-scan integration.".to_owned(),
+        format!("AlterC {} — an AlterMode project", env!("CARGO_PKG_VERSION")),
+        "https://altermode.xyz · https://github.com/AlterMode/alterc".to_owned(),
+        "Local-first desktop command layer. Natural-language planning runs through the model you configure; the app stays useful without one for built-in commands and recipes.".to_owned(),
+        "Autonomous mode: actions run after the planner chooses them. Use the Stop button or Esc to interrupt.".to_owned(),
         "No account, no telemetry, no bundled speech or language model.".to_owned(),
     ]
 }

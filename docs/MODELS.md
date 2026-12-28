@@ -46,6 +46,10 @@ Until one of those happens, Shenava (Apache-2.0 release) is the practical Persia
 
 Whether to offer TinyASR as an optional, user-selected download inside the UI is deferred. It is tracked in [`ROADMAP.md`](ROADMAP.md) under "Open decision". Default installs still must not bundle or link it; any optional download/install UI needs the license analysis above and legal review first.
 
+## Voice input in v0.2 (fact check)
+
+On the reference macOS 27.3 machine, `alterc-system status` reports Apple Speech supports **en-US** with on-device recognition, but **does not list fa-IR** (supported locales include ar-SA but not Persian). v0.2 therefore keeps Apple Speech for English/supported locales and adds an OpenAI-compatible `/audio/transcriptions` cloud path (default model `whisper-1`, uses the active provider's base URL and Keychain key) for Persian and other unsupported locales. A local Persian speech pack from the shortlist above is still needed for fully offline Persian voice input and stays on the roadmap.
+
 ## Evaluation checklist for any new model
 
 Before adding a model to `models/catalog.json`:

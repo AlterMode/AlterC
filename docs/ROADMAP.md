@@ -2,7 +2,19 @@
 
 Last updated: 2026-12-28. This is a working list, not a promise of dates.
 
-## Done in the first milestone (private preview)
+## Done in v0.2.0 (2026-12-28)
+
+- Floating borderless panel with a separate logo block, expanding multiline composer, auto RTL/LTR, Enter/Shift+Enter, mic/send/stop trailing action, inline model/voice menus, and session timeline.
+- Settings window with seven functional sections: General, Models & Providers, Voice, Permissions & Safety, Agents & MCP, History & Privacy, About.
+- Two provider protocols (OpenAI-compatible Chat Completions, Anthropic Messages) with tool calling, presets for OpenAI/OpenRouter/OpenCode/CommandCode/Anthropic/Custom, Keychain-backed keys, connection test, and editable base URL/model.
+- Autonomous planner loop with 12-step limit and Stop; tools scan_window, ax_windows, app_launch, click_text, type_text, press_key, wait_text, open_url, list_recipes.
+- Voice path: Swift `alterc-system` status/listen/record, Apple Speech for supported locales (en-US on-device; fa-IR is not supported by macOS here), OpenAI-compatible `/audio/transcriptions` cloud path for Persian, transcript inserted into composer without auto-send.
+- Pointer pick: interactive screencapture region + ui-scan OCR attached as context.
+- Local history with save toggle/clear; MCP stdio server (`alterc-mcp`) gated by the Agents & MCP toggle.
+- macOS bundle v0.2.0 with Swift helper, MCP binary, sidecars, detector, icon, ad-hoc signing; 33 MB app / 16 MB zip.
+- Verified with unit tests (18 total), live UI runs, and an end-to-end OpenAI-compatible mock server exercising tool calls and history. Voice capture and pointer selection still need manual TCC permission tests.
+
+## Done in the first milestone (v0.1, private preview)
 
 - Brand, org, and domain: AlterMode, `altermode.xyz`, GitHub org `AlterMode`.
 - Site source split into its private repo `AlterMode/altermode.xyz`; site live behind Cloudflare on the `Websites USA` origin.
@@ -10,14 +22,15 @@ Last updated: 2026-12-28. This is a working list, not a promise of dates.
 - Rust workspace: `crates/core` (modes, command parsing, recipes, tests) and `apps/alterc-desktop` (Freya 0.5.4).
 - macOS build `AlterC.app` v0.1.0: four-mode console, command bar, quick commands, built-in recipe list, `open <url>`, and `scan <app>` wired to `ui-scan`. Ad-hoc signed and zipped, not notarized.
 
-## Next: make the macOS app worth using daily
+## Next after v0.2
 
-- Recipe playback: record a short sequence of scan/click/type/wait steps; store and edit recipes as plain files; run with visible progress and cancel.
-- Command history and keyboard-first navigation; Enter-to-run already works in the command bar, add shortcuts for modes and focus.
-- Voice mode: push-to-talk UI, permission prompts, and an explicit opt-in download for a small Persian/English speech pack (no silent downloads).
-- First-run setup: explain Screen Recording and Accessibility permissions, show sidecar status, and verify the bundled detector/model path.
-- App packaging: Developer ID signing, notarization, universal or explicit arm64-only labeling, versioned releases, and an update check that respects privacy.
-- More tests around command execution and sidecar output parsing; keep the core crate UI-free.
+- Verify live microphone capture and interactive pointer selection with TCC permissions on a clean account; add a first-run onboarding sheet if prompts are confusing.
+- Recipe playback: record a short sequence of scan/click/type/wait steps; store/edit recipes as plain files; run with visible progress and cancel.
+- Session UX: auto-scroll the timeline, collapsible tool details, abort in-flight HTTP requests on Stop, and a global hotkey for show/hide.
+- Voice: local Persian speech pack (Shenava Apache-2.0 first), TTS (tiny-ava v2 + persian-g2p-tiny), and optional low-cost provider transcription presets.
+- Provider polish: model picker/refresh from `/models`, protocol choice for custom endpoints, and per-provider test history.
+- App packaging: Developer ID signing, notarization, Check for Updates that respects privacy, and a real release channel.
+- More integration tests around tool dispatch and sidecar output parsing; keep core/llm crates UI-free.
 
 ## Open decision (deferred 2026-12-28): optional TinyASR download in the UI
 

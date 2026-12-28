@@ -2,101 +2,86 @@
 
 [English](README.md) | [فارسی](README.fa.md) | [简体中文](README.zh-CN.md)
 
-**AlterC** اولین محصول [AlterMode](https://altermode.xyz) است: یک لایهٔ فرمان local-first برای دسکتاپ که با کیبورد، صدا و recipe کار می‌کند و در صورت نیاز، یک سرور MCP اختیاری هم برای agent harnessها دارد. سایت استودیو [altermode.xyz](https://altermode.xyz) است و سورسش در ریپوی خصوصی [AlterMode/altermode.xyz](https://github.com/AlterMode/altermode.xyz) نگه‌داری می‌شود؛ این ریپو منبع اصلی اپ و ابزارهای مک است.
+**AlterC** اولین محصول [AlterMode](https://altermode.xyz) است: یک لایهٔ فرمان local-first برای دسکتاپ که با کیبورد، صدا و planner متنی کار می‌کند و در صورت نیاز از طریق MCP به agent harnessها هم سرویس می‌دهد. سایت استودیو [altermode.xyz](https://altermode.xyz) است و سورسش در ریپوی خصوصی [AlterMode/altermode.xyz](https://github.com/AlterMode/altermode.xyz) نگه‌داری می‌شود.
 
-AlterC فعلاً در private preview است. مک اول است؛ ویندوز و لینوکس هم با همین رویکرد native-first بعد از آن می‌آیند.
+AlterC در private preview است. مک اول است؛ ویندوز و لینوکس بعد از آن می‌آیند.
 
-## الان توی ریپو چی هست
+## الان توی ریپو چی هست (نسخهٔ 0.2.0)
 
 | بخش | وضعیت |
 |---|---|
-| `apps/alterc-desktop` | اپ اولیهٔ مک (v0.1.0، Freya 0.5.4): کنسول چهار mode، command bar، recipeهای از پیش تعریف‌شده، اکشن‌های `scan` و `open`، و اسکریپت bundle مک |
-| `crates/core` | پارس دستورها، modeها و recipeها مستقل از پلتفرم، همراه با تست |
-| `scripts/` — `ui-scan`، `ui-act`، `ui-ax`، `ui-app` | ابزارهای مک (نسخهٔ 1.2.0): OCR با Apple Vision، دیتکتور 5.2 مگابایتی Core ML، ورودی اسکریپتی، دسترسی‌پذیری native و مدیریت launch/quit |
-| `docs/MODELS.md`، `docs/ROADMAP.md` | لیست مدل‌ها و بررسی TinyASR؛ رودمپ شامل تصمیم باز TinyASR |
-| `SKILL.md` | مهارت agent برای استفاده از ابزارهای مک |
-| `bench/` | بنچمارک‌های scan و flow |
+| `apps/alterc-desktop` | اپ مک روی Freya 0.5.4: پنل شناور بدون titlebar، composer بزرگ‌شونده با RTL/LTR، پنجرهٔ Settings، providerها، حلقهٔ autonomous agent، ورودی صدا و سوییچ MCP |
+| `apps/alterc-desktop/swift/alterc_system.swift` | هلپر Swift برای وضعیت دسترسی‌ها، Apple Speech و ضبط WAV برای رونویسی ابری |
+| `apps/alterc-desktop/src/bin/alterc-mcp.rs` | سرور stdio MCP؛ تا وقتی در Settings روشن نشود درخواست‌ها را رد می‌کند |
+| `crates/core` | config، modeها، پارس دستور، recipe، تشخیص جهت متن و helperها؛ ۱۳ تست |
+| `crates/llm` | کلاینت OpenAI-compatible Chat Completions و Anthropic Messages، tool calling و رونویسی صدا؛ ۵ تست |
+| `scripts/` — `ui-scan`، `ui-act`، `ui-ax`، `ui-app` | ابزارهای مک v1.2.0: Apple Vision OCR، دیتکتور 5.2MB Core ML، ورودی اسکریپتی، AX و launch/quit |
+| `docs/CHECKLIST-v0.2.md`، `docs/ROADMAP.md`، `docs/MODELS.md` | چک‌لیست ساخت، رودمپ (تصمیم TinyASR باز است)، یادداشت مدل/لایسنس |
 | سورس سایت | ریپوی خصوصی [AlterMode/altermode.xyz](https://github.com/AlterMode/altermode.xyz) |
-
-ابزارهای مک همان لایهٔ دیدن و ورودی AlterC هستند که اپ Rust روی آن ساخته می‌شود. voice capture، اجرای واقعی recipeها و سرور MCP هنوز جلوتر در رودمپ‌اند (`docs/ROADMAP.md`).
 
 ## ساخت اپ مک
 
-این بیلد اولیه یک پوستهٔ native با Freya 0.5 برای Apple silicon است: کنسول چهار mode، command bar، recipeهای از پیش تعریف‌شده، `open <url>` محلی، و `scan <app>` که `ui-scan` را صدا می‌زند.
+نیازها: Apple silicon، Xcode Command Line Tools، Rust stable، ImageMagick (`magick`) برای آیکون و نصب یک‌بارهٔ sidecarها.
 
 ```bash
-# یک‌بار نصب ابزارهای مک
 ./scripts/install.sh
 
-cargo test -p alterc-core
-cargo run -p alterc-desktop
+cargo test -p alterc-core -p alterc-llm
+cargo run -p alterc-desktop --bin alterc-desktop
 
-# ساخت .app و zip در dist/
 apps/alterc-desktop/scripts/bundle_macos.sh
 open dist/AlterC.app
 ```
 
-اسکریپت bundle، فایل `dist/AlterC.app` و `dist/AlterC-0.1.0-macos-arm64.zip` را می‌سازد، چهار sidecar و دیتکتور را داخل بسته می‌گذارد، `AppIcon.icns` را از `apps/alterc-desktop/assets/icon.svg` می‌سازد، `Info.plist` با bundle id `xyz.altermode.alterc` می‌نویسد و بسته را ad-hoc sign می‌کند. هنوز Developer ID sign/notarize نشده. اگر `ui-scan` داخل bundle خطای Screen Recording داد، دسترسی Screen Recording را به AlterC بده؛ بقیهٔ اپ بدون آن کار می‌کند. بیلد release روی M1 با رم 8 گیگ حدود 1m41s طول کشید و خروجی 27 MB `.app` و zip 14 MB است.
+اسکریپت bundle باینری‌های `alterc-desktop` و `alterc-mcp` را می‌سازد، `alterc-system` را با `swiftc` کامپایل می‌کند، چهار sidecar و دیتکتور را داخل بسته می‌گذارد، آیکون را از SVG می‌سازد، `Info.plist` را با bundle id `xyz.altermode.alterc` و متن‌های مجوز میکروفون/Speech می‌نویسد و همه را ad-hoc sign می‌کند. هنوز Developer ID sign یا notarize نشده است.
+روی M1 با رم 8GB و کش گرم: کامپایل release حدود 1m03s، خروجی 33MB `.app` و zip 16MB (`dist/AlterC-0.2.0-macos-arm64.zip`).
 
-## نصب ابزارهای مک
+## استفاده از نسخهٔ 0.2
 
-پیش‌نیازها: Apple silicon، Xcode Command Line Tools (`xcode-select --install`)، `curl`، دسترسی Screen Recording برای ترمینال یا agent، و دسترسی Accessibility برای ورودی‌های `ui-act` و `ui-ax`.
+### پنل
+- پنل کوچک شناور نزدیک بالای وسط صفحه باز می‌شود؛ با بلوک لوگو می‌شود جابه‌جایش کرد.
+- حالت idle فقط لوگو، composer تک‌خطی، میکروفون/ارسال، انتخابگر صفحه و تنظیمات را دارد. با تایپ، عرض به 800px و ارتفاع composer تا ۶ خط رشد می‌کند.
+- Enter ارسال می‌کند و Shift+Enter خط جدید می‌زند. متن فارسی/عربی راست‌چین و RTL می‌شود؛ لاتین چپ‌چین می‌ماند.
+- دکمهٔ انتهای composer خالی = میکروفون، دارای متن = ارسال (آبی)، در حال اجرا = Stop.
+- ردیف دوم فقط وقتی فعال است ظاهر می‌شود: انتخاب Voice و Model، و چیپ context صفحه بعد از انتخاب ناحیه.
 
-```bash
-git clone https://github.com/AlterMode/alterc.git alterc
-cd alterc
-./scripts/install.sh
-```
+### دستورهای محلی (بدون مدل)
+`help`، `about`، `scan <app>` (پیش‌فرض Finder)، `open <url>`، `recipe list`، `recipe <name>` و `mode <keys|voice|recipe|agents>` محلی اجرا می‌شوند. بقیهٔ متن آزاد به planner فعال می‌رود.
 
-اسکریپت چهار باینری را در `~/.local/bin` می‌سازد، دیتکتور Apache-2.0 [Rocuronium](https://huggingface.co/kageroumado/rocuronium-ui-detector) را از کامیت `ea555c18` دانلود و checksum آن را چک می‌کند، برای Core ML کامپایل می‌کند و در `~/.local/share/local-eyes/model.mlmodelc` (حدود 5.2 مگابایت) نگه می‌دارد. هیچ daemon یا launch agent نصب نمی‌شود.
+### Planner خودگردان و Providerها
+در Settings → Models & Providers شش کارت قابل ویرایش هست: OpenAI، OpenRouter، OpenCode (`https://opencode.ai/inference/openai/v1`)، CommandCode (`https://api.commandcode.ai/provider/v1` با هدر `CommandCode-Session-Id`)، Anthropic (`https://api.anthropic.com`) و Custom (OpenAI-compatible). Base URL و model هر کدام قابل تغییر است و یکی planner فعال است.
+کلیدها فقط در macOS Keychain با service `xyz.altermode.alterc` و account برابر provider id ذخیره می‌شوند؛ config در `~/Library/Application Support/AlterC/config.json` است و هیچ secretی ندارد. دکمهٔ Test connection یک درخواست واقعی chat می‌فرستد.
 
-مسیر `~/.local/share/local-eyes` و متغیرهای `LOCAL_EYES_*` عمداً با نام قدیمی مانده‌اند تا نصب‌های قبلی در جای خود آپدیت شوند. این‌ها فقط نام‌های داخلی‌اند، نه اسم محصول.
+متن آزاد یک حلقهٔ **autonomous** شروع می‌کند: مدل بدون تأیید مرحله‌به‌مرحله ابزارها را صدا می‌زند تا کار تمام شود، کاربر Stop بزند، یا ۱۲ مرحله پر شود. ابزارها: `scan_window`، `ax_windows`، `app_launch`، `click_text`، `type_text`، `press_key`، `wait_text`، `open_url`، `list_recipes`. Stop فقط بعد از پایان درخواست HTTP یا ابزار فعلی اعمال می‌شود؛ خطای دسترسی، اجرا را متوقف و در لاگ جلسه نشان می‌دهد.
 
-## استفاده
+### صدا
+- Settings → Voice: موتور Auto / Apple Speech / Cloud transcription؛ زبان Auto / فارسی / en-US؛ مدل ابری (پیش‌فرض `whisper-1`).
+- با کلیک روی میکروفون صحبت کن و pause بزن؛ متن داخل composer می‌آید و **خودکار ارسال نمی‌شود**. کلیک دوم ضبط را لغو می‌کند.
+- Apple Speech روی این مک انگلیسی (en-US، on-device) را دارد ولی **fa-IR را پشتیبانی نمی‌کند**؛ برای فارسی Auto/Cloud یک WAV 16kHz ضبط می‌کند و با کلید provider فعال OpenAI-compatible، `POST {base}/audio/transcriptions` را صدا می‌زند. اگر فقط Anthropic داری، برای فارسی یک provider سازگار OpenAI یا endpoint سفارشی لازم است.
+- اولین استفاده، اجازهٔ Microphone و Speech Recognition را از مک می‌گیرد. Settings → Permissions & Safety وضعیت زنده را نشان می‌دهد و System Settings مربوط را باز می‌کند.
 
-```bash
-# یک پنجره، خروجی متنی فشرده
-ui-scan --app "Server Box"
-ui-scan --window-id 251 --json
+### انتخاب ناحیه از صفحه
+دکمهٔ crosshair ابزار `screencapture -i` را اجرا می‌کند تا روی صفحه درگ کنی؛ AlterC همان تصویر را با `ui-scan --image --no-detect` می‌خواند و متنش را به‌عنوان context به prompt بعدی وصل می‌کند. برای این کار Screen Recording برای خود AlterC لازم است.
 
-# محدود کردن به یک crop یا فقط المان‌های منطبق
-ui-scan --app "Server Box" --crop 700,60,1348,1190 --json
-ui-scan --window-id 251 --grep "save|add" --json --compact
-```
+### پنجرهٔ Settings
+با gear باز می‌شود (تک‌نمونه). هفت بخش: General (System/Light/Dark، روشن‌شدن هنگام لاگین با LaunchAgent، توضیح composer)، Models & Providers، Voice، Permissions & Safety (توضیح حالت خودگردان)، Agents & MCP، History & Privacy، About. هیچ toggle بی‌عمل یا کنترل تکراری نیست.
 
-`ui-scan` کنترل‌ها را از دیتکتور (همراه با متن OCR داخل هر جعبه) و خط‌های مستقل `text` را با مرکز قابل کلیک در مختصات پنجره چاپ می‌کند. `--json --compact` فیلدهای box و confidence را حذف می‌کند و برای حلقه‌های agent ارزان‌تر است. بقیهٔ flagها با `ui-scan --help` می‌آیند.
+### MCP
+سرور `alterc-mcp` در `AlterC.app/Contents/MacOS/alterc-mcp` با stdin/stdout و JSON-RPC کار می‌کند و تا وقتی **Enable MCP server** در Settings روشن نشده درخواست‌ها را رد می‌کند. ابزارها همان sidecarها هستند: `scan_window`، `ax_windows`، `app_launch`، `click_text`، `type_text`، `press_key`، `wait_text`، `open_url`، `list_recipes`. Settings یک snippet آمادهٔ `mcpServers` برای copy دارد. هیچ port شبکه‌ای باز نمی‌شود.
 
-`ui-act` یک فلوی چندمرحله‌ای را در یک تماس shell اجرا می‌کند:
+## sidecarهای مک (local-eyes v1.2.0)
 
-```bash
-ui-act --window-id 251 --steps '[
-  {"click":[2026,52]},
-  {"type":"home"},
-  {"waitTitle":"Documents"},
-  {"clickText":"Save"},
-  {"waitText":"Saved","timeout":2}
-]'
-```
+`ui-scan` پنجره را با Apple Vision و دیتکتور 5.2MB می‌خواند؛ `ui-act` کلیک/تایپ/کلید/انتظار/`clickText`/`waitText` را در یک فراخوانی اجرا می‌کند؛ `ui-ax` روی AX native و پنجره‌های off-screen کار می‌کند؛ `ui-app` launch/quit/activate/status را با انتظار واقعی انجام می‌دهد. قواعد routing در `SKILL.md` است. مسیر قدیمی `~/.local/share/local-eyes` و متغیرهای `LOCAL_EYES_*` برای upgrade حفظ شده‌اند.
 
-stepها شامل `click`، `type` (پیش‌فرض paste از clipboard؛ برای key eventهای یونیکد `"mode":"unicode"` یا `"paste":false`)، `fill`، `key`، `wait` (ثانیه)، `waitTitle`، `clickText` و `waitText` هستند. `clickText` و `waitText` خودشان scan می‌کنند و برای هر match یک خط کوتاه برمی‌گردانند. برای منوهای popup که پنجرهٔ جدا هستند `"screen":true` بده. `ui-act` پنجرهٔ هدف را جلو می‌آورد و pointer را جابه‌جا می‌کند؛ وقتی کاربر با ماوس کار می‌کند اجرایش نکن.
+## محدودیت‌ها
 
-اگر اپ AX tree خوبی دارد، `ui-ax` ارزان‌تر است: لیست پنجره‌ها (حتی off-screen)، dump/click بر اساس role، نام، value یا regex، wait روی وضعیت، و کار با menu-bar appها. `ui-app` هم `launch --wait-ax`، `activate`، `status` و `quit` را با انتظار واقعی برای آماده‌شدن اپ انجام می‌دهد. جزئیات و قاعده‌های routing در `SKILL.md` است.
-
-روی M1 با رم 8 گیگ و پنجرهٔ 2048×1250، یک `ui-scan` گرم بعد از capture حدود 0.25–0.37 ثانیه طول می‌کشد؛ یک query با `--grep --compact` برای 2 match از 252 بایت در 0.51–0.83 ثانیه برگشت. اولین scan بعد از بوت سرد ممکن است حدود 27 ثانیه طول بکشد تا macOS فایل‌های زبان Vision را لود کند. `bench/scan-bench.py` و `bench/flow-bench.py` همین اعداد را قابل تکرار می‌کنند.
-
-## سایت
-
-سورس [altermode.xyz](https://altermode.xyz) از ۲۸ دسامبر ۲۰۲۶ به ریپوی خصوصی و جداگانهٔ [AlterMode/altermode.xyz](https://github.com/AlterMode/altermode.xyz) منتقل شده است. سایت HTML/CSS ساده به‌همراه یک اسکریپت کوچک برای mode selector است، بدون فونت خارجی، analytics یا cookie. راهنمای deploy، DNS کلادفلر و nginx ارجین در README همان ریپو است.
-
-## مدل‌ها
-
-AlterC بدون دانلود مدل صدا یا زبان شروع می‌به کار می‌کند؛ تنها weight همراه ابزارهای مک همان دیتکتور 5.2 مگابایتی است. لیست کاندیداهای صدای فارسی، بررسی TinyASR و شرط‌های لایسنس برای packهای بعدی در [`docs/MODELS.md`](docs/MODELS.md) آمده است. تصمیم باز دربارهٔ نصب اختیاری TinyASR از داخل UI در [`docs/ROADMAP.md`](docs/ROADMAP.md) ثبت شده است.
+- v0.2 فقط macOS arm64 است، ad-hoc sign است و notarize نشده.
+- داخل bundle باید Screen Recording و Accessibility را به خود AlterC بدهی تا `scan`، `click_text` و انتخاب ناحیه کار کنند.
+- حالت autonomous واقعاً کلیک و تایپ می‌کند و تأیید مرحله‌ای نمی‌گیرد؛ مراقب صفحه باش و Stop را دم دست داشته باش.
+- مدل planner باید tool calling داشته باشد؛ مدل فقط متنی می‌تواند جواب دهد ولی کنترل OS را نمی‌تواند اجرا کند.
+- هیچ مدل صدا/TTS همراه اپ نیست؛ Apple Speech در این مک fa-IR ندارد و صدای فارسی به رونویسی ابری با یک provider OpenAI-compatible نیاز دارد. TTS و پک‌های محلی در رودمپ می‌مانند.
+- TinyASR (GPL-3.0-or-later) نه bundle شده و نه link؛ تصمیم مربوط به گزینهٔ دانلود اختیاری در `docs/ROADMAP.md` باز است.
 
 ## لایسنس
 
-کد و مستندات این ریپو فعلاً تحت **AlterC Restricted Commercial License 1.0 (ACRCL-1.0، فایل `LICENSE`)** منتشر می‌شوند؛ همان LERCL-1.0 قبلی با نام و آدرس جدید. این یک لایسنس source-available است، نه OSI-approved: استفادهٔ غیرتجاری، تغییر و بازنشر با ذکر منبع آزاد است، اما استفادهٔ تجاری برای Morteza Bahmani (@mortezabahmani) رزرو شده. تصمیم نهایی لایسنس برای انتشار عمومی (مثلاً FSL-1.1-MIT یا MIT) هنوز باز است.
-
-- فایل `LICENSE` را نگه دار، به **Morteza Bahmani (@mortezabahmani)** اعتبار بده و در README یا مستندات و فایل‌های کپی/تغییریافته به **https://github.com/AlterMode/alterc** لینک بده. اگر فایل‌ها را تغییر دادی بنویس.
-- استفادهٔ تجاری از کل یا بخشی از Software در هر محصول، اپ یا سرویس، بدون اجازهٔ کتبی و قرارداد جداگانه با Morteza Bahmani مجاز نیست.
-- نمونهٔ notice: `Based on AlterC by Morteza Bahmani (@mortezabahmani) — https://github.com/AlterMode/alterc — used under ACRCL-1.0; commercial use requires permission.`
-- weightهای دیتکتور Rocuronium تحت Apache-2.0 هستند و نصاب آن‌ها را از Hugging Face دانلود می‌کند؛ در ریپو commit نشده‌اند. جزئیات در `THIRD_PARTY_NOTICES.md`.
+کد و مستندات first-party تحت **AlterC Restricted Commercial License 1.0 (ACRCL-1.0، فایل `LICENSE`)** هستند؛ continuation تغییرنام‌یافتهٔ LERCL-1.0. این یک لایسنس source-available است نه OSI-approved: استفادهٔ غیرتجاری/تغییر/بازنشر با ذکر منبع آزاد است؛ استفادهٔ تجاری برای Morteza Bahmani (@mortezabahmani) رزرو شده. تصمیم نهایی لایسنس عمومی (مثلاً FSL-1.1-MIT یا MIT) هنوز باز است. Freya (MIT)، Skia (BSD-3-Clause) و دیتکتور Rocuronium (Apache-2.0) لایسنس خودشان را دارند؛ جزئیات در `THIRD_PARTY_NOTICES.md`.

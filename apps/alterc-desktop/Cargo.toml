@@ -5,12 +5,22 @@ edition.workspace = true
 authors.workspace = true
 repository.workspace = true
 license-file.workspace = true
-description = "AlterC desktop app (Freya UI)."
+description = "AlterC desktop app (Freya UI) for macOS."
 
 [[bin]]
 name = "alterc-desktop"
 path = "src/main.rs"
 
+[[bin]]
+name = "alterc-mcp"
+path = "src/bin/alterc-mcp.rs"
+
 [dependencies]
 alterc-core.workspace = true
+alterc-llm.workspace = true
 freya.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+keyring.workspace = true
+keyboard-types.workspace = true

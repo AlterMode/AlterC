@@ -1,0 +1,15 @@
+[package]
+name = "alterc-llm"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+license-file.workspace = true
+description = "OpenAI-compatible and Anthropic Messages client with tool calling for AlterC."
+
+[dependencies]
+alterc-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+reqwest.workspace = true
+tokio.workspace = true

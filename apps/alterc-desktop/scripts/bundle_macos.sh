@@ -24,18 +24,20 @@ SIDECARS=(ui-scan ui-act ui-ax ui-app)
 cd "$ROOT"
 
 if [[ "${ALTERC_SKIP_BUILD:-0}" != "1" ]]; then
-  echo "==> Building alterc-desktop ($PROFILE)"
-  cargo build -p alterc-desktop --profile "$PROFILE"
+  echo "==> Building alterc-desktop + alterc-mcp ($PROFILE)"
+  cargo build -p alterc-desktop --bins --profile "$PROFILE"
 fi
 
 if [[ "$PROFILE" == "release" ]]; then
   BIN="$ROOT/target/release/alterc-desktop"
+  MCP_BIN="$ROOT/target/release/alterc-mcp"
 else
   BIN="$ROOT/target/$PROFILE/alterc-desktop"
+  MCP_BIN="$ROOT/target/$PROFILE/alterc-mcp"
 fi
 
-if [[ ! -x "$BIN" ]]; then
-  echo "error: built binary not found at $BIN" >&2
+if [[ ! -x "$BIN" || ! -x "$MCP_BIN" ]]; then
+  echo "error: built binaries not found at $BIN / $MCP_BIN" >&2
   exit 1
 fi
 
@@ -55,12 +57,26 @@ mkdir -p \
   "$BUNDLE/Contents/Resources/models"
 
 cp "$BIN" "$BUNDLE/Contents/MacOS/AlterC"
-chmod 755 "$BUNDLE/Contents/MacOS/AlterC"
+cp "$MCP_BIN" "$BUNDLE/Contents/MacOS/alterc-mcp"
+chmod 755 "$BUNDLE/Contents/MacOS/AlterC" "$BUNDLE/Contents/MacOS/alterc-mcp"
 
 for tool in "${SIDECARS[@]}"; do
   cp "$SIDECAR_BIN/$tool" "$BUNDLE/Contents/Resources/bin/$tool"
   chmod 755 "$BUNDLE/Contents/Resources/bin/$tool"
 done
+
+echo "==> Compiling alterc-system (permissions + Apple Speech helper)"
+SWIFT_LOG="$DIST/.swift-build.log"
+if ! xcrun swiftc -O \
+  -framework Foundation -framework AVFoundation -framework Speech \
+  -framework CoreGraphics -framework ApplicationServices \
+  "$APP_DIR/swift/alterc_system.swift" \
+  -o "$BUNDLE/Contents/Resources/bin/alterc-system" >"$SWIFT_LOG" 2>&1; then
+  cat "$SWIFT_LOG" >&2
+  exit 1
+fi
+rm -f "$SWIFT_LOG"
+chmod 755 "$BUNDLE/Contents/Resources/bin/alterc-system"
 
 if [[ -d "$MODEL_SRC/model.mlmodelc" ]]; then
   cp -R "$MODEL_SRC/model.mlmodelc" "$BUNDLE/Contents/Resources/models/model.mlmodelc"
@@ -118,6 +134,10 @@ cat > "$BUNDLE/Contents/Info.plist" <<PLIST
   <string>13.0</string>
   <key>NSHighResolutionCapable</key>
   <true/>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>AlterC records your voice so spoken commands can be transcribed into the composer.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>AlterC uses Apple Speech to turn spoken commands into text in the composer.</string>
   <key>NSHumanReadableCopyright</key>
   <string>© 2026 Morteza Bahmani (@mortezabahmani), AlterMode. Private preview.</string>
   <key>NSPrincipalClass</key>
@@ -133,6 +153,8 @@ echo "==> Ad-hoc signing"
 for tool in "${SIDECARS[@]}"; do
   codesign --force --sign - --timestamp=none "$BUNDLE/Contents/Resources/bin/$tool" >/dev/null
 done
+codesign --force --sign - --timestamp=none "$BUNDLE/Contents/Resources/bin/alterc-system" >/dev/null
+codesign --force --sign - --timestamp=none "$BUNDLE/Contents/MacOS/alterc-mcp" >/dev/null
 codesign --force --sign - --timestamp=none "$BUNDLE/Contents/MacOS/AlterC" >/dev/null
 codesign --force --deep --sign - --timestamp=none "$BUNDLE" >/dev/null
 codesign --verify --deep --strict "$BUNDLE"

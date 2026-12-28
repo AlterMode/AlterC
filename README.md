@@ -2,128 +2,122 @@
 
 [English](README.md) | [فارسی](README.fa.md) | [简体中文](README.zh-CN.md)
 
-**AlterC** is the first product from [AlterMode](https://altermode.xyz): a local-first desktop command layer driven by keyboard, voice, and recipes, with an optional MCP server for agent harnesses. The studio site is [altermode.xyz](https://altermode.xyz); its source lives in the private repository [AlterMode/altermode.xyz](https://github.com/AlterMode/altermode.xyz), and this repository is the source of truth for the app and the macOS sidecars it grew out of.
+**AlterC** is the first product from [AlterMode](https://altermode.xyz): a local-first desktop command layer driven by keyboard, voice, and natural-language planning, with an optional MCP server for agent harnesses. The studio site is [altermode.xyz](https://altermode.xyz); its source lives in the private repository [AlterMode/altermode.xyz](https://github.com/AlterMode/altermode.xyz).
 
-AlterC is in private preview. macOS comes first; Windows and Linux follow the same native-first approach.
+AlterC is in private preview. macOS comes first; Windows and Linux follow.
 
-## What is in this repository today
+## What is in this repository today (v0.2.0)
 
 | Part | State |
 |---|---|
-| `apps/alterc-desktop` | Initial macOS app (v0.1.0, Freya 0.5.4): four-mode console, command bar, built-in recipes, `scan` / `open` actions, and a macOS `.app` bundler |
-| `crates/core` | Platform-independent command parsing, modes, and recipes, with tests |
-| `scripts/` — `ui-scan`, `ui-act`, `ui-ax`, `ui-app` | Working macOS sidecars (v1.2.0): Apple Vision OCR, the 5.2 MB Core ML control detector, scripted input, native accessibility, and app lifecycle |
-| `docs/MODELS.md`, `docs/ROADMAP.md` | Speech/model shortlist and TinyASR license review; roadmap including the deferred TinyASR decision |
-| `SKILL.md` | Agent Skill describing when and how to use the macOS sidecars |
-| `bench/` | Repeatable scan and flow benchmarks for the macOS sidecars |
+| `apps/alterc-desktop` | Initial macOS app on Freya 0.5.4: borderless floating panel, expanding composer with RTL/LTR, settings window, providers, autonomous agent loop, voice hook, MCP toggle |
+| `apps/alterc-desktop/swift/alterc_system.swift` | Swift helper: permission status, Apple Speech transcription, WAV recorder for cloud transcription |
+| `apps/alterc-desktop/src/bin/alterc-mcp.rs` | Stdio MCP server, disabled until enabled in Settings |
+| `crates/core` | Config, modes, command parsing, recipes, text direction, summary helpers; 13 tests |
+| `crates/llm` | OpenAI-compatible Chat Completions + Anthropic Messages clients, tool calling, audio transcription; 5 tests |
+| `scripts/` — `ui-scan`, `ui-act`, `ui-ax`, `ui-app` | Working macOS sidecars (v1.2.0): Apple Vision OCR, 5.2 MB Core ML detector, scripted input, AX, app lifecycle |
+| `docs/CHECKLIST-v0.2.md`, `docs/ROADMAP.md`, `docs/MODELS.md` | Build checklist, roadmap (TinyASR decision is open), model/license notes |
 | Site source | Private repository [AlterMode/altermode.xyz](https://github.com/AlterMode/altermode.xyz) |
-
-The sidecars are the perception and input layer that AlterC is built on. The Rust workspace wraps them now; voice capture, real recipe playback, and the optional MCP server are still ahead (see `docs/ROADMAP.md`).
 
 ## Build the macOS app
 
-This first build is a native Freya 0.5 shell for Apple silicon. It includes the four-mode console, command bar, built-in recipes, a fake-free local `open <url>`, and a `scan <app>` action that calls the `ui-scan` sidecar.
+Requirements: Apple silicon, Xcode Command Line Tools (`xcode-select --install`), Rust stable, ImageMagick (`magick`) for the icon, and the Swift sidecars installed once.
 
 ```bash
-# one-time sidecar install (compiles ui-* into ~/.local/bin and the 5.2 MB detector)
+# one-time: compile ui-scan/ui-act/ui-ax/ui-app into ~/.local/bin + download the 5.2 MB detector
 ./scripts/install.sh
 
-cargo test -p alterc-core
-cargo run -p alterc-desktop
+cargo test -p alterc-core -p alterc-llm
+cargo run -p alterc-desktop --bin alterc-desktop
 
 # Release .app + zip under dist/
 apps/alterc-desktop/scripts/bundle_macos.sh
 open dist/AlterC.app
 ```
 
-The bundle script builds `dist/AlterC.app` and `dist/AlterC-0.1.0-macos-arm64.zip`, embeds the four sidecars and the detector, generates `AppIcon.icns` from `apps/alterc-desktop/assets/icon.svg` (needs `magick`/ImageMagick together with macOS `sips` and `iconutil`), writes `Info.plist` (`xyz.altermode.alterc`), and ad-hoc signs the result. It is not Developer ID signed or notarized yet. If `ui-scan` gets a Screen Recording error inside the bundle, grant Screen Recording to AlterC in System Settings; until then the rest of the app still works. The build was measured at ~1m41s for the release compile on an M1 8 GB with the crate cache warm, and produces a 27 MB `.app` / 14 MB zip.
+The bundle script compiles `alterc-desktop` and `alterc-mcp`, compiles `alterc-system` with `swiftc`, copies the four sidecars and the detector, generates `AppIcon.icns` from `apps/alterc-desktop/assets/icon.svg`, writes `Info.plist` (`xyz.altermode.alterc`, microphone and speech usage strings), and ad-hoc signs everything. It is not Developer ID signed or notarized yet.
 
-## Install the macOS sidecars
+Measured on an M1 8 GB with dependencies cached: release compile ~1m03s, bundle 33 MB, zip 16 MB (`dist/AlterC-0.2.0-macos-arm64.zip`).
 
-Requirements: Apple silicon, Xcode Command Line Tools (`xcode-select --install`), `curl`, Screen Recording permission for the terminal or agent host, and Accessibility permission for `ui-act` and `ui-ax` input.
+## Using AlterC v0.2
 
-```bash
-git clone https://github.com/AlterMode/alterc.git alterc
-cd alterc
-./scripts/install.sh
-```
+### The panel
 
-The installer compiles `ui-scan`, `ui-act`, `ui-ax`, and `ui-app` into `~/.local/bin`. It downloads the Apache-2.0 [Rocuronium UI detector](https://huggingface.co/kageroumado/rocuronium-ui-detector) at commit `ea555c18`, verifies SHA-256 sums, compiles it for Core ML, and keeps `~/.local/share/local-eyes/model.mlmodelc` (5.2 MB). No launch agent, daemon, or background process is installed.
+- A small borderless floating panel opens near the top-center of the screen; drag it by the separate logo block.
+- Idle: logo block, one-line composer, mic/send button, pointer-pick button, settings.
+- Typing expands the panel width to 800 px and the composer up to six lines; the panel centers itself around its current position.
+- Enter sends, Shift+Enter adds a newline. Persian/Arabic text right-aligns and uses RTL alignment from the first strong character; Latin stays LTR.
+- The trailing button is Mic when the composer is empty, Send when there is text, and Stop while the planner is running.
+- The secondary row appears when active: Voice and Model pickers, plus a screen-context chip after picking.
+- Sessions expand below the composer as a compact timeline (user, assistant text, tool calls with results) and collapse when cleared.
 
-The `~/.local/share/local-eyes` data path and `LOCAL_EYES_*` environment variables are kept from the original sidecar release so existing installs upgrade in place. They are implementation names, not the product name.
+### Deterministic commands (no model needed)
 
-## Use the sidecars
+`help`, `about`, `scan <app>` (default Finder), `open <url>`, `recipe list`, `recipe <name>`, and `mode <keys|voice|recipe|agents>` (mode metadata) run locally through the sidecars or built-in content. Everything else is sent to the configured planner.
 
-```bash
-# one window, compact text output
-ui-scan --app "Server Box"
-ui-scan --window-id 251 --json
+### Autonomous planner and providers
 
-# restrict to a crop, or ask only for matching elements
-ui-scan --app "Server Box" --crop 700,60,1348,1190 --json
-ui-scan --window-id 251 --grep "save|add" --json --compact
-```
+Settings → Models & Providers holds one editable card per provider:
 
-`ui-scan` prints `control` boxes from the detector (with the OCR text inside each box) and standalone `text` lines, each with a clickable center in window pixels. `--json --compact` drops box and confidence fields and is the cheap format for an agent loop. Run `ui-scan --help` for every flag.
+| Preset | Protocol | Default base URL |
+|---|---|---|
+| OpenAI | OpenAI-compatible | `https://api.openai.com/v1` |
+| OpenRouter | OpenAI-compatible | `https://openrouter.ai/api/v1` |
+| OpenCode | OpenAI-compatible | `https://opencode.ai/inference/openai/v1` |
+| CommandCode | OpenAI-compatible | `https://api.commandcode.ai/provider/v1` (sends `CommandCode-Session-Id`) |
+| Anthropic | Anthropic Messages | `https://api.anthropic.com` |
+| Custom | OpenAI-compatible | `http://127.0.0.1:11434/v1` |
 
-`ui-act` runs a whole flow in one shell call instead of one model turn per click:
+- Base URL and model are editable per provider; one provider is the active planner.
+- Keys go only to macOS Keychain (`service = xyz.altermode.alterc`, account = provider id). Config lives at `~/Library/Application Support/AlterC/config.json` and never stores secrets.
+- Test connection makes one real chat call with your endpoint, key, and model.
+- Free text starts an **autonomous** loop: the planner calls tools directly without per-step confirmation until it finishes, the user presses Stop, or the 12-step limit hits. Tools: `scan_window`, `ax_windows`, `app_launch`, `click_text`, `type_text`, `press_key`, `wait_text`, `open_url`, `list_recipes`.
+- Stop sets a cancellation flag; it interrupts after the current HTTP or tool call completes. Permission failures stop the run and appear in the session log.
 
-```bash
-ui-act --window-id 251 --steps '[
-  {"click":[2026,52]},
-  {"type":"home"},
-  {"waitTitle":"Documents"},
-  {"clickText":"Save"},
-  {"waitText":"Saved","timeout":2}
-]'
-```
+### Voice
 
-Steps are `click`, `type` (clipboard paste by default; `"mode":"unicode"` or `"paste":false` for synthetic key events), `fill`, `key`, `wait` in seconds, `waitTitle`, `clickText`, and `waitText`. `clickText` and `waitText` run an internal scan and return one short line per match. Add `"screen":true` for popup menus, which are separate windows. `ui-act` brings the target window forward and moves the pointer, so do not run it while someone is using the mouse.
+- Settings → Voice: engine Auto / Apple Speech / Cloud transcription, language Auto / فارسی / en-US, cloud model (default `whisper-1`).
+- Click the mic button; speak; pause. The sidecar writes a JSON result and the transcript lands in the composer, **not auto-sent**. A second click cancels recording.
+- Apple Speech on this macOS supports English (en-US, on-device) but **does not list Persian (fa-IR)**. Auto/Cloud therefore records a 16 kHz WAV with `alterc-system record` and calls `POST {active OpenAI-compatible base}/audio/transcriptions` with the active provider's key and cloud model. Anthropic-only setups need an OpenAI-compatible provider or custom endpoint for Persian cloud transcription.
+- First use triggers macOS Microphone and Speech Recognition prompts. Settings → Permissions & Safety shows live statuses and opens the right System Settings pane.
 
-Native accessibility is cheaper when the app exposes a real AX tree. `ui-ax` lists windows (including off-screen ones), dumps or clicks elements by role, name, value or regex, waits for state, and works for menu-bar apps. `ui-app` handles `launch --wait-ax`, `activate`, `status`, and `quit`. See `SKILL.md` for the full routing rules and command list.
+### Pointer context
 
-Measured on an M1 8 GB reference machine with a 2048×1250 window: a warm `ui-scan` takes roughly 0.25–0.37 s after capture; a `--grep --compact` query returned 252 bytes for 2 matches in 0.51–0.83 s wall. The first warm-up after a cold boot can take ~27 s while macOS loads Vision language assets. `bench/scan-bench.py` and `bench/flow-bench.py` reproduce these numbers.
+The crosshair button runs `screencapture -i` so you can drag over a screen region. AlterC OCRs that image with `ui-scan --image --no-detect` and attaches the text as screen context to the next prompt (shown as a chip). Selection needs Screen Recording permission for AlterC; it appears as a normal error notice otherwise.
 
-The sidecars use only system frameworks (Vision, CoreML, AppKit, CoreGraphics, Foundation). Nothing is uploaded, and no model weights are sent to a server.
+### Settings window
 
-## Site
+Opened by the gear (single instance). Seven sections: General (System/Light/Dark, launch at login via LaunchAgent, composer info), Models & Providers, Voice, Permissions & Safety (autonomy info), Agents & MCP, History & Privacy, About. There are no placeholder toggles; controls update config or Keychain immediately.
 
-The [altermode.xyz](https://altermode.xyz) source lives in its own private repository, [AlterMode/altermode.xyz](https://github.com/AlterMode/altermode.xyz). It moved out of this monorepo on 2026-12-28. It is plain HTML, CSS, and a small mode-selector script with no external fonts, analytics, or cookies; deployment notes, Cloudflare/DNS details, and the nginx origin live in that repository's README.
+### Agents & MCP
 
-## Models
+`alterc-mcp` is a stdio JSON-RPC server at `AlterC.app/Contents/MacOS/alterc-mcp`. It refuses requests until **Enable MCP server** is turned on in Settings → Agents & MCP. Tools mirror the sidecar actions (`scan_window`, `ax_windows`, `app_launch`, `click_text`, `type_text`, `press_key`, `wait_text`, `open_url`, `list_recipes`). Settings shows a copyable `mcpServers` JSON snippet. No network port is opened.
 
-AlterC starts without a speech or language model download. The macOS sidecars bundle only the 5.2 MB Rocuronium detector. The shortlist for Persian speech, the TinyASR review, and the licensing rules for future model packs are in [`docs/MODELS.md`](docs/MODELS.md). The open decision about a user-selectable TinyASR install is tracked in [`docs/ROADMAP.md`](docs/ROADMAP.md).
+## macOS sidecars (from local-eyes 1.2.0)
+
+`ui-scan` reads a window with Apple Vision OCR plus the 5.2 MB Rocuronium Core ML detector and prints compact elements; `ui-act` runs scripted clicks/typing/keys/waits/`clickText`/`waitText`; `ui-ax` drives native accessibility including off-screen windows; `ui-app` handles launch/quit/activate/status with readiness waits. `SKILL.md` has the full routing rules; `bench/` reproduces timings. The legacy `~/.local/share/local-eyes` data path and `LOCAL_EYES_*` env vars remain for upgrades.
 
 ## Files
 
 - `Cargo.toml`, `Cargo.lock` — Rust workspace.
-- `apps/alterc-desktop/` — Freya 0.5 desktop app, icon, `src/sidecars.rs`, and `scripts/bundle_macos.sh`.
-- `crates/core/` — command parsing, modes, recipes, and tests.
-- `scripts/ui-scan.swift` — capture, Vision OCR, Core ML detector, merge, text/JSON output.
-- `scripts/ui-act.swift` — click/type/key/wait/waitTitle runner plus `clickText`/`waitText` scanning.
-- `scripts/ui-ax.swift` — native accessibility helper (`windows`, `dump`, `click`, `set`, `wait`), including off-screen windows.
-- `scripts/ui-app.swift` — launch/quit/activate/status with real readiness waits.
-- `scripts/install.sh` — pinned download, checksum verification, compilation of the four binaries.
-- `bench/scan-bench.py`, `bench/flow-bench.py`, `bench/README.md` — repeatable timing, bytes, and rough token-estimate benchmarks.
-- `docs/MODELS.md` — model due diligence; `docs/ROADMAP.md` — what is next.
-- `SKILL.md` — agent-facing instructions and routing rules.
-- `README.md`, `README.fa.md`, `README.zh-CN.md` — English, Persian, and Simplified Chinese docs.
-- `THIRD_PARTY_NOTICES.md` — model source and licenses.
+- `apps/alterc-desktop/` — Freya UI (`src/main.rs`, `settings.rs`, `agent.rs`, `sidecars.rs`, `palette.rs`, `icons.rs`, `config_store.rs`), `swift/alterc_system.swift`, `src/bin/alterc-mcp.rs`, icon, `scripts/bundle_macos.sh`.
+- `crates/core/`, `crates/llm/` — shared logic and provider clients.
+- `scripts/` — Swift sidecars + `install.sh`.
+- `bench/` — timing benchmarks; `SKILL.md` — agent skill.
+- `docs/CHECKLIST-v0.2.md`, `docs/ROADMAP.md`, `docs/MODELS.md`.
 - Site source: `AlterMode/altermode.xyz` (private).
 
 ## Limits
 
-- The detector labels every box as one class (`UIElement`); it does not know button versus field versus tab. OCR text is attached by geometry.
-- Very small or dense controls can merge or drop. Raise `--min-conf` for fewer boxes or lower it for more.
-- Native popup menus are separate windows; use `ui-scan` without `--window-id` or `clickText` with `"screen":true`.
-- Menu-bar apps may have an off-screen main window; `ui-ax` still works, while pointer clicks do not. `ui-scan --app` falls back to the largest off-screen layer-0 window with a warning.
-- Apple Vision padding and OCR accuracy differ from the ONNX/Tesseract path planned for Windows and Linux; do not assume identical results across platforms.
+- v0.2 is macOS arm64 only, ad-hoc signed, and not notarized.
+- The bundled app needs Screen Recording and Accessibility permissions granted to AlterC itself before `scan`/`click_text`/pointer pick work inside the bundle.
+- Autonomous mode performs real clicks and typing without confirmation; use it on a screen you are watching and keep the Stop button handy.
+- The planner needs tool-calling support on the chosen OpenAI-compatible/Anthropic model. A plain text-only model can answer but cannot drive OS tools.
+- No speech/TTS model is bundled. Apple Speech lacks fa-IR here; Persian voice requires cloud transcription through an OpenAI-compatible provider. TTS and local speech packs stay in the roadmap.
+- TinyASR GPL-3.0-or-later is **not bundled or linked**; the optional download UI decision is open in `docs/ROADMAP.md`.
 
 ## License
 
-First-party code and documentation are licensed under the **AlterC Restricted Commercial License 1.0 (ACRCL-1.0, see `LICENSE`)**, the renamed continuation of the original LERCL-1.0. It is a source-available license, not an OSI-approved open source license: non-commercial use, modification, and sharing are allowed with attribution, while commercial use is reserved to Morteza Bahmani (@mortezabahmani). A final license decision for the public release (for example FSL-1.1-MIT or MIT) is still open.
+First-party code and documentation are licensed under the **AlterC Restricted Commercial License 1.0 (ACRCL-1.0, see `LICENSE`)**, the renamed continuation of LERCL-1.0. It is source-available, not OSI-approved open source: non-commercial use/modification/sharing with attribution is allowed; commercial use is reserved to Morteza Bahmani (@mortezabahmani). The final public license (for example FSL-1.1-MIT or MIT) is still open.
 
-- Keep `LICENSE`, credit "Morteza Bahmani (@mortezabahmani)", and link to https://github.com/AlterMode/alterc in your README or documentation and in copied or modified source files (or a NOTICE/CREDITS file). State whether you changed files.
-- Commercial use of the Software, in whole or in part, in any product, app, or service is reserved to Morteza Bahmani (@mortezabahmani) unless there is prior written permission and a separate commercial agreement.
-- Suggested notice: `Based on AlterC by Morteza Bahmani (@mortezabahmani) — https://github.com/AlterMode/alterc — used under ACRCL-1.0; commercial use requires permission.`
-- The Rocuronium detector weights are Apache-2.0 and are downloaded from Hugging Face by the installer; they are not committed here. Third-party materials remain under their own licenses. See `THIRD_PARTY_NOTICES.md`.
+Third-party materials keep their own licenses. Freya is MIT; Skia via `skia-safe` is BSD-3-Clause; Rocuronium weights are Apache-2.0; the remaining Rust dependencies follow `Cargo.lock`. See `THIRD_PARTY_NOTICES.md`.

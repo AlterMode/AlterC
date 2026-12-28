@@ -5,6 +5,8 @@ edition.workspace = true
 authors.workspace = true
 repository.workspace = true
 license-file.workspace = true
-description = "Platform-independent command, mode, and recipe logic for AlterC."
+description = "Platform-independent command, mode, recipe, config, and direction logic for AlterC."
 
 [dependencies]
+serde.workspace = true
+serde_json.workspace = true
