@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# local-eyes installer for macOS (Apple silicon).
+# AlterC sidecars installer for macOS (Apple silicon); originally local-eyes.
 # Copyright (c) 2026 Morteza Bahmani (@mortezabahmani)
-# https://github.com/mortezabahmani/local-eyes
-# License: LERCL-1.0 (see LICENSE); attribution and link required; commercial use reserved.
+# https://github.com/AlterMode/alterc
+# License: ACRCL-1.0 (see LICENSE); attribution and link required; commercial use reserved.
 # Installs ui-scan and ui-act into ~/.local/bin and the 5.2 MB Core ML model
-# into ~/.local/share/local-eyes. No daemon, no service files, no telemetry.
+# into ~/.local/share/local-eyes (legacy path kept for upgrades). No daemon, no service files, no telemetry.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -17,7 +17,7 @@ BASE_URL="https://huggingface.co/$MODEL_REPO/resolve/$MODEL_COMMIT"
 die() { echo "install: $*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || die "missing required command: $1"; }
 
-[[ "$(uname -s)" == "Darwin" ]] || die "local-eyes runs on macOS only"
+[[ "$(uname -s)" == "Darwin" ]] || die "AlterC sidecars run on macOS only"
 [[ "$(uname -m)" == "arm64" ]] || die "the bundled detector model is built for Apple silicon (arm64)"
 need swiftc
 need curl

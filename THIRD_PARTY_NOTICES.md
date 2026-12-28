@@ -13,7 +13,7 @@ The model is a YOLO11n single-class (`UIElement`) box detector trained by its au
 
 The Apache-2.0 license text is kept beside the installed model at `~/.local/share/local-eyes/LICENSE-rocuronium`.
 
-Third-party materials are not covered by the Local-Eyes Restricted Commercial License (LERCL-1.0) in `LICENSE`. They remain governed by their own licenses.
+Third-party materials are not covered by the AlterC Restricted Commercial License (ACRCL-1.0) in `LICENSE`. They remain governed by their own licenses.
 
 ## Apple frameworks
 
@@ -27,4 +27,8 @@ Third-party materials are not covered by the Local-Eyes Restricted Commercial Li
 
 ## First-party code
 
-The Swift scripts, installer, skill files and documentation written for this project are Copyright (c) 2026 Morteza Bahmani (@mortezabahmani) and are licensed under the Local-Eyes Restricted Commercial License 1.0 (`LICENSE`).
+The Swift scripts, installer, site files, skill files and documentation written for this project are Copyright (c) 2026 Morteza Bahmani (@mortezabahmani) and are licensed under the AlterC Restricted Commercial License 1.0 (`LICENSE`), the renamed continuation of LERCL-1.0.
+
+## Evaluated models (not bundled)
+
+No speech or language model weights are shipped in this repository. The TinyASR review in `docs/MODELS.md` covers a GPL-3.0-or-later model that is intentionally not bundled or linked. The site uses system fonts only and includes no third-party fonts, images, scripts, or analytics.

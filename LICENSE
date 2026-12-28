@@ -1,13 +1,15 @@
-Local-Eyes Restricted Commercial License 1.0 (LERCL-1.0)
+AlterC Restricted Commercial License 1.0 (ACRCL-1.0)
 
-Copyright (c) 2026 Morteza Bahmani (@mortezabahmani)
-Repository: https://github.com/mortezabahmani/local-eyes
+Copyright (c) 2026 Morteza Bahmani (@mortezabahmani) — AlterMode
+Repository: https://github.com/AlterMode/alterc
 
 This license applies to the original software in this repository (the Swift
-scripts, installer, skill files and documentation). It is a source-available
-license, not an OSI-approved open source license, because commercial use is
-reserved to the Licensor as described below. Third-party materials remain under
-their own licenses (see THIRD_PARTY_NOTICES.md).
+scripts, installer, site files, skill files and documentation). This is a
+renamed continuation of the Local-Eyes Restricted Commercial License 1.0
+(LERCL-1.0). It is a source-available license, not an OSI-approved open source
+license, because commercial use is reserved to the Licensor as described below.
+Third-party materials remain under their own licenses (see
+THIRD_PARTY_NOTICES.md).
 
 1. Definitions
 
@@ -66,7 +68,7 @@ prepares a derivative work of the Software, in whole or in part, must:
 (a) keep this LICENSE file and all existing copyright and license notices;
 
 (b) give clear credit to "Morteza Bahmani (@mortezabahmani)" and include a
-    link to https://github.com/mortezabahmani/local-eyes in the project's
+    link to https://github.com/AlterMode/alterc in the project's
     README or equivalent primary documentation;
 
 (c) include the same credit and link in the header of each copied or modified
@@ -79,9 +81,9 @@ prepares a derivative work of the Software, in whole or in part, must:
 
 A suitable notice is:
 
-  Based on local-eyes by Morteza Bahmani (@mortezabahmani)
-  https://github.com/mortezabahmani/local-eyes
-  Used under LERCL-1.0; commercial use requires the Licensor's permission.
+  Based on AlterC by Morteza Bahmani (@mortezabahmani)
+  https://github.com/AlterMode/alterc
+  Used under ACRCL-1.0; commercial use requires the Licensor's permission.
 
 Attribution must not suggest that the Licensor endorses Your project, product,
 or derivative work.

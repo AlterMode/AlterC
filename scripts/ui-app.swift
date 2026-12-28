@@ -1,7 +1,7 @@
-// ui-app — small app lifecycle helper for local-eyes (macOS).
-// local-eyes — Copyright (c) 2026 Morteza Bahmani (@mortezabahmani)
-// https://github.com/mortezabahmani/local-eyes
-// License: Local-Eyes Restricted Commercial License 1.0 (LERCL-1.0, see LICENSE).
+// ui-app — small app lifecycle helper for AlterC sidecars (macOS).
+// AlterC sidecars — Copyright (c) 2026 Morteza Bahmani (@mortezabahmani)
+// https://github.com/AlterMode/alterc
+// License: AlterC Restricted Commercial License 1.0 (ACRCL-1.0, see LICENSE).
 // Attribution and link are required for any use; commercial use is reserved to the Licensor.
 //
 // launch/quit/activate an app and wait until it is ready (process, AX, window)

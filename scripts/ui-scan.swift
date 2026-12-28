@@ -1,7 +1,7 @@
 // ui-scan — local macOS window scanner for agents.
-// local-eyes — Copyright (c) 2026 Morteza Bahmani (@mortezabahmani)
-// https://github.com/mortezabahmani/local-eyes
-// License: Local-Eyes Restricted Commercial License 1.0 (LERCL-1.0, see LICENSE).
+// AlterC sidecars — Copyright (c) 2026 Morteza Bahmani (@mortezabahmani)
+// https://github.com/AlterMode/alterc
+// License: AlterC Restricted Commercial License 1.0 (ACRCL-1.0, see LICENSE).
 // Attribution and link are required for any use; commercial use is reserved to the Licensor.
 // Captures a window (or reads an image), reads text with Apple Vision OCR,
 // finds candidate controls with the Rocuronium Core ML detector (5.2 MB), and

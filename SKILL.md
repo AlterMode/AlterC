@@ -1,17 +1,17 @@
 ---
-name: local-eyes
+name: alterc
 description: Read macOS app windows and scripted input locally with Apple Vision OCR, a 5.2 MB Core ML UI element detector, and click/type steps. Use for macOS GUI automation, apps with empty or unreliable accessibility trees (Flutter, custom-drawn UIs), finding clickable controls and icon-only buttons, reading on-screen text with coordinates, and running multi-step UI flows in one shell call without sending screenshots to a model or running a daemon.
 ---
 
-# local-eyes
+# AlterC sidecars (macOS)
 
-A local visual layer for macOS GUI agents. `ui-scan` turns a window or image into one compact list of controls and text with centers and boxes. `ui-act` runs a short JSON list of clicks, typing and key presses against one window, so a whole routine flow stays in one shell call instead of one model turn per click.
+A local perception and input layer for macOS GUI agents, used by AlterC. `ui-scan` turns a window or image into one compact list of controls and text with centers and boxes. `ui-act` runs a short JSON list of clicks, typing and key presses against one window, so a whole routine flow stays in one shell call instead of one model turn per click.
 
 Everything runs on the Mac. There is no server, no daemon, no telemetry, and no screenshot sent to a model. Disk cost is 5.2 MB for the Core ML detector plus two small binaries.
 
 ## When to use it
 
-Use `local-eyes` when:
+Use the AlterC sidecars when:
 
 - the app exposes little or unreliable accessibility data (Flutter apps, Electron canvases, custom-drawn UIs);
 - you need text coordinates, clickable boxes, margins, or icon-only buttons (save, back, plus, toolbar icons);
@@ -179,10 +179,10 @@ The first clickText opens the dropdown in the System Settings window; the second
 
 ## License and attribution
 
-First-party code and documentation in this repository are licensed under the Local-Eyes Restricted Commercial License 1.0 (LERCL-1.0, see `LICENSE`). It is a source-available license, not an OSI-approved open source license.
+First-party code and documentation in this repository are licensed under the AlterC Restricted Commercial License 1.0 (ACRCL-1.0, see `LICENSE`), the renamed continuation of LERCL-1.0. It is a source-available license, not an OSI-approved open source license.
 
 - Non-commercial use, modification and sharing are allowed with attribution.
 - Commercial use of the Software, in whole or in part, in any product, app or service is reserved to Morteza Bahmani (@mortezabahmani). Anyone else needs prior written permission and a separate commercial agreement.
-- Anyone who uses any part of the code in a project or codebase must credit **Morteza Bahmani (@mortezabahmani)** and link to **https://github.com/mortezabahmani/local-eyes** in the project README or documentation and in the copied/modified source files or a NOTICE/CREDITS file. Keep `LICENSE` intact and state changes.
-- Example notice: `Based on local-eyes by Morteza Bahmani (@mortezabahmani) — https://github.com/mortezabahmani/local-eyes — used under LERCL-1.0; commercial use requires permission.`
+- Anyone who uses any part of the code in a project or codebase must credit **Morteza Bahmani (@mortezabahmani)** and link to **https://github.com/AlterMode/alterc** in the project README or documentation and in the copied/modified source files or a NOTICE/CREDITS file. Keep `LICENSE` intact and state changes.
+- Example notice: `Based on AlterC by Morteza Bahmani (@mortezabahmani) — https://github.com/AlterMode/alterc — used under ACRCL-1.0; commercial use requires permission.`
 - The Rocuronium detector weights remain Apache-2.0 and are downloaded from Hugging Face by the installer. See `THIRD_PARTY_NOTICES.md`.
