@@ -242,7 +242,7 @@ pub async fn run_task<F: FnMut(AgentEvent)>(
             emit(AgentEvent::Stopped);
             return;
         }
-        let reply_result = alterc_llm::complete(&Request {
+        let request = Request {
             protocol: runtime.provider.protocol,
             provider_id: &runtime.provider.id,
             base_url: &runtime.provider.base_url,
@@ -252,9 +252,24 @@ pub async fn run_task<F: FnMut(AgentEvent)>(
             turns: &turns,
             tools: &tools,
             session_id: &session_id,
-        })
-        .await;
-
+        };
+        // Poll the in-flight request alongside the stop flag so pressing Stop
+        // during a slow provider call returns to the report promptly.
+        let reply_result = {
+            let pending = alterc_llm::complete(&request);
+            tokio::pin!(pending);
+            loop {
+                tokio::select! {
+                    result = &mut pending => break result,
+                    _ = tokio::time::sleep(std::time::Duration::from_millis(200)) => {
+                        if cancel.load(Ordering::SeqCst) {
+                            emit(AgentEvent::Stopped);
+                            return;
+                        }
+                    }
+                }
+            }
+        };
         let reply: ModelReply = match reply_result {
             Ok(reply) => reply,
             Err(err) => {

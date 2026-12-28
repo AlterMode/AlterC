@@ -6,17 +6,19 @@
 
 AlterC 目前处于 private preview。先支持 macOS，之后支持 Windows 和 Linux。
 
-## 当前仓库内容（v0.2.1）
+## 当前仓库内容（v0.2.2）
 
 | 部分 | 状态 |
 |---|---|
-| `apps/alterc-desktop` | 基于 Freya 0.5.4 的 macOS 应用：无边框浮动面板、随输入扩展的 RTL/LTR 输入框、独立 Settings 窗口、provider、自主 agent 循环、语音辅助程序和 MCP 开关 |
+| `apps/alterc-desktop` | 基于 Freya 0.5.4 的 macOS 应用：纸张与墨水风格的浮动面板（Vazirmatn 与 Instrument Sans）、智能多行输入框与轮换提示、迷你模式、多语言界面（EN/FA/AR/ZH）、多密钥管理、自主 agent 循环、语音与 MCP |
 | `apps/alterc-desktop/swift/alterc_system.swift` | 权限状态、Apple Speech 转录、云转录用 WAV 录音 |
 | `apps/alterc-desktop/src/bin/alterc-mcp.rs` | stdio MCP 服务器；在 Settings 中开启前拒绝请求 |
-| `crates/core` | 配置、模式、命令解析、recipe、文本方向；13 个测试 |
+| `crates/core` | 配置、模式、命令解析、recipe、文本方向；14 个测试 |
 | `crates/llm` | OpenAI 兼容 Chat Completions 与 Anthropic Messages 客户端、工具调用和音频转录；5 个测试 |
 | `scripts/` — `ui-scan`、`ui-act`、`ui-ax`、`ui-app` | macOS 工具 v1.2.0：Apple Vision OCR、5.2 MB Core ML 检测器、脚本输入、AX、生命周期 |
-| `docs/CHECKLIST-v0.2.md`、`docs/ROADMAP.md`、`docs/MODELS.md` | 任务清单、路线图（TinyASR 待定）、模型与许可证说明 |
+| `apps/alterc-desktop/assets/fonts`、`vendor/freya-core`、`vendor/freya-edit` | 内置 Vazirmatn 与 Instrument Sans（SIL OFL 1.1）；修补过的 Freya 0.5.4（RTL bidi 基础方向与输入修复） |
+| `scripts/mehdi/asr_server.py`、`docs/LICENSING.md` | 可选本地波斯语 ASR 服务（Mehdi Allahyari 的 Nemotron Farsi，不内置权重）；许可证方案（TinyASR 对比） |
+| `docs/CHECKLIST-v0.2.md`、`docs/ROADMAP.md`、`docs/MODELS.md` | 任务清单、路线图、模型与许可证说明 |
 | 网站源码 | 私有仓库 [AlterMode/altermode.xyz](https://github.com/AlterMode/altermode.xyz) |
 
 ## 构建 macOS 应用
@@ -33,9 +35,17 @@ apps/alterc-desktop/scripts/bundle_macos.sh
 open dist/AlterC.app
 ```
 
-打包脚本编译 `alterc-desktop` 和 `alterc-mcp`、用 `swiftc` 编译 `alterc-system`、复制四个 sidecar 和检测器、生成图标、写入 `Info.plist`（`xyz.altermode.alterc`，包含麦克风和语音权限说明），并做 ad-hoc 签名。尚未 Developer ID 签名或 notarize。M1 8 GB 热缓存下 release 编译约 1m03s，产物 33 MB `.app` 和 16 MB zip（`dist/AlterC-0.2.1-macos-arm64.zip`）。
+打包脚本编译 `alterc-desktop` 和 `alterc-mcp`、用 `swiftc` 编译 `alterc-system`、复制四个 sidecar 和检测器、生成图标、写入 `Info.plist`（`xyz.altermode.alterc`，包含麦克风和语音权限说明），并做 ad-hoc 签名。尚未 Developer ID 签名或 notarize。M1 8 GB 热缓存下 release 编译约 1m03s，产物约 34 MB `.app` 和 16 MB zip（`dist/AlterC-0.2.2-macos-arm64.zip`）。
 
-## 使用 v0.2
+## 使用 v0.2.2
+
+v0.2.2 更新：
+- 新视觉：暖纸、墨水、单一朱红信号色，2px 硬阴影与 squircle；深色使用独立的暖墨色板。
+- 字体：波斯语/阿拉伯语 Vazirmatn，拉丁文 Instrument Sans；修补 Freya 为 RTL 文本设置 Skia bidi 基础方向、交换 RTL 左右方向键，并修复 macOS 点击后第一次 Backspace 失效的问题。
+- 输入框默认只占几个词，输入时逐行长成多行文本域；占位提示每几秒淡入轮换（System 模式混播波斯语、英语、阿拉伯语、中文，选定语言后固定）。界面支持 EN/FA/AR/ZH，波斯语界面镜像布局。
+- 任务开始后自动缩到可拖动的迷你胶囊（角落可选，拖动位置会保存）；任务结束自动展开显示 Report，Activity 日志默认收起。
+- Providers 改为按名称列出 + Add 对话框；每个 provider 可保存多个带标题的密钥，列表提供 Use / Test / Remove。
+- 语音新增 Local · Nemotron Farsi（`scripts/mehdi/asr_server.py`）与可选的本地 tiny-ava 朗读回复；许可证建议见 `docs/LICENSING.md`。
 
 ### 面板
 - 屏幕上方居中的小型无边框浮动面板；拖动左侧独立 logo 块移动位置。

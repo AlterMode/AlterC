@@ -1,6 +1,23 @@
 # AlterC v0.2 implementation checklist
 
-Status after v0.2.1 fixes (free-text routing, hide main while Settings is open, direct TCC checks + Relaunch button, dedicated transcription provider, minimal floating UI). `[x]` means implemented and checked; notes call out anything that still needs a manual permission test.
+Status after v0.2.2 (paper-and-ink UI, Vazirmatn + Instrument Sans, RTL editing patches, multilingual composer prompts, mini mode, Report/Activity split, provider key manager, Local Nemotron Farsi + tiny-ava hooks, licensing notes). `[x]` means implemented and checked; notes call out anything that still needs a manual permission test.
+
+## v0.2.2 additions
+- [x] Vazirmatn + Instrument Sans bundled (SIL OFL 1.1); Persian/Arabic script picks Vazirmatn, Latin picks Instrument Sans, UI language drives chrome font
+- [x] RTL bidi base direction set in patched freya-core; mixed Persian/English order stays stable while editing
+- [x] RTL arrow keys swapped in patched freya-edit; macOS click-then-Backspace/arrow empty-selection bug fixed (verified mid-string click + Backspace deletes the intended character)
+- [x] Composer starts as a short single line and grows line by line up to seven lines; idle 552 px / active 700 px window widths
+- [x] Rotating placeholder: 10 prompts × 4 languages (FA/EN/AR/ZH), 3.9 s cycle, per-phrase fade animation, locked language pool when selected
+- [x] Localized main panel + Settings (General, Providers, Voice, Permissions, MCP, Privacy, About) in Persian/English/Arabic/Chinese; Persian RTL mirrors the main row, menus, and Settings sidebar
+- [x] Mini mode puck: auto-enter on task start, corner picker (4 corners), drag with saved position, click to expand while running, Stop on puck
+- [x] Task finish auto-expands into Report; Activity log stays collapsed by default and toggles on demand; local commands show reports too
+- [x] Providers: name + Add list, dedicated Add-key window (title/key/URL/model), multiple keys per provider with masked hint + Use/Test/Remove, legacy key migration, first key auto-activates
+- [x] Voice: Local · Nemotron Farsi engine via `scripts/mehdi/asr_server.py` raw-WAV endpoint; independent cloud provider; optional tiny-ava read-aloud hook (both opt-in, no bundled weights)
+- [ ] Live local ASR server run with real Nemotron weights (requires `uv` download; script syntax checked only)
+- [ ] Live tiny-ava TTS endpoint (hook client verified by compile/tests only; repo exposes ONNX/JS rather than a Python server)
+- [ ] Drag mini puck by hand and relaunch to confirm saved custom position is reused (save on exit verified; drag path needs manual pointer test)
+- [ ] Live microphone + interactive region capture after TCC grants (unchanged from v0.2.1)
+- [ ] Real CommandCode call with the user's key in the bundled build (mock OpenAI-compatible path verified end to end)
 
 ## Foundation
 - [x] Workspace deps and crates for config, direction detection, and LLM providers (`crates/core`, `crates/llm`)
@@ -19,12 +36,12 @@ Status after v0.2.1 fixes (free-text routing, hide main while Settings is open, 
 ## Main floating panel (new UI)
 - [x] Borderless transparent floating panel with system/light/dark theme
 - [x] Idle compact composer: separate logo block, input, mic/send, pointer-pick, settings
-- [x] Composer expands (width + height) while typing, width change keeps window centered around its current position
+- [x] Composer expands (width + height) while typing, width change keeps window centered around its current position (superseded by v0.2.2 compact/growing behavior)
 - [x] Auto direction and alignment (Persian/Arabic RTL, Latin LTR) verified with Persian typing
 - [x] Trailing button switches Mic (empty) <-> Send (with text) <-> Stop (running/recording)
 - [x] Enter sends, Shift+Enter inserts newline (Input multiline mode)
 - [x] Context dropdowns under composer (voice engine/language, active model), only when active
-- [x] Session panel opens below after send, auto-sizes, shows autonomous steps, clear control, Stop via trailing button
+- [x] Session panel opens below after send, auto-sizes, shows autonomous steps, clear control, Stop via trailing button (v0.2.2 replaces this with auto mini mode + Report panel + collapsed Activity)
 - [x] Pointer pick captures a screen region and attaches OCR context (implementation; interactive selection needs a manual permission test)
 - [x] Clear/collapse controls and state transitions
 

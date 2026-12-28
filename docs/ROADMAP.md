@@ -2,6 +2,18 @@
 
 Last updated: 2026-12-28. This is a working list, not a promise of dates.
 
+## Done in v0.2.2 (2026-12-28)
+
+- New visual identity: warm paper + ink + one vermilion signal colour, 2px hard offset shadows, squircle geometry, separate ink logo tile, editorial Report panel with a 3px accent tick and mono captions. Dark theme has its own warm-ink palette.
+- Fonts: bundled Vazirmatn (Regular/Medium/SemiBold/Bold) for Persian/Arabic and Instrument Sans for Latin, both SIL OFL 1.1; system CJK fallback. Persian/Arabic and Latin text pick their family per script.
+- RTL editing: local Freya patches (`vendor/freya-core`, `vendor/freya-edit`) set an explicit Skia bidi base direction on labels/paragraphs (fixes mixed Persian/English reordering), swap Left/Right arrows for RTL, and drop the synthetic empty selection caused by macOS mouse-up so the first Backspace/arrow after a click works.
+- Composer: compact default width (552 px idle, 700 px active), grows line by line up to seven visible lines; rotating fading prompts across Persian/English/Arabic/Chinese (40 phrases, 3.9 s each); locked to one language when chosen. UI localized in EN/FA/AR/ZH; Persian/Arabic mirror the main row, menu alignment, and Settings sidebar.
+- Mini mode: sending a task hides the log and shrinks to a draggable corner puck (Top/Bottom × Left/Right, saved drag position, click to expand, Stop on the puck). On completion AlterC auto-expands into a Report panel; Activity log is collapsed by default and never auto-opens. Stop now checks the cancel flag while a provider request is in flight.
+- Providers: card list by provider name with Add; Add opens a dedicated window (title, API key, Base URL, model) and stores the secret in Keychain under `provider::key-id`. Multiple keys per provider with masked hint, Use / Test / Remove; legacy single keys migrate without moving secrets.
+- Voice: Cloud transcription provider independent from planner; new Local · Nemotron Farsi engine using Mehdi Allahyari's Apache-2.0 training repo through `scripts/mehdi/asr_server.py`; optional read-aloud hook for tiny-ava TTS; raw-WAV local protocol.
+- Docs: `docs/LICENSING.md` answers the TinyASR/Telegram GPL question with four concrete options and recommends Nemotron Farsi + tiny-ava for a proprietary AlterC; `docs/MODELS.md` lists Mehdi Allahyari's models and licenses; `THIRD_PARTY_NOTICES.md` covers fonts and patched Freya.
+- Verified live with a local OpenAI-compatible mock: send → mini mode at selected corner → delayed reply → auto-expand Report → Activity toggle → Stop path; Add-key dialog save + list rendering; Persian/English UI, light/dark, and mid-string deletion/backspace; unit tests `alterc-core` + `alterc-llm` + i18n module.
+
 ## Done in v0.2.0 (2026-12-28)
 
 - Floating borderless panel with a separate logo block, expanding multiline composer, auto RTL/LTR, Enter/Shift+Enter, mic/send/stop trailing action, inline model/voice menus, and session timeline.
@@ -26,8 +38,8 @@ Last updated: 2026-12-28. This is a working list, not a promise of dates.
 
 - Verify live microphone capture and interactive pointer selection with TCC permissions on a clean account; add a first-run onboarding sheet if prompts are confusing.
 - Recipe playback: record a short sequence of scan/click/type/wait steps; store/edit recipes as plain files; run with visible progress and cancel.
-- Session UX: auto-scroll the timeline, collapsible tool details, abort in-flight HTTP requests on Stop, and a global hotkey for show/hide.
-- Voice: local Persian speech pack (Shenava Apache-2.0 first), TTS (tiny-ava v2 + persian-g2p-tiny), and optional low-cost provider transcription presets.
+- Session UX: auto-scroll the timeline, and a global hotkey for show/hide (done in v0.2.2: collapsible Activity, Report panel, Stop-aware in-flight request polling).
+- Voice: wire tiny-ava v2 into a local WAV HTTP server (hook exists in v0.2.2), check the Nemotron Farsi HF card's `other` license terms, add Shenava as a lighter Apache option, and verify live microphone/TCC flow end to end.
 - Provider polish: model picker/refresh from `/models`, protocol choice for custom endpoints, and per-provider test history.
 - App packaging: Developer ID signing, notarization, Check for Updates that respects privacy, and a real release channel.
 - More integration tests around tool dispatch and sidecar output parsing; keep core/llm crates UI-free.
@@ -36,7 +48,7 @@ Last updated: 2026-12-28. This is a working list, not a promise of dates.
 
 TinyASR (`TelegramMessenger/TinyASR`) is technically strong but GPL-3.0-or-later for both the Rust library and the weights. We are not deciding this now.
 
-- Do **not** bundle or link it under ACRCL-1.0 or a planned FSL-1.1-MIT release.
+- Do **not** bundle or link it under ACRCL-1.0 or a planned FSL-1.1-MIT release. The full options table is in [`LICENSING.md`](LICENSING.md); v0.2.2's shipped alternative is Local · Nemotron Farsi + optional tiny-ava TTS.
 - Keep the idea on the roadmap: a UI option that lets the user choose and download a speech model later.
 - Before implementing anything, pick one path with legal review:
   1. whole AlterC under GPL-3.0-or-later, which makes TinyASR straightforward;

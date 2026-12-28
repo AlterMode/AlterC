@@ -5,12 +5,15 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use alterc_core::AppConfig;
+use alterc_core::{AppConfig, MiniCorner, MiniPosition, ProviderKey};
 use keyring::Entry;
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 
 const KEYCHAIN_SERVICE: &str = "xyz.altermode.alterc";
+/// Keychain account used before v0.2.2 existed: the bare provider id.
+/// New keys live under `provider_id::key_id`; this id maps back to the old account.
+pub const LEGACY_KEY_ID: &str = "legacy";
 
 static CONFIG_SENDER: OnceLock<watch::Sender<AppConfig>> = OnceLock::new();
 
@@ -55,13 +58,43 @@ pub fn save_config(config: &AppConfig) -> Result<(), String> {
 /// Load config and create the cross-window watch channel. Call once in `main`.
 pub fn init() -> AppConfig {
     let existed = config_path().is_file();
-    let config = load_config();
-    if !existed {
+    let mut config = load_config();
+    let migrated = migrate_legacy_keys(&mut config);
+    if !existed || migrated {
         let _ = save_config(&config);
     }
     let (tx, _rx) = watch::channel(config.clone());
     let _ = CONFIG_SENDER.set(tx);
     config
+}
+
+/// Older builds kept a single key at Keychain account `<provider_id>`. Fold
+/// each such key into the provider's key list (secret stays where it is), so
+/// the new list UI shows it and active planner resolution keeps working.
+fn migrate_legacy_keys(config: &mut AppConfig) -> bool {
+    if std::env::var_os("ALTERC_SKIP_KEYCHAIN_MIGRATION").is_some() {
+        return false;
+    }
+    let mut changed = false;
+    for provider in &mut config.providers {
+        if !provider.keys.is_empty() {
+            continue;
+        }
+        if let Ok(Some(secret)) = keychain_get_account(&provider.id) {
+            provider.keys.push(ProviderKey {
+                id: LEGACY_KEY_ID.to_owned(),
+                title: "Primary key".to_owned(),
+                base_url: provider.base_url.clone(),
+                model: provider.model.clone(),
+                hint: key_tail(&secret),
+            });
+            if config.active_provider == provider.id && config.active_key.is_empty() {
+                config.active_key = LEGACY_KEY_ID.to_owned();
+            }
+            changed = true;
+        }
+    }
+    changed
 }
 
 fn sender() -> &'static watch::Sender<AppConfig> {
@@ -88,11 +121,34 @@ pub fn update(mutate: impl FnOnce(&mut AppConfig)) {
 
 // --- Keychain secrets -------------------------------------------------------
 
-/// Read a provider key. `Ok(None)` means no item is stored; `Err` carries a
-/// real Keychain failure (denied prompt, locked keychain, etc.) so the UI does
+/// Keychain account for a saved provider key.
+pub fn keychain_account(provider_id: &str, key_id: &str) -> String {
+    if key_id == LEGACY_KEY_ID {
+        provider_id.to_owned()
+    } else {
+        format!("{provider_id}::{key_id}")
+    }
+}
+
+/// Last four characters of a secret for the masked hint in Settings.
+pub fn key_tail(secret: &str) -> String {
+    let trimmed = secret.trim();
+    let chars: Vec<char> = trimmed.chars().collect();
+    let start = chars.len().saturating_sub(4);
+    chars[start..].iter().collect()
+}
+
+/// Read any Keychain account. `Ok(None)` means no item is stored; `Err` carries
+/// a real Keychain failure (denied prompt, locked keychain, etc.) so the UI does
 /// not misreport it as "no key".
-pub fn keychain_get(provider_id: &str) -> Result<Option<String>, String> {
-    let entry = Entry::new(KEYCHAIN_SERVICE, provider_id)
+pub fn keychain_get_account(account: &str) -> Result<Option<String>, String> {
+    #[cfg(debug_assertions)]
+    if let Ok(dev) = std::env::var("ALTERC_DEV_API_KEY") {
+        if !dev.trim().is_empty() {
+            return Ok(Some(dev));
+        }
+    }
+    let entry = Entry::new(KEYCHAIN_SERVICE, account)
         .map_err(|err| format!("Keychain unavailable: {err}"))?;
     match entry.get_password() {
         Ok(value) => {
@@ -108,22 +164,50 @@ pub fn keychain_get(provider_id: &str) -> Result<Option<String>, String> {
     }
 }
 
-pub fn keychain_has(provider_id: &str) -> bool {
-    matches!(keychain_get(provider_id), Ok(Some(_)))
-}
-
-pub fn keychain_set(provider_id: &str, secret: &str) -> Result<(), String> {
-    let entry = Entry::new(KEYCHAIN_SERVICE, provider_id)
+pub fn keychain_set_account(account: &str, secret: &str) -> Result<(), String> {
+    let entry = Entry::new(KEYCHAIN_SERVICE, account)
         .map_err(|err| format!("Keychain unavailable: {err}"))?;
     let trimmed = secret.trim();
     if trimmed.is_empty() {
-        let _ = entry.delete_credential();
-        Ok(())
+        match entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(err) => Err(format!("Could not remove key from Keychain: {err}")),
+        }
     } else {
         entry
             .set_password(trimmed)
             .map_err(|err| format!("Could not save key in Keychain: {err}"))
     }
+}
+
+pub fn keychain_get_for(provider_id: &str, key_id: &str) -> Result<Option<String>, String> {
+    keychain_get_account(&keychain_account(provider_id, key_id))
+}
+
+pub fn keychain_set_for(provider_id: &str, key_id: &str, secret: &str) -> Result<(), String> {
+    keychain_set_account(&keychain_account(provider_id, key_id), secret)
+}
+
+/// Generate a stable, collision-resistant id for a new saved key.
+pub fn new_key_id() -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!("k{nanos:x}")
+}
+
+/// Persist the last mini-mode position without touching anything when equal.
+pub fn set_mini_position(position: Option<MiniPosition>) {
+    update(move |cfg| cfg.mini.position = position);
+}
+
+/// Choose a mini corner and drop the custom dragged position so it snaps there.
+pub fn set_mini_corner(corner: MiniCorner) {
+    update(move |cfg| {
+        cfg.mini.corner = corner;
+        cfg.mini.position = None;
+    });
 }
 
 // --- Local history ----------------------------------------------------------

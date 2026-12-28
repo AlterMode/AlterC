@@ -181,7 +181,7 @@ dependencies = [
 
 [[package]]
 name = "alterc-core"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -189,7 +189,7 @@ dependencies = [
 
 [[package]]
 name = "alterc-desktop"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "alterc-core",
  "alterc-llm",
@@ -203,7 +203,7 @@ dependencies = [
 
 [[package]]
 name = "alterc-llm"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "alterc-core",
  "reqwest",
@@ -1389,8 +1389,6 @@ dependencies = [
 [[package]]
 name = "freya-core"
 version = "0.5.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a0c03b5b8fed573099890f4a172db67e2164d6b601f279c739f36a28dec05e6c"
 dependencies = [
  "accesskit",
  "async-io",
@@ -1422,8 +1420,6 @@ dependencies = [
 [[package]]
 name = "freya-edit"
 version = "0.5.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c7c0fdb0ba4169ce3063ca86d1ab1499367104bbdea8acb24e538450761b5060"
 dependencies = [
  "bitflags 2.13.2",
  "freya-clipboard",

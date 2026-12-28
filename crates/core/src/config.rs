@@ -29,6 +29,112 @@ impl ThemeMode {
     }
 }
 
+/// Interface and placeholder language. `Auto` follows the macOS preferred
+/// language; the other variants lock the interface and rotate only that
+/// language's composer prompts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UiLanguage {
+    Auto,
+    English,
+    Persian,
+    Arabic,
+    Chinese,
+}
+
+impl Default for UiLanguage {
+    fn default() -> Self {
+        Self::Auto
+    }
+}
+
+impl UiLanguage {
+    pub const ALL: [UiLanguage; 5] = [
+        UiLanguage::Auto,
+        UiLanguage::English,
+        UiLanguage::Persian,
+        UiLanguage::Arabic,
+        UiLanguage::Chinese,
+    ];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            UiLanguage::Auto => "System",
+            UiLanguage::English => "English",
+            UiLanguage::Persian => "فارسی",
+            UiLanguage::Arabic => "العربية",
+            UiLanguage::Chinese => "中文",
+        }
+    }
+
+    pub const fn code(self) -> &'static str {
+        match self {
+            UiLanguage::Auto => "auto",
+            UiLanguage::English => "en",
+            UiLanguage::Persian => "fa",
+            UiLanguage::Arabic => "ar",
+            UiLanguage::Chinese => "zh",
+        }
+    }
+}
+
+/// Screen corner used when AlterC shrinks into mini mode while a task runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MiniCorner {
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+impl Default for MiniCorner {
+    fn default() -> Self {
+        Self::TopRight
+    }
+}
+
+impl MiniCorner {
+    pub const ALL: [MiniCorner; 4] = [
+        MiniCorner::TopLeft,
+        MiniCorner::TopRight,
+        MiniCorner::BottomLeft,
+        MiniCorner::BottomRight,
+    ];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            MiniCorner::TopLeft => "Top left",
+            MiniCorner::TopRight => "Top right",
+            MiniCorner::BottomLeft => "Bottom left",
+            MiniCorner::BottomRight => "Bottom right",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MiniPosition {
+    pub x: i32,
+    pub y: i32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MiniConfig {
+    pub corner: MiniCorner,
+    /// Last dragged position while in mini mode. Cleared when the corner preset changes.
+    pub position: Option<MiniPosition>,
+}
+
+impl Default for MiniConfig {
+    fn default() -> Self {
+        Self {
+            corner: MiniCorner::default(),
+            position: None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Protocol {
@@ -45,6 +151,30 @@ impl Protocol {
     }
 }
 
+/// One saved credential for a provider. The secret lives in Keychain under
+/// `keychain_account(provider_id, key.id)`; this record only keeps the public
+/// metadata shown in Settings.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ProviderKey {
+    pub id: String,
+    pub title: String,
+    pub base_url: String,
+    pub model: String,
+    /// Last few characters for a harmless visual hint (never the whole key).
+    #[serde(default)]
+    pub hint: String,
+}
+
+impl ProviderKey {
+    pub fn masked_label(&self) -> String {
+        if self.hint.trim().is_empty() {
+            "••••••••".to_owned()
+        } else {
+            format!("•••• {}", self.hint.trim())
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ProviderConfig {
     pub id: String,
@@ -52,6 +182,8 @@ pub struct ProviderConfig {
     pub protocol: Protocol,
     pub base_url: String,
     pub model: String,
+    #[serde(default)]
+    pub keys: Vec<ProviderKey>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,6 +192,7 @@ pub enum VoiceEngine {
     Auto,
     Apple,
     Cloud,
+    Local,
 }
 
 impl Default for VoiceEngine {
@@ -69,15 +202,29 @@ impl Default for VoiceEngine {
 }
 
 impl VoiceEngine {
-    pub const ALL: [VoiceEngine; 3] = [VoiceEngine::Auto, VoiceEngine::Apple, VoiceEngine::Cloud];
+    pub const ALL: [VoiceEngine; 4] = [
+        VoiceEngine::Auto,
+        VoiceEngine::Apple,
+        VoiceEngine::Cloud,
+        VoiceEngine::Local,
+    ];
 
     pub const fn label(self) -> &'static str {
         match self {
             VoiceEngine::Auto => "Auto",
             VoiceEngine::Apple => "Apple Speech",
             VoiceEngine::Cloud => "Cloud transcription",
+            VoiceEngine::Local => "Local · Nemotron Farsi",
         }
     }
+}
+
+fn default_local_asr_url() -> String {
+    "http://127.0.0.1:8765/transcribe".to_owned()
+}
+
+fn default_local_tts_url() -> String {
+    "http://127.0.0.1:8766/speak".to_owned()
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -90,6 +237,12 @@ pub struct VoiceConfig {
     pub cloud_model: String,
     /// Provider id used for cloud transcription (independent from the planner).
     pub cloud_provider: String,
+    /// Local HTTP endpoint for the optional Mehdi Allahyari / Nemotron Farsi ASR server.
+    pub local_asr_url: String,
+    /// Speak completed replies through the optional tiny-ava local TTS server.
+    pub speak_replies: bool,
+    /// Local HTTP endpoint for the tiny-ava TTS server.
+    pub local_tts_url: String,
 }
 
 impl Default for VoiceConfig {
@@ -99,6 +252,9 @@ impl Default for VoiceConfig {
             engine: VoiceEngine::Auto,
             cloud_model: "whisper-1".to_owned(),
             cloud_provider: "openai".to_owned(),
+            local_asr_url: default_local_asr_url(),
+            speak_replies: false,
+            local_tts_url: default_local_tts_url(),
         }
     }
 }
@@ -129,9 +285,14 @@ impl Default for PrivacyConfig {
 #[serde(default)]
 pub struct AppConfig {
     pub theme: ThemeMode,
+    pub language: UiLanguage,
     pub providers: Vec<ProviderConfig>,
+    /// Provider chosen as planner.
     pub active_provider: String,
+    /// Credential id inside the provider (`ProviderKey.id`). Empty selects the first key.
+    pub active_key: String,
     pub voice: VoiceConfig,
+    pub mini: MiniConfig,
     pub mcp: McpConfig,
     pub privacy: PrivacyConfig,
     pub launch_at_login: bool,
@@ -141,9 +302,12 @@ impl Default for AppConfig {
     fn default() -> Self {
         Self {
             theme: ThemeMode::System,
+            language: UiLanguage::Auto,
             providers: default_providers(),
             active_provider: "openai".to_owned(),
+            active_key: String::new(),
             voice: VoiceConfig::default(),
+            mini: MiniConfig::default(),
             mcp: McpConfig::default(),
             privacy: PrivacyConfig::default(),
             launch_at_login: false,
@@ -159,6 +323,7 @@ pub fn default_providers() -> Vec<ProviderConfig> {
             protocol: Protocol::OpenAi,
             base_url: "https://api.openai.com/v1".to_owned(),
             model: "gpt-4o-mini".to_owned(),
+            keys: vec![],
         },
         ProviderConfig {
             id: "openrouter".to_owned(),
@@ -166,6 +331,7 @@ pub fn default_providers() -> Vec<ProviderConfig> {
             protocol: Protocol::OpenAi,
             base_url: "https://openrouter.ai/api/v1".to_owned(),
             model: "openai/gpt-4o-mini".to_owned(),
+            keys: vec![],
         },
         ProviderConfig {
             id: "opencode".to_owned(),
@@ -173,6 +339,7 @@ pub fn default_providers() -> Vec<ProviderConfig> {
             protocol: Protocol::OpenAi,
             base_url: "https://opencode.ai/inference/openai/v1".to_owned(),
             model: "deepseek-v4.1-flash".to_owned(),
+            keys: vec![],
         },
         ProviderConfig {
             id: "commandcode".to_owned(),
@@ -180,6 +347,7 @@ pub fn default_providers() -> Vec<ProviderConfig> {
             protocol: Protocol::OpenAi,
             base_url: "https://api.commandcode.ai/provider/v1".to_owned(),
             model: "deepseek/deepseek-v4-flash".to_owned(),
+            keys: vec![],
         },
         ProviderConfig {
             id: "anthropic".to_owned(),
@@ -187,6 +355,7 @@ pub fn default_providers() -> Vec<ProviderConfig> {
             protocol: Protocol::Anthropic,
             base_url: "https://api.anthropic.com".to_owned(),
             model: "claude-sonnet-4-5".to_owned(),
+            keys: vec![],
         },
         ProviderConfig {
             id: "custom".to_owned(),
@@ -194,6 +363,7 @@ pub fn default_providers() -> Vec<ProviderConfig> {
             protocol: Protocol::OpenAi,
             base_url: "http://127.0.0.1:11434/v1".to_owned(),
             model: "local-model".to_owned(),
+            keys: vec![],
         },
     ]
 }
@@ -209,6 +379,42 @@ impl AppConfig {
 
     pub fn provider_mut(&mut self, id: &str) -> Option<&mut ProviderConfig> {
         self.providers.iter_mut().find(|p| p.id == id)
+    }
+
+    /// The credential id that should be treated as active for a provider.
+    pub fn selected_key_id(&self, provider: &ProviderConfig) -> Option<String> {
+        if provider.keys.iter().any(|k| k.id == self.active_key) {
+            return Some(self.active_key.clone());
+        }
+        provider.keys.first().map(|k| k.id.clone())
+    }
+
+    pub fn active_key_entry(&self) -> Option<(ProviderConfig, ProviderKey)> {
+        let provider = self.active_provider()?.clone();
+        let key_id = self.selected_key_id(&provider)?;
+        let key = provider.keys.iter().find(|k| k.id == key_id)?.clone();
+        Some((provider, key))
+    }
+
+    /// First credential for the given provider (or a specific key if it exists).
+    pub fn key_entry(
+        &self,
+        provider_id: &str,
+        key_id: Option<&str>,
+    ) -> Option<(ProviderConfig, ProviderKey)> {
+        let provider = self.provider(provider_id)?.clone();
+        let key = match key_id {
+            Some(id) => provider.keys.iter().find(|k| k.id == id).cloned(),
+            None => {
+                if provider.id == self.active_provider {
+                    let chosen = self.selected_key_id(&provider);
+                    chosen.and_then(|id| provider.keys.iter().find(|k| k.id == id).cloned())
+                } else {
+                    provider.keys.first().cloned()
+                }
+            }
+        }?;
+        Some((provider, key))
     }
 }
 
@@ -230,6 +436,9 @@ mod tests {
             assert!(cfg.provider(id).is_some(), "missing {id}");
         }
         assert!(cfg.active_provider().is_some());
+        assert_eq!(cfg.language, UiLanguage::Auto);
+        assert_eq!(cfg.mini.corner, MiniCorner::TopRight);
+        assert_eq!(cfg.voice.engine, VoiceEngine::Auto);
     }
 
     #[test]
@@ -242,17 +451,42 @@ mod tests {
         // Older or partial files pick up defaults for new fields.
         let partial: AppConfig = serde_json::from_str(r#"{"theme":"dark"}"#).unwrap();
         assert_eq!(partial.theme, ThemeMode::Dark);
+        assert_eq!(partial.language, UiLanguage::Auto);
+        assert_eq!(partial.mini.corner, MiniCorner::TopRight);
         assert_eq!(partial.providers.len(), 6);
         assert!(!partial.mcp.enabled);
+        assert_eq!(
+            partial.voice.local_asr_url,
+            "http://127.0.0.1:8765/transcribe"
+        );
     }
 
     #[test]
-    fn api_fields_are_editable() {
+    fn old_provider_without_keys_deserializes() {
+        let raw = r#"{"providers":[{"id":"openai","label":"OpenAI","protocol":"openai","base_url":"https://api.openai.com/v1","model":"gpt-4o-mini"}],"active_provider":"openai"}"#;
+        let cfg: AppConfig = serde_json::from_str(raw).unwrap();
+        assert!(cfg.provider("openai").unwrap().keys.is_empty());
+        assert_eq!(cfg.language, UiLanguage::Auto);
+    }
+
+    #[test]
+    fn api_fields_are_editable_and_keys_select() {
         let mut cfg = AppConfig::default();
         cfg.provider_mut("custom").unwrap().base_url = "http://127.0.0.1:9999/v1".to_owned();
+        cfg.provider_mut("custom").unwrap().keys.push(ProviderKey {
+            id: "work".to_owned(),
+            title: "Work key".to_owned(),
+            base_url: "http://127.0.0.1:9999/v1".to_owned(),
+            model: "qwen".to_owned(),
+            hint: "9f2a".to_owned(),
+        });
+        cfg.active_provider = "custom".to_owned();
         assert_eq!(
-            cfg.provider("custom").unwrap().base_url,
-            "http://127.0.0.1:9999/v1"
+            cfg.selected_key_id(cfg.provider("custom").unwrap()),
+            Some("work".to_owned())
         );
+        let (_, key) = cfg.active_key_entry().unwrap();
+        assert_eq!(key.title, "Work key");
+        assert_eq!(key.masked_label(), "•••• 9f2a");
     }
 }

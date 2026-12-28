@@ -517,6 +517,125 @@ pub async fn transcribe_audio(
     Ok(text.trim().to_owned())
 }
 
+fn validate_local_url(url: &str) -> Result<String, String> {
+    let trimmed = url.trim();
+    if trimmed.is_empty() {
+        return Err("Local model URL is empty. Set it in Settings → Voice.".to_owned());
+    }
+    if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
+        return Err("Local model URL must start with http:// or https://.".to_owned());
+    }
+    Ok(trimmed.to_owned())
+}
+
+fn local_text_from_response(status: reqwest::StatusCode, raw: &str) -> Result<String, String> {
+    if !status.is_success() {
+        return Err(format!(
+            "Local transcription server returned HTTP {}: {}",
+            status.as_u16(),
+            truncate(raw, 500)
+        ));
+    }
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(String::new());
+    }
+    if let Ok(value) = serde_json::from_str::<Value>(trimmed) {
+        if let Some(text) = value.get("text").and_then(Value::as_str) {
+            return Ok(text.trim().to_owned());
+        }
+        if let Some(err) = value.get("error").and_then(|e| {
+            e.as_str()
+                .or_else(|| e.get("message").and_then(Value::as_str))
+        }) {
+            return Err(format!("Local transcription error: {err}"));
+        }
+    }
+    Ok(trimmed.to_owned())
+}
+
+/// Send a recorded WAV to a local Persian ASR server. The reference server in
+/// `scripts/mehdi/asr_server.py` wraps `mehdi-hf/nemotron-asr-streaming-farsi`
+/// from Mehdi Allahyari; nothing leaves the machine.
+pub async fn transcribe_local_audio(
+    url: &str,
+    _session_id: &str,
+    wav_path: &str,
+) -> Result<String, String> {
+    let url = validate_local_url(url)?;
+    let bytes = tokio::fs::read(wav_path)
+        .await
+        .map_err(|err| format!("Could not read recording {wav_path}: {err}"))?;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(180))
+        .build()
+        .map_err(|err| format!("Could not create HTTP client: {err}"))?;
+    let response = client
+        .post(&url)
+        .header(reqwest::header::CONTENT_TYPE, "audio/wav")
+        .body(bytes)
+        .send()
+        .await
+        .map_err(|err| {
+        format!(
+            "Could not reach local ASR server at {url}: {err}. Start scripts/mehdi/asr_server.py or pick another engine in Settings → Voice."
+        )
+    })?;
+    let status = response.status();
+    let raw = response.text().await.unwrap_or_default();
+    local_text_from_response(status, &raw)
+}
+
+/// Ask the local tiny-ava (Mehdi Allahyari) TTS server for speech and play it
+/// with macOS `afplay`. The server is expected to return WAV bytes.
+pub async fn speak_local_tts(url: &str, text: &str, language: &str) -> Result<(), String> {
+    let url = validate_local_url(url)?;
+    if text.trim().is_empty() {
+        return Ok(());
+    }
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(120))
+        .build()
+        .map_err(|err| format!("Could not create HTTP client: {err}"))?;
+    let response = client
+        .post(&url)
+        .json(&json!({"text": text, "language": language}))
+        .send()
+        .await
+        .map_err(|err| format!("Could not reach local TTS server at {url}: {err}"))?;
+    let status = response.status();
+    if !status.is_success() {
+        let raw = response.text().await.unwrap_or_default();
+        return Err(format!(
+            "Local TTS server returned HTTP {}: {}",
+            status.as_u16(),
+            truncate(&raw, 300)
+        ));
+    }
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|err| format!("Could not read TTS audio: {err}"))?;
+    if bytes.is_empty() {
+        return Ok(());
+    }
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let path = std::env::temp_dir().join(format!("alterc-tts-{nanos}.wav"));
+    tokio::fs::write(&path, &bytes)
+        .await
+        .map_err(|err| format!("Could not write TTS audio: {err}"))?;
+    let quoted = path.to_string_lossy().replace('\'', "'\\''");
+    let _ = tokio::process::Command::new("/bin/sh")
+        .args(["-c", &format!("afplay '{quoted}'; rm -f '{quoted}'")])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+    Ok(())
+}
+
 /// Make a minimal real call to verify credentials, endpoint, and model.
 pub async fn test_connection(
     protocol: Protocol,

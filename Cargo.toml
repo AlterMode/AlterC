@@ -3,7 +3,7 @@ resolver = "2"
 members = ["apps/alterc-desktop", "crates/core", "crates/llm"]
 
 [workspace.package]
-version = "0.2.1"
+version = "0.2.2"
 edition = "2024"
 authors = ["Morteza Bahmani (@mortezabahmani)"]
 repository = "https://github.com/AlterMode/alterc"
@@ -19,3 +19,9 @@ tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "process
 reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "native-tls"] }
 keyring = { version = "3", features = ["apple-native"] }
 keyboard-types = "0.8"
+
+# Local Freya patches: explicit bidi base direction for text + RTL arrow keys
+# and the macOS empty-selection Backspace fix. MIT-licensed upstream code.
+[patch.crates-io]
+freya-core = { path = "vendor/freya-core" }
+freya-edit = { path = "vendor/freya-edit" }

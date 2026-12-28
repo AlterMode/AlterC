@@ -6,3 +6,6 @@ build/
 # Rust / build outputs
 target/
 dist/
+
+__pycache__/
+*.pyc

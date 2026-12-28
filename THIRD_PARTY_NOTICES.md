@@ -31,7 +31,15 @@ The Swift scripts, installer, site files, skill files and documentation written 
 
 ## Evaluated models (not bundled)
 
-No speech or language model weights are shipped in this repository. The TinyASR review in `docs/MODELS.md` covers a GPL-3.0-or-later model that is intentionally not bundled or linked. The site uses system fonts only and includes no third-party fonts, images, scripts, or analytics.
+No speech or language model weights are shipped in this repository. The TinyASR review in `docs/MODELS.md` covers a GPL-3.0-or-later model that is intentionally not bundled or linked. Optional local servers for Mehdi Allahyari's models (`scripts/mehdi/asr_server.py`, tiny-ava TTS endpoint) are documented in `docs/MODELS.md` and `docs/LICENSING.md`; they download weights from Hugging Face only when the user runs them, under their own upstream licenses. The site uses system fonts only and includes no third-party fonts, images, scripts, or analytics.
+
+## Fonts
+
+AlterC bundles Vazirmatn (Copyright 2015 The Vazirmatn Project Authors) and Instrument Sans (Copyright 2022 The Instrument Sans Project Authors) under the SIL Open Font License 1.1. The license texts are in `apps/alterc-desktop/assets/fonts/OFL-Vazirmatn.txt` and `OFL-InstrumentSans.txt`.
+
+## Patched Freya crates
+
+`vendor/freya-core` and `vendor/freya-edit` are copies of Freya 0.5.4 (MIT, https://github.com/freya-rs/freya), patched for explicit bidi base direction on text/paragraphs, visual RTL arrow keys, and the macOS empty-selection Backspace fix. The upstream license text is kept in each directory as `LICENSE`.
 
 ## AlterC desktop app
 
