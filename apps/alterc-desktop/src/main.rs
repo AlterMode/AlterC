@@ -33,16 +33,15 @@ use keyboard_types::{Key, Modifiers, NamedKey};
 use palette::{Palette, alpha, palette};
 use serde_json::Value;
 
-const WIDTH_IDLE: f64 = 560.0;
-const WIDTH_ACTIVE: f64 = 704.0;
-const MINI_WIDTH: f64 = 204.0;
-const MINI_HEIGHT: f64 = 64.0;
-/// Transparent breathing room around the paper panel for its soft shadow.
-const MARGIN: f32 = 18.0;
-const PANEL_PAD: f32 = 10.0;
-const PANEL_GAP: f32 = 7.0;
+const WIDTH_IDLE: f64 = 520.0;
+const WIDTH_ACTIVE: f64 = 664.0;
+const MINI_WIDTH: f64 = 184.0;
+const MINI_HEIGHT: f64 = 48.0;
+/// No outer margin, border or shadow: the window is the ink dock itself.
+const DOCK_PAD_X: f32 = 12.0;
+const DOCK_PAD_Y: f32 = 9.0;
 const MINI_MARGIN: f64 = 12.0;
-const INITIAL_HEIGHT: f64 = 100.0;
+const INITIAL_HEIGHT: f64 = 54.0;
 
 fn main() {
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -302,14 +301,14 @@ fn mini_target_position(
 }
 
 fn composer_metrics(text: &str) -> (f32, f32) {
-    let lines = estimate_lines(text, 58).min(7);
-    let input_h = if text.trim().is_empty() {
-        22.0
+    let lines = if text.trim().is_empty() {
+        1
     } else {
-        22.0 + 20.0 * (lines.saturating_sub(1)) as f32
+        estimate_lines(text, 60).min(7)
     };
-    let capsule_h = (input_h + 12.0).max(44.0);
-    (input_h, capsule_h)
+    let input_h = 24.0 + 20.0 * (lines.saturating_sub(1)) as f32;
+    let row_h = input_h.max(36.0);
+    (input_h, row_h)
 }
 
 fn report_height(text: &str) -> f32 {
@@ -323,40 +322,40 @@ fn desired_window_size(input: SizeInput<'_>) -> (f64, f64) {
     }
     let typing = !input.text.trim().is_empty();
     let working_full = input.running && !input.mini;
-    let show_secondary = input.notice || input.context || input.active_extra || working_full;
     let active = typing
-        || show_secondary
+        || input.context
+        || input.notice
+        || input.active_extra
         || input.result_open
         || input.details_open
         || input.running
         || input.menu.is_some();
     let width = if active { WIDTH_ACTIVE } else { WIDTH_IDLE };
-    let (_, capsule_h) = composer_metrics(input.text);
-    let row_h = capsule_h.max(44.0);
-    let mut height = MARGIN as f64 * 2.0 + PANEL_PAD as f64 * 2.0 + row_h as f64;
+    let (_, row_h) = composer_metrics(input.text);
+    let mut height = DOCK_PAD_Y as f64 * 2.0 + row_h as f64;
     if input.context && !input.notice && !working_full {
-        height += PANEL_GAP as f64 + 28.0;
+        height += 6.0 + 26.0;
     }
     if input.notice {
-        height += 4.0 + 20.0;
+        height += 6.0 + 20.0;
     }
-    if let Some(menu) = input.menu {
-        height += 6.0 + menu_height(menu, input.provider_count) as f64;
+    if input.menu.is_some() {
+        height += 6.0 + 30.0 * input.provider_count as f64;
     }
     if working_full {
-        height += PANEL_GAP as f64 + 34.0;
+        height += 6.0 + 36.0;
         if input.details_open {
             height += 8.0 + log_scroll_height(input.entries) as f64;
         }
     }
     if input.result_open && !input.running && input.report_present {
         let rep = input.report.unwrap_or("");
-        height += PANEL_GAP as f64 + 52.0 + report_height(rep) as f64;
+        height += 8.0 + 46.0 + report_height(rep) as f64;
         if input.details_open {
             height += 10.0 + log_scroll_height(input.entries) as f64;
         }
     }
-    (width, height.clamp(100.0, 860.0))
+    (width, height.clamp(54.0, 860.0))
 }
 
 // --- Submission --------------------------------------------------------------
@@ -494,6 +493,7 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
     let mut result_state = handles.result_open;
     let mut details_state = handles.details_open;
     let mut notice_state = handles.notice;
+    let tts_model = config.voice.tts_model.trim().to_owned();
     let prompt_for_task = prompt.clone();
 
     spawn_in_window(async move {
@@ -544,6 +544,16 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     details_state.set(false);
                     result_state.set(true);
                     notice_state.set(None);
+                    if !tts_model.is_empty()
+                        && voice_models::is_tts(&tts_model)
+                        && voice_models::is_installed(&tts_model)
+                    {
+                        let model_id = tts_model.clone();
+                        let speech = summary.clone();
+                        spawn_in_window(async move {
+                            let _ = voice_models::speak_text(&model_id, &speech).await;
+                        });
+                    }
                 }
                 AgentEvent::Stopped => {
                     entries.write().push(LogEntry::Assistant(
@@ -1582,7 +1592,7 @@ fn app() -> impl IntoElement {
         }
     };
 
-    // Mini mode replaces the whole panel with a small draggable corner puck.
+    // Mini mode: a small ink puck floating in the corner. No border, no shadow.
     if mini {
         let mut pill = rect()
             .horizontal()
@@ -1591,25 +1601,16 @@ fn app() -> impl IntoElement {
             .content(Content::Flex)
             .cross_align(Alignment::Center)
             .spacing(8.)
-            .background(p.pill_bg)
-            .corner_radius(squircle(20., 0.2))
-            .padding(Gaps::new(0., 6., 0., 10.))
-            .shadow((0., 4., 10., 0., alpha((0, 0, 0), 90)))
+            .background(p.dock_bg)
+            .corner_radius(squircle(24., 0.2))
+            .padding(Gaps::new(0., 8., 0., 12.))
             .window_drag()
             .on_press(expand_mini)
             .child(
-                rect()
-                    .width(Size::px(26.))
-                    .height(Size::px(26.))
-                    .corner_radius(squircle(8., 0.3))
-                    .background(if p.dark { (255, 94, 56) } else { (24, 22, 19) })
-                    .center()
-                    .child(
-                        SvgViewer::new(icons::LOGO_ON_INK)
-                            .width(Size::px(19.))
-                            .height(Size::px(19.))
-                            .show_loader(false),
-                    ),
+                SvgViewer::new(icons::LOGO_ON_INK)
+                    .width(Size::px(23.))
+                    .height(Size::px(23.))
+                    .show_loader(false),
             );
         pill = pill.child(
             PulseDot {
@@ -1626,79 +1627,68 @@ fn app() -> impl IntoElement {
                     tr(lang, "Working", "در حال اجرا", "قيد التنفيذ", "执行中")
                 })
                 .font_family(ui_font(lang))
-                .font_size(12.5)
+                .font_size(12.)
                 .font_weight(FontWeight::MEDIUM)
-                .color(p.pill_fg)
+                .color(p.dock_fg)
                 .width(Size::flex(1.)),
         );
         pill = pill.child(
             Button::new()
                 .flat()
-                .background(alpha(p.pill_fg, 26))
-                .hover_background(alpha(p.pill_fg, 46))
-                .border_fill(alpha(p.pill_fg, 0))
-                .corner_radius(squircle(10., 0.2))
+                .background(alpha(p.dock_fg, 18))
+                .hover_background(p.dock_hover)
+                .border_fill(alpha(p.dock_fg, 0))
+                .corner_radius(squircle(9., 0.2))
                 .width(Size::px(30.))
                 .height(Size::px(30.))
                 .padding(Gaps::new_all(0.))
                 .on_press(mini_stop)
-                .child(icons::icon(icons::STOP, 14., p.pill_fg)),
+                .child(icons::icon(icons::STOP, 13., p.dock_fg)),
         );
         return rect()
             .expanded()
-            .padding(Gaps::new_all(10.))
             .font_family(root_font)
             .content(Content::Flex)
             .child(pill);
     }
 
-    let (action_icon, action_color, action_bg, action_hover) = if running || recording {
-        (icons::STOP, p.surface, p.text, p.muted)
+    let dock_fg = p.dock_fg;
+    let dock_muted = p.dock_muted;
+    let dock_faint = p.dock_faint;
+    let dock_hover = p.dock_hover;
+    let dock_accent = p.dock_accent;
+    let dock_on_accent = p.dock_on_accent;
+
+    let (action_icon, action_color, action_bg) = if running || recording {
+        (icons::STOP, dock_fg, alpha(dock_fg, 20))
     } else if typing {
-        (icons::SEND, p.on_accent, p.accent, p.accent_hover)
+        (icons::SEND, dock_on_accent, alpha(dock_accent, 255))
     } else {
-        (icons::MIC, p.muted, p.surface_2, p.surface_3)
+        (icons::MIC, dock_fg, alpha(dock_fg, 12))
     };
-    let action_bg_rgba = alpha(action_bg, 255);
 
-    // One clean paper sheet inside a transparent margin. All controls live on
-    // this surface so shadows/edges never float as clipped separate boxes.
-    let mut root = rect()
+    // One solid ink dock, no outer border, no outer margin, no drop shadow.
+    // The window itself is exactly this rounded capsule/card.
+    let mut dock = rect()
         .expanded()
-        .padding(Gaps::new_all(MARGIN))
         .content(Content::Flex)
+        .background(p.dock_bg)
+        .corner_radius(squircle(23., 0.28))
+        .padding(Gaps::new(DOCK_PAD_Y, DOCK_PAD_X, DOCK_PAD_Y, DOCK_PAD_X))
+        .spacing(0.)
         .font_family(root_font)
-        .font_size(13.5)
-        .color(p.text);
-    let mut panel = rect()
-        .width(Size::fill())
-        .height(Size::fill())
-        .content(Content::Flex)
-        .background(p.bg)
-        .border(Border::new().width(1.).fill(p.border))
-        .corner_radius(squircle(22., 0.45))
-        .shadow((
-            0.,
-            8.,
-            20.,
-            0.,
-            alpha((0, 0, 0), if p.dark { 140 } else { 55 }),
-        ))
-        .padding(Gaps::new_all(PANEL_PAD))
-        .spacing(PANEL_GAP);
+        .font_size(14.)
+        .color(dock_fg);
 
-    // Row 1: logo block, composer capsule, pointer pick, settings. Mirrored for RTL UI.
     let logo = rect()
-        .width(Size::px(42.))
-        .height(Size::px(42.))
-        .corner_radius(squircle(13., 0.45))
-        .background(p.logo_bg)
+        .width(Size::px(30.))
+        .height(Size::px(36.))
         .center()
         .window_drag()
         .child(
             SvgViewer::new(icons::LOGO_ON_INK)
-                .width(Size::px(27.))
-                .height(Size::px(27.))
+                .width(Size::px(25.))
+                .height(Size::px(25.))
                 .show_loader(false),
         );
 
@@ -1708,191 +1698,166 @@ fn app() -> impl IntoElement {
         .flat()
         .width(Size::fill())
         .height(Size::fill())
-        .background(p.surface)
-        .focus_background(p.surface)
-        .border_fill(alpha(p.surface, 0))
-        .focus_border_fill(alpha(p.surface, 0))
-        .color(p.text)
+        .background(p.dock_bg)
+        .focus_background(p.dock_bg)
+        .border_fill(alpha(p.dock_bg, 0))
+        .focus_border_fill(alpha(p.dock_bg, 0))
+        .color(dock_fg)
         .placeholder(ph_phrase)
         .placeholder_color(alpha(
-            p.faint,
-            (0.22 + 0.78 * ph_t).clamp(0.0, 1.0).mul_add(255.0, 0.0) as u8,
+            dock_faint,
+            (0.24 + 0.76 * ph_t).clamp(0.0, 1.0).mul_add(255.0, 0.0) as u8,
         ))
         .corner_radius(0.)
         .padding(Gaps::new(3., 0., 3., 0.))
         .text_align(align)
         .on_pre_key_down(input_submit);
 
-    let capsule = rect()
-        .horizontal()
+    let input_wrap = rect()
         .width(Size::flex(1.))
-        .height(Size::px(capsule_height))
-        .content(Content::Flex)
-        .cross_align(Alignment::Center)
-        .spacing(4.)
-        .background(p.surface)
-        .border(Border::new().width(1.).fill(if typing || running {
-            p.border_strong
-        } else {
-            p.border
-        }))
-        .corner_radius(squircle(capsule_radius, 0.36))
-        .padding(if rtl {
-            Gaps::new(3., 4., 3., 8.)
-        } else {
-            Gaps::new(3., 8., 3., 14.)
-        })
-        .child(
-            rect()
-                .width(Size::flex(1.))
-                .height(Size::px(input_height))
-                .font_family(input_font)
-                .font_size(14.5)
-                .child(input),
-        )
-        .child(
-            Button::new()
-                .flat()
-                .background(action_bg_rgba)
-                .hover_background(alpha(action_hover, 255))
-                .border_fill(action_bg_rgba)
-                .corner_radius(squircle(17., 0.15))
-                .width(Size::px(34.))
-                .height(Size::px(34.))
-                .padding(Gaps::new_all(0.))
-                .on_press(composer_action)
-                .child(icons::icon(action_icon, 16., action_color)),
-        );
+        .height(Size::px(input_height))
+        .font_family(input_font)
+        .font_size(14.5)
+        .child(input);
 
-    let pick_button = circle_icon_button(
+    let send_button = Button::new()
+        .flat()
+        .background(action_bg)
+        .hover_background(if typing {
+            alpha(dock_accent, 255)
+        } else {
+            alpha(dock_hover, 255)
+        })
+        .border_fill(alpha(p.dock_bg, 0))
+        .corner_radius(squircle(17., 0.18))
+        .width(Size::px(34.))
+        .height(Size::px(34.))
+        .padding(Gaps::new_all(0.))
+        .on_press(composer_action)
+        .child(icons::icon(action_icon, 16., action_color));
+
+    let pick_button = ghost_dock_button(
         icons::PICK,
         p,
-        if picking { p.accent } else { p.muted },
+        if picking { dock_accent } else { dock_muted },
         picking,
         pick_click,
     );
-    let settings_button = circle_icon_button(icons::SETTINGS, p, p.muted, false, settings_click);
+    let settings_button = ghost_dock_button(icons::SETTINGS, p, dock_muted, false, settings_click);
 
     let mut row = rect()
         .horizontal()
         .width(Size::fill())
         .content(Content::Flex)
-        .spacing(8.)
+        .spacing(7.)
         .cross_align(Alignment::Center);
     if rtl {
         row = row
             .child(settings_button)
             .child(pick_button)
-            .child(capsule)
+            .child(input_wrap)
+            .child(send_button)
             .child(logo);
     } else {
         row = row
             .child(logo)
-            .child(capsule)
+            .child(input_wrap)
+            .child(send_button)
             .child(pick_button)
             .child(settings_button);
     }
-    panel = panel.child(row);
+    dock = dock.child(row);
 
-    // Gaps::new(top, right, bottom, left). Indent rows past the logo block.
-    let secondary_pad = if rtl {
-        Gaps::new(0., 50., 0., 0.)
+    // Rows inside the dock are indented to line up with the text input.
+    let indent = if rtl {
+        Gaps::new(0., 37., 0., 0.)
     } else {
-        Gaps::new(0., 0., 0., 50.)
+        Gaps::new(0., 0., 0., 37.)
     };
-    let content_pad = secondary_pad;
 
-    if show_secondary {
-        let mut line = rect()
-            .horizontal()
-            .width(Size::fill())
-            .height(Size::px(28.))
-            .padding(secondary_pad)
-            .content(Content::Flex)
-            .spacing(6.)
-            .cross_align(Alignment::Center);
-        if let Some(ctx) = context_now.clone() {
-            line = line.child(
-                rect()
-                    .horizontal()
-                    .height(Size::px(27.))
-                    .spacing(5.)
-                    .cross_align(Alignment::Center)
-                    .padding(Gaps::new(0., 6., 0., 10.))
-                    .background(p.surface_2)
-                    .border(Border::new().width(1.).fill(p.border))
-                    .corner_radius(squircle(9., 0.3))
-                    .child(
-                        label()
-                            .text(format!(
-                                "{} · {}",
-                                tr(lang, "Screen", "صفحه", "الشاشة", "屏幕"),
-                                ctx.lines().count()
-                            ))
-                            .font_family(root_font)
-                            .font_size(11.5)
-                            .color(p.muted),
-                    )
-                    .child(small_x_button(p, clear_context_click)),
-            );
-        }
-        line = line.child(rect().width(Size::flex(1.)));
-        panel = panel.child(line);
-    }
-
-    if let Some(notice) = notice_now {
-        panel = panel.child(
+    if context_now.is_some() {
+        let ctx = context_now.clone().unwrap_or_default();
+        dock = dock.child(
             rect()
                 .horizontal()
                 .width(Size::fill())
-                .height(Size::px(20.))
-                .padding(secondary_pad)
+                .height(Size::px(26.))
+                .padding(indent)
+                .content(Content::Flex)
+                .cross_align(Alignment::Center)
+                .child(
+                    rect()
+                        .horizontal()
+                        .height(Size::px(24.))
+                        .spacing(5.)
+                        .cross_align(Alignment::Center)
+                        .padding(Gaps::new(0., 4., 0., 9.))
+                        .background(alpha(dock_fg, 10))
+                        .corner_radius(squircle(8., 0.25))
+                        .child(
+                            label()
+                                .text(format!(
+                                    "{} · {}",
+                                    tr(lang, "Screen", "صفحه", "الشاشة", "屏幕"),
+                                    ctx.lines().count()
+                                ))
+                                .font_family(root_font)
+                                .font_size(11.)
+                                .color(dock_muted),
+                        )
+                        .child(small_x_button(p, clear_context_click)),
+                ),
+        );
+    }
+
+    if let Some(notice) = notice_now {
+        dock = dock.child(
+            rect()
+                .horizontal()
+                .width(Size::fill())
+                .height(Size::px(22.))
+                .padding(indent)
                 .content(Content::Flex)
                 .spacing(6.)
                 .cross_align(Alignment::Center)
                 .child(
-                    label()
-                        .text(if notice.ok { "●" } else { "!" })
-                        .font_size(9.5)
-                        .color(if notice.ok { p.success } else { p.danger_text }),
+                    rect()
+                        .width(Size::px(6.))
+                        .height(Size::px(6.))
+                        .corner_radius(3.)
+                        .background(if notice.ok { p.success } else { dock_accent }),
                 )
                 .child(
                     label()
                         .text(notice.text)
+                        .font_family(root_font)
                         .font_size(11.5)
-                        .color(if notice.ok { p.muted } else { p.danger_text })
+                        .color(if notice.ok {
+                            dock_muted
+                        } else {
+                            (255, 176, 148)
+                        })
                         .width(Size::flex(1.)),
                 )
                 .child(small_x_button(p, clear_notice_click)),
         );
     }
 
-    if let Some(menu) = open_menu {
-        panel = panel.child(render_menu(
-            menu,
-            &config,
-            p,
-            handles,
-            main_window_id,
-            lang,
-            rtl,
-        ));
-    }
-
-    // Expanded while running (the user clicked the mini puck before completion).
     if running && !mini {
-        let mut block = rect().width(Size::fill()).padding(content_pad).spacing(8.);
+        let tool_count = entries_now
+            .iter()
+            .filter(|e| matches!(e, LogEntry::Tool { .. }))
+            .count();
         let head = rect()
             .horizontal()
             .width(Size::fill())
             .height(Size::px(34.))
             .content(Content::Flex)
-            .padding(Gaps::new(0., 8., 0., 10.))
-            .spacing(8.)
-            .background(p.surface)
-            .border(Border::new().width(1.).fill(p.border))
-            .corner_radius(squircle(11., 0.3))
             .cross_align(Alignment::Center)
+            .spacing(8.)
+            .padding(Gaps::new(0., 4., 0., 10.))
+            .background(alpha(dock_fg, 8))
+            .corner_radius(squircle(11., 0.25))
             .child(
                 PulseDot {
                     active: recording,
@@ -1902,44 +1867,36 @@ fn app() -> impl IntoElement {
             )
             .child(
                 label()
-                    .text(tr(
-                        lang,
-                        "Working — activity is collapsed",
-                        "در حال اجرا — فعالیت جمع شده است",
-                        "قيد التنفيذ — النشاط مطوي",
-                        "执行中 — 活动日志已收起",
-                    ))
+                    .text(tr(lang, "Working", "در حال اجرا", "قيد التنفيذ", "执行中"))
+                    .font_family(root_font)
                     .font_size(12.)
-                    .color(p.muted)
+                    .color(dock_fg)
                     .width(Size::flex(1.)),
             )
             .child(details_toggle_button(
                 details_open,
-                entries_now
-                    .iter()
-                    .filter(|e| matches!(e, LogEntry::Tool { .. }))
-                    .count(),
+                tool_count,
                 p,
                 lang,
                 toggle_details,
                 root_font,
             ));
+        let mut block = rect()
+            .width(Size::fill())
+            .padding(indent)
+            .spacing(6.)
+            .child(head);
         if details_open {
-            block = block
-                .child(head)
-                .child(activity_list(entries_now.clone(), p, rtl, lang));
-        } else {
-            block = block.child(head);
+            block = block.child(dock_activity_list(entries_now.clone(), p, rtl, lang));
         }
-        panel = panel.child(block);
+        dock = dock.child(block);
     }
 
-    // Final report: shown automatically when a task reaches its answer or a
-    // local command finishes. The raw activity log stays collapsed until asked.
     if result_open && !running {
         if let Some(report_text) = report.clone() {
-            let report_lang = placeholder_lang(&report_text);
-            let report_align = if report_lang == Lang::En || report_lang == Lang::Zh {
+            let report_is_ltr = placeholder_lang(&report_text) == Lang::En
+                || placeholder_lang(&report_text) == Lang::Zh;
+            let report_align = if report_is_ltr {
                 TextAlign::Left
             } else {
                 TextAlign::Right
@@ -1948,26 +1905,26 @@ fn app() -> impl IntoElement {
                 .iter()
                 .filter(|e| matches!(e, LogEntry::Tool { .. }))
                 .count();
-            let mut header = rect()
+            let header = rect()
                 .horizontal()
                 .width(Size::fill())
-                .height(Size::px(26.))
+                .height(Size::px(24.))
                 .content(Content::Flex)
-                .spacing(6.)
+                .spacing(7.)
                 .cross_align(Alignment::Center)
                 .child(
                     rect()
                         .width(Size::px(14.))
                         .height(Size::px(3.))
                         .corner_radius(1.5)
-                        .background(p.accent),
+                        .background(dock_accent),
                 )
                 .child(
                     label()
                         .text(tr(lang, "REPORT", "گزارش", "التقرير", "结果").to_owned())
                         .font_family("Menlo")
-                        .font_size(10.5)
-                        .color(p.accent_text),
+                        .font_size(10.)
+                        .color(dock_accent),
                 )
                 .child(rect().width(Size::flex(1.)))
                 .child(details_toggle_button(
@@ -1979,37 +1936,28 @@ fn app() -> impl IntoElement {
                     root_font,
                 ))
                 .child(small_x_button(p, close_result_click));
-            let mut report_card = rect()
+            let mut block = rect()
                 .width(Size::fill())
-                .background(p.surface)
-                .border(Border::new().width(1.).fill(p.border))
-                .corner_radius(squircle(14., 0.32))
-                .padding(Gaps::new(12., 14., 14., 14.))
-                .spacing(8.)
+                .padding(indent)
+                .spacing(6.)
                 .child(header)
                 .child(
                     label()
                         .text(report_text.clone())
                         .font_family(text_font(&report_text, lang))
-                        .font_size(14.)
-                        .color(p.text)
+                        .font_size(14.5)
+                        .color(dock_fg)
                         .text_align(report_align)
                         .width(Size::fill()),
                 );
             if details_open {
-                report_card = report_card.child(activity_list(entries_now.clone(), p, rtl, lang));
+                block = block.child(dock_activity_list(entries_now.clone(), p, rtl, lang));
             }
-            panel = panel.child(
-                rect()
-                    .width(Size::fill())
-                    .padding(content_pad)
-                    .child(report_card),
-            );
+            dock = dock.child(block);
         }
     }
 
-    root = root.child(panel);
-    root
+    dock
 }
 
 /// Small accent pulse used in the mini puck and running strip.
@@ -2031,51 +1979,50 @@ impl Component for PulseDot {
             0.9
         };
         rect()
-            .width(Size::px(7.))
-            .height(Size::px(7.))
-            .corner_radius(4.)
-            .background(self.p.accent)
+            .width(Size::px(6.))
+            .height(Size::px(6.))
+            .corner_radius(3.)
+            .background(self.p.dock_accent)
             .opacity(opacity)
     }
 }
 
-fn activity_list(entries: Vec<LogEntry>, p: Palette, rtl: bool, lang: Lang) -> Rect {
-    let scroll_height = log_scroll_height(&entries);
-    let mut list = rect().width(Size::fill()).child(
-        ScrollView::new()
-            .width(Size::fill())
-            .height(Size::px(scroll_height))
-            .spacing(6.)
-            .show_scrollbar(true)
-            .children(if entries.is_empty() {
-                vec![
-                    label()
-                        .text(tr(
-                            lang,
-                            "No activity yet.",
-                            "هنوز فعالیتی نیست.",
-                            "لا يوجد نشاط بعد.",
-                            "暂无活动。",
-                        ))
-                        .font_size(12.)
-                        .color(p.faint)
-                        .into_element(),
-                ]
-            } else {
-                entries
-                    .iter()
-                    .enumerate()
-                    .map(|(i, entry)| log_entry_view(entry.clone(), i, p, rtl, lang))
-                    .collect()
-            }),
-    );
-    list = list.child(
-        rect()
-            .width(Size::fill())
-            .height(Size::px(1.))
-            .background(p.border),
-    );
-    list
+fn ghost_dock_button(
+    svg: &'static [u8],
+    p: Palette,
+    color: (u8, u8, u8),
+    active: bool,
+    on_press: impl FnMut(Event<PressEventData>) + 'static,
+) -> Button {
+    Button::new()
+        .flat()
+        .background(if active {
+            alpha(p.dock_accent, 34)
+        } else {
+            alpha(p.dock_fg, 0)
+        })
+        .hover_background(p.dock_hover)
+        .border_fill(alpha(p.dock_fg, 0))
+        .corner_radius(squircle(16., 0.2))
+        .width(Size::px(32.))
+        .height(Size::px(32.))
+        .padding(Gaps::new_all(0.))
+        .on_press(on_press)
+        .child(icons::icon(svg, 15., color))
+}
+
+fn small_x_button(p: Palette, on_press: impl FnMut(Event<PressEventData>) + 'static) -> Button {
+    Button::new()
+        .flat()
+        .background(alpha(p.dock_fg, 0))
+        .hover_background(p.dock_hover)
+        .border_fill(alpha(p.dock_fg, 0))
+        .corner_radius(7.)
+        .width(Size::px(22.))
+        .height(Size::px(22.))
+        .padding(Gaps::new_all(0.))
+        .on_press(on_press)
+        .child(icons::icon(icons::CLOSE, 9., p.dock_faint))
 }
 
 fn details_toggle_button(
@@ -2106,12 +2053,16 @@ fn details_toggle_button(
     };
     Button::new()
         .flat()
-        .background(if open { p.accent_soft } else { p.surface })
-        .hover_background(if open { p.accent_soft } else { p.surface_2 })
-        .border_fill(alpha(p.surface, 0))
-        .corner_radius(squircle(8., 0.3))
-        .height(Size::px(23.))
-        .padding(Gaps::new(0., 8., 0., 8.))
+        .background(if open {
+            alpha(p.dock_fg, 16)
+        } else {
+            alpha(p.dock_fg, 0)
+        })
+        .hover_background(alpha(p.dock_fg, 22))
+        .border_fill(alpha(p.dock_fg, 0))
+        .corner_radius(squircle(8., 0.25))
+        .height(Size::px(24.))
+        .padding(Gaps::new(0., 7., 0., 7.))
         .on_press(on_press)
         .child(
             rect()
@@ -2120,103 +2071,73 @@ fn details_toggle_button(
                 .cross_align(Alignment::Center)
                 .child(icons::icon(
                     icons::LIST,
-                    11.,
-                    if open { p.accent_text } else { p.muted },
+                    10.,
+                    if open { p.dock_fg } else { p.dock_muted },
                 ))
                 .child(
                     label()
                         .text(label_text)
                         .font_family(font)
-                        .font_size(11.)
-                        .color(if open { p.accent_text } else { p.muted }),
+                        .font_size(10.5)
+                        .color(if open { p.dock_fg } else { p.dock_muted }),
                 ),
         )
 }
 
-// --- Small UI builders ---------------------------------------------------------
-
-fn circle_icon_button(
-    svg: &'static [u8],
-    p: Palette,
-    color: (u8, u8, u8),
-    active: bool,
-    on_press: impl FnMut(Event<PressEventData>) + 'static,
-) -> Button {
-    Button::new()
-        .flat()
-        .background(if active { p.accent_soft } else { p.surface })
-        .hover_background(if active { p.accent_soft } else { p.surface_2 })
-        .border_fill(if active { p.accent } else { p.border })
-        .corner_radius(squircle(18.5, 0.2))
-        .width(Size::px(37.))
-        .height(Size::px(37.))
-        .padding(Gaps::new_all(0.))
-        .on_press(on_press)
-        .child(icons::icon(svg, 16., color))
-}
-
-#[allow(clippy::too_many_arguments)]
-fn mini_pill(
-    text: &str,
-    p: Palette,
-    color: (u8, u8, u8),
-    bg: (u8, u8, u8),
-    hover: (u8, u8, u8),
-    on_press: impl FnMut(Event<PressEventData>) + 'static,
-    open: bool,
-    font: &'static str,
-) -> Button {
-    Button::new()
-        .flat()
-        .background(if open { p.accent_soft } else { bg })
-        .hover_background(if open { p.accent_soft } else { hover })
-        .border_fill(if open { p.accent } else { p.border })
-        .color(color)
-        .corner_radius(squircle(9., 0.3))
-        .height(Size::px(28.))
-        .padding(Gaps::new(0., 10., 0., 10.))
-        .on_press(on_press)
+fn dock_activity_list(entries: Vec<LogEntry>, p: Palette, rtl: bool, lang: Lang) -> Rect {
+    let scroll_height = log_scroll_height(&entries);
+    rect()
+        .width(Size::fill())
+        .background(alpha(p.dock_fg, 7))
+        .corner_radius(squircle(10., 0.25))
+        .padding(Gaps::new(8., 9., 6., 9.))
         .child(
-            rect()
-                .horizontal()
+            ScrollView::new()
+                .width(Size::fill())
+                .height(Size::px(scroll_height))
                 .spacing(5.)
-                .cross_align(Alignment::Center)
-                .child(
-                    label()
-                        .text(text.to_owned())
-                        .font_family(font)
-                        .font_size(11.)
-                        .color(if open { p.accent_text } else { color }),
-                )
-                .child(icons::icon(
-                    icons::CHEVRON,
-                    9.,
-                    if open { p.accent_text } else { p.faint },
-                )),
+                .show_scrollbar(true)
+                .children(if entries.is_empty() {
+                    vec![
+                        label()
+                            .text(tr(
+                                lang,
+                                "No activity yet.",
+                                "هنوز فعالیتی نیست.",
+                                "لا يوجد نشاط بعد.",
+                                "暂无活动。",
+                            ))
+                            .font_family(ui_font(lang))
+                            .font_size(11.5)
+                            .color(p.dock_faint)
+                            .into_element(),
+                    ]
+                } else {
+                    entries
+                        .iter()
+                        .enumerate()
+                        .map(|(i, entry)| dock_log_entry_view(entry.clone(), i, p, rtl, lang))
+                        .collect()
+                }),
         )
 }
 
-fn small_x_button(p: Palette, on_press: impl FnMut(Event<PressEventData>) + 'static) -> Button {
-    Button::new()
-        .flat()
-        .background(p.surface)
-        .hover_background(p.surface_2)
-        .border_fill(alpha(p.surface, 0))
-        .corner_radius(8.)
-        .width(Size::px(22.))
-        .height(Size::px(22.))
-        .padding(Gaps::new_all(0.))
-        .on_press(on_press)
-        .child(icons::icon(icons::CLOSE, 10., p.faint))
-}
-
-fn log_entry_view(entry: LogEntry, index: usize, p: Palette, rtl: bool, lang: Lang) -> Element {
+fn dock_log_entry_view(
+    entry: LogEntry,
+    index: usize,
+    p: Palette,
+    rtl: bool,
+    lang: Lang,
+) -> Element {
+    let color = p.dock_muted;
     match entry {
         LogEntry::User(text) => {
-            let align = if text.chars().any(|c| c.is_alphabetic())
-                && detect_direction(&text) == TextDirection::Rtl
-            {
-                TextAlign::Right
+            let align = if text.chars().any(|c| c.is_alphabetic()) {
+                if detect_direction(&text) == TextDirection::Rtl {
+                    TextAlign::Right
+                } else {
+                    TextAlign::Left
+                }
             } else if rtl {
                 TextAlign::Right
             } else {
@@ -2225,51 +2146,53 @@ fn log_entry_view(entry: LogEntry, index: usize, p: Palette, rtl: bool, lang: La
             rect()
                 .key(index)
                 .width(Size::fill())
-                .padding(Gaps::new(0., 0., 4., 0.))
-                .child(
-                    label()
-                        .text(text.clone())
-                        .font_family(text_font(&text, lang))
-                        .font_size(13.)
-                        .font_weight(FontWeight::MEDIUM)
-                        .color(p.text)
-                        .text_align(align),
-                )
-                .into_element()
-        }
-        LogEntry::Assistant(text) => {
-            let align = if text.chars().any(|c| c.is_alphabetic())
-                && detect_direction(&text) == TextDirection::Rtl
-            {
-                TextAlign::Right
-            } else if rtl {
-                TextAlign::Right
-            } else {
-                TextAlign::Left
-            };
-            rect()
-                .key(index)
-                .width(Size::fill())
+                .padding(Gaps::new(0., 0., 3., 0.))
                 .child(
                     label()
                         .text(text.clone())
                         .font_family(text_font(&text, lang))
                         .font_size(12.5)
-                        .color(p.muted)
+                        .font_weight(FontWeight::MEDIUM)
+                        .color(p.dock_fg)
+                        .text_align(align),
+                )
+                .into_element()
+        }
+        LogEntry::Assistant(text) => {
+            let align = if text.chars().any(|c| c.is_alphabetic()) {
+                if detect_direction(&text) == TextDirection::Rtl {
+                    TextAlign::Right
+                } else {
+                    TextAlign::Left
+                }
+            } else if rtl {
+                TextAlign::Right
+            } else {
+                TextAlign::Left
+            };
+            rect()
+                .key(index)
+                .width(Size::fill())
+                .child(
+                    label()
+                        .text(text.clone())
+                        .font_family(text_font(&text, lang))
+                        .font_size(12.)
+                        .color(color)
                         .text_align(align),
                 )
                 .into_element()
         }
         LogEntry::Tool { name, args, result } => {
-            let mut block = rect().key(index).width(Size::fill()).spacing(2.);
+            let mut block = rect().key(index).width(Size::fill()).spacing(1.);
             match result {
                 None => {
                     block = block.child(
                         label()
                             .text(format!("· {name}  {args}"))
                             .font_family("Menlo")
-                            .font_size(10.5)
-                            .color(p.faint),
+                            .font_size(10.)
+                            .color(p.dock_faint),
                     );
                 }
                 Some((ok, lines)) => {
@@ -2281,23 +2204,23 @@ fn log_entry_view(entry: LogEntry, index: usize, p: Palette, rtl: bool, lang: La
                             label()
                                 .text(if ok { "✓" } else { "!" })
                                 .font_family("Menlo")
-                                .font_size(10.5)
-                                .color(if ok { p.success } else { p.danger_text }),
+                                .font_size(10.)
+                                .color(if ok { p.success } else { (255, 170, 140) }),
                         )
                         .child(
                             label()
                                 .text(name.clone())
                                 .font_family("Menlo")
-                                .font_size(10.5)
-                                .color(p.muted),
+                                .font_size(10.)
+                                .color(p.dock_muted),
                         );
                     if !args.is_empty() {
                         head = head.child(
                             label()
                                 .text(sidecars::truncate(&args, 52))
                                 .font_family("Menlo")
-                                .font_size(10.)
-                                .color(p.faint),
+                                .font_size(9.5)
+                                .color(p.dock_faint),
                         );
                     }
                     block = block.child(head);
@@ -2307,8 +2230,8 @@ fn log_entry_view(entry: LogEntry, index: usize, p: Palette, rtl: bool, lang: La
                                 .key(1000 + i)
                                 .text(format!("  {line}"))
                                 .font_family("Menlo")
-                                .font_size(10.)
-                                .color(if ok { p.faint } else { p.danger_text }),
+                                .font_size(9.5)
+                                .color(if ok { p.dock_faint } else { (255, 170, 140) }),
                         );
                     }
                 }

@@ -1,6 +1,13 @@
 # AlterC v0.2 implementation checklist
 
-Status after v0.2.3 (single paper-sheet panel, permissions Grant flow, speech-model catalog with install/remove, Ollama local models, layout-independent Cmd/Ctrl shortcuts). `[x]` means implemented and checked; notes call out anything that still needs a manual permission test.
+Status after v0.2.4 (borderless ink dock, borderless Settings, RTL caret fix, tiny-ava/آوا TTS in the voice catalog, permissions Grant flow, Ollama, layout-independent shortcuts). `[x]` means implemented and checked; notes call out anything that still needs a manual permission test.
+
+## v0.2.4 additions
+- [x] Borderless shadowless ink dock; no window margin; report/activity/notice live in same surface as tonal blocks; Settings cards/sidebar divider/shadows removed
+- [x] RTL caret drawn from bidi runs (fixes caret one-char-left inside Persian text, wrong-side typing/deletion); verified arrows, click-middle Backspace, mid-word insert
+- [x] آوا / tiny-ava v2 in Voice → SPEECH OUTPUT: install (~49 MB), ON/OFF toggle, Remove; worker ports ONNX Runtime G2P+TTS pipeline; app speaks completed reports via afplay (Parisa/Maya)
+- [x] tiny-ava install + Persian/mixed WAV synthesis tested through worker; app-triggered TTS subprocess completed after mock Ollama report
+- [ ] User retest of Persian typing in the final bundle after granting TCC
 
 ## v0.2.3 additions
 - [x] Single paper panel with soft shadow; hard-offset per-element shadows and Voice/Model chip selectors removed from the main panel

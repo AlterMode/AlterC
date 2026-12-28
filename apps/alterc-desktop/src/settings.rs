@@ -153,14 +153,10 @@ fn settings_app() -> impl IntoElement {
             .child(
                 rect()
                     .width(Size::fill())
-                    .padding(Gaps::new(26., 30., 30., 30.))
+                    .padding(Gaps::new(30., 34., 32., 34.))
                     .child(section_view(active, &config, p, lang)),
             ),
     );
-    let divider = rect()
-        .width(Size::px(1.))
-        .height(Size::fill())
-        .background(p.border);
 
     let mut shell = rect()
         .horizontal()
@@ -172,9 +168,9 @@ fn settings_app() -> impl IntoElement {
         .font_size(13.)
         .color(p.text);
     if rtl {
-        shell = shell.child(content).child(divider).child(sidebar);
+        shell = shell.child(content).child(sidebar);
     } else {
-        shell = shell.child(sidebar).child(divider).child(content);
+        shell = shell.child(sidebar).child(content);
     }
 
     let mut root = rect()
@@ -203,10 +199,10 @@ fn render_sidebar(
     };
     let selected_bg = if p.dark { p.surface_2 } else { p.surface };
     rect()
-        .width(Size::px(190.))
+        .width(Size::px(202.))
         .height(Size::fill())
         .background(side_bg)
-        .padding(Gaps::new(18., 12., 14., 12.))
+        .padding(Gaps::new(22., 14., 0., 14.))
         .spacing(3.)
         .child(
             rect()
@@ -303,7 +299,7 @@ fn render_sidebar(
                 .font_family("Menlo")
                 .font_size(9.5)
                 .color(p.faint)
-                .padding(Gaps::new(8., 8., 0., 8.)),
+                .padding(Gaps::new(8., 8., 10., 8.)),
         )
 }
 
@@ -474,11 +470,18 @@ fn section_header(title: &str, subtitle: &str, p: Palette, lang: Lang) -> Rect {
 fn card(p: Palette) -> Rect {
     rect()
         .width(Size::fill())
-        .background(p.surface)
-        .border(Border::new().width(1.).fill(p.border))
-        .corner_radius(squircle(12., 0.3))
-        .padding(Gaps::new(14., 16., 14., 16.))
-        .spacing(8.)
+        .background(if p.dark { p.surface } else { (255, 255, 253) })
+        .corner_radius(squircle(14., 0.3))
+        .padding(Gaps::new(16., 18., 16., 18.))
+        .spacing(9.)
+}
+
+fn list_surface(p: Palette) -> Rect {
+    rect()
+        .width(Size::fill())
+        .background(if p.dark { p.surface } else { (255, 255, 253) })
+        .corner_radius(squircle(14., 0.3))
+        .spacing(0.)
 }
 
 fn card_title(text: &str, p: Palette) -> Label {
@@ -510,7 +513,7 @@ fn settings_input(
         .height(Size::px(35.))
         .background(p.surface_2)
         .focus_background(p.surface_2)
-        .border_fill(p.border)
+        .border_fill(alpha(p.surface_2, 0))
         .focus_border_fill(p.accent)
         .color(p.text)
         .placeholder_color(p.faint)
@@ -549,7 +552,7 @@ fn pill_button(
         .border_fill(if selected {
             selected_bg
         } else {
-            alpha(p.border, 255)
+            alpha(p.surface_2, 255)
         })
         .corner_radius(squircle(8., 0.25))
         .height(Size::px(28.))
@@ -574,7 +577,6 @@ fn segmented_track(p: Palette) -> Rect {
         .spacing(2.)
         .padding(Gaps::new_all(3.))
         .background(p.surface_2)
-        .border(Border::new().width(1.).fill(p.border))
         .corner_radius(squircle(10., 0.3))
 }
 
@@ -601,7 +603,7 @@ fn action_button(
         .flat()
         .background(bg)
         .hover_background(hover)
-        .border_fill(if primary { bg } else { alpha(p.border, 255) })
+        .border_fill(bg)
         .corner_radius(squircle(8., 0.3))
         .height(Size::px(30.))
         .padding(Gaps::new(0., 12., 0., 12.))
@@ -639,7 +641,7 @@ fn icon_text_button(
         .flat()
         .background(bg)
         .hover_background(hover)
-        .border_fill(if primary { bg } else { alpha(p.border, 255) })
+        .border_fill(bg)
         .corner_radius(squircle(8., 0.3))
         .height(Size::px(30.))
         .padding(Gaps::new(0., 11., 0., 9.))
@@ -934,7 +936,6 @@ fn providers_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                 .width(Size::fill())
                 .padding(Gaps::new(10., 14., 10., 14.))
                 .background(p.surface_2)
-                .border(Border::new().width(1.).fill(p.border))
                 .corner_radius(squircle(10., 0.3))
                 .child(
                     label()
@@ -1034,7 +1035,6 @@ impl Component for OllamaCard {
         let mut card_el = rect()
             .width(Size::fill())
             .background(p.surface)
-            .border(Border::new().width(1.).fill(if active { p.border_strong } else { p.border }))
             .corner_radius(squircle(12., 0.3))
             .padding(Gaps::new(14., 16., 14., 16.))
             .spacing(9.)
@@ -1192,7 +1192,6 @@ impl Component for OllamaCard {
                             .spacing(8.)
                             .cross_align(Alignment::Center)
                             .background(if is_active { p.accent_soft } else { p.surface_2 })
-                            .border(Border::new().width(1.).fill(if is_active { p.accent } else { p.border }))
                             .corner_radius(squircle(8., 0.25))
                             .child(
                                 label()
@@ -1988,6 +1987,8 @@ fn thin_rule(p: Palette) -> Rect {
 #[derive(PartialEq)]
 struct VoiceModelRow {
     id: &'static str,
+    /// false = speech-to-text input model, true = text-to-speech output model.
+    output: bool,
     selected: bool,
     installed: bool,
     p: Palette,
@@ -2015,6 +2016,7 @@ impl Component for VoiceModelRow {
         let mut remove_msg = message;
         // Use
         let use_id = self.id;
+        let output = self.output;
 
         let mut row = rect()
             .horizontal()
@@ -2045,8 +2047,12 @@ impl Component for VoiceModelRow {
                                 el.child(
                                     label()
                                         .text(
-                                            tr(lang, "SELECTED", "انتخاب‌شده", "محدّد", "已选")
-                                                .to_ascii_uppercase(),
+                                            if self.output {
+                                                tr(lang, "ON", "روشن", "مفعّل", "开")
+                                            } else {
+                                                tr(lang, "SELECTED", "انتخاب‌شده", "محدّد", "已选")
+                                            }
+                                            .to_ascii_uppercase(),
                                         )
                                         .font_family("Menlo")
                                         .font_size(9.)
@@ -2091,7 +2097,11 @@ impl Component for VoiceModelRow {
                     p,
                     move |_| {
                         config_store::update(move |cfg| {
-                            cfg.voice.input_model = use_id.to_owned();
+                            if output {
+                                cfg.voice.tts_model = use_id.to_owned();
+                            } else {
+                                cfg.voice.input_model = use_id.to_owned();
+                            }
                         });
                     },
                 ));
@@ -2109,6 +2119,7 @@ impl Component for VoiceModelRow {
                     .enabled(!busy_now)
                     .on_press(move |_| {
                         let id = remove_id;
+                        let remove_output = output;
                         remove_busy.set(true);
                         remove_msg.set(None);
                         spawn_in_window(async move {
@@ -2117,7 +2128,11 @@ impl Component for VoiceModelRow {
                             match res {
                                 Ok(()) => {
                                     config_store::update(move |cfg| {
-                                        if cfg.voice.input_model == id {
+                                        if remove_output {
+                                            if cfg.voice.tts_model == id {
+                                                cfg.voice.tts_model.clear();
+                                            }
+                                        } else if cfg.voice.input_model == id {
                                             cfg.voice.input_model = "auto".to_owned();
                                         }
                                     });
@@ -2174,6 +2189,7 @@ impl Component for VoiceModelRow {
                             return;
                         }
                         let id = install_id;
+                        let install_output = output;
                         install_busy.set(true);
                         install_msg.set(None);
                         spawn_in_window(async move {
@@ -2183,12 +2199,14 @@ impl Component for VoiceModelRow {
                                 Ok(()) => {
                                     // First install of a speech model becomes the active one when
                                     // nothing local/built-in was explicitly chosen yet.
-                                    config_store::update(move |cfg| {
-                                        let current = cfg.voice.input_model.trim();
-                                        if current.is_empty() || current == "auto" {
-                                            cfg.voice.input_model = id.to_owned();
-                                        }
-                                    });
+                                    if !install_output {
+                                        config_store::update(move |cfg| {
+                                            let current = cfg.voice.input_model.trim();
+                                            if current.is_empty() || current == "auto" {
+                                                cfg.voice.input_model = id.to_owned();
+                                            }
+                                        });
+                                    }
                                     let next = revision.read().wrapping_add(1);
                                     revision.set(next);
                                 }
@@ -2334,7 +2352,6 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
     let mut list = rect()
         .width(Size::fill())
         .background(p.surface)
-        .border(Border::new().width(1.).fill(p.border))
         .corner_radius(squircle(13., 0.3))
         .spacing(0.)
         .child(voice_builtin_row(
@@ -2396,7 +2413,30 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
         list = list.child(thin_rule(p)).child(
             VoiceModelRow {
                 id: model.id,
+                output: false,
                 selected: selected_model == model.id,
+                installed,
+                p,
+                lang,
+                revision,
+            }
+            .into_element(),
+        );
+    }
+
+    let mut tts_list = rect()
+        .width(Size::fill())
+        .background(p.surface)
+        .corner_radius(squircle(13., 0.3))
+        .spacing(0.);
+    for model in voice_models::TTS_MODELS {
+        let installed = voice_models::is_installed(model.id);
+        let tts_selected = config.voice.tts_model.trim() == model.id;
+        tts_list = tts_list.child(
+            VoiceModelRow {
+                id: model.id,
+                output: true,
+                selected: tts_selected,
                 installed,
                 p,
                 lang,
@@ -2484,6 +2524,40 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                 .child(list),
         )
         .child(
+            rect()
+                .spacing(4.)
+                .child(
+                    rect()
+                        .padding(Gaps::new(0., 3., 4., 3.))
+                        .child(
+                            label()
+                                .text(tr(
+                                    lang,
+                                    "SPEECH OUTPUT · TEXT-TO-SPEECH",
+                                    "خروجی صدا · متن به گفتار",
+                                    "إخراج الصوت · تحويل النص إلى كلام",
+                                    "语音输出 · 文字转语音",
+                                )
+                                .to_ascii_uppercase())
+                                .font_family("Menlo")
+                                .font_size(9.5)
+                                .color(p.faint),
+                        ),
+                )
+                .child(tts_list),
+        )
+        .child(card_note(
+            tr(
+                lang,
+                "آوا (tiny-ava v2) is Mehdi Allahyari's 49 MB ONNX voice model for Persian and English. Turn it on with Use and completed reports are spoken locally through afplay using Parisa for Persian and Maya for English; no server or port is involved.",
+                "آوا (tiny-ava v2) مدل صوتی ۴۹ مگابایتی ONNX از مهدی اللهیاری برای فارسی و انگلیسی است. با Use روشنش کن تا گزارش‌های تمام‌شده محلی با afplay خوانده شوند؛ برای فارسی پریسا و برای انگلیسی مایا. هیچ سرور یا پورتی در کار نیست.",
+                "آوا (tiny-ava v2) هو نموذج صوتي ONNX بحجم 49MB من Mehdi Allahyari للفارسية والإنجليزية. فعّله بـ Use لتُقرأ التقارير المكتملة محليًا عبر afplay بصوت Parisa للفارسية وMaya للإنجليزية؛ بلا خادم أو منفذ.",
+                "آوا（tiny-ava v2）是 Mehdi Allahyari 的 49 MB ONNX 语音模型，支持波斯语和英语。用“使用”开启后，已完成的报告会在本机通过 afplay 朗读：波斯语用 Parisa，英语用 Maya；不需要服务器或端口。",
+            ),
+            p,
+            lang,
+        ))
+        .child(
             card(p)
                 .child(
                     rect()
@@ -2509,7 +2583,7 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                 .child(card_note(
                     tr(
                         lang,
-                        "Apple Speech ships with macOS. Shenava Koochik (Apache-2.0), Whisper Small (MIT) and Nemotron Farsi (Mehdi Allahyari; Apache-2.0 training repo, NVIDIA base terms) download only when you press Install with uv and run entirely on this Mac. Removing a model deletes its files from Application Support/AlterC/models.",
+                        "Apple Speech ships with macOS. Shenava Koochik (Apache-2.0), Whisper Small (MIT), Nemotron Farsi (Mehdi Allahyari; Apache-2.0 training repo, NVIDIA base terms) and آوا/tiny-ava (code Apache-2.0, weights CC BY 4.0) download only when you press Install with uv and run entirely on this Mac. Removing a model deletes its files from Application Support/AlterC/models.",
                         "Apple Speech همراه macOS است. Shenava Koochik (‏Apache-2.0)، Whisper Small (‏MIT) و Nemotron Farsi (مهدی اللهیاری؛ ریپوی آموزشی Apache-2.0 با شرایط مدل پایهٔ NVIDIA) فقط وقتی Install را بزنی با uv دانلود می‌شوند و کاملاً روی همین مک اجرا می‌شوند. حذف مدل فایل‌هایش را از Application Support/AlterC/models پاک می‌کند.",
                         "Apple Speech مدمج في macOS. تُنزَّل Shenava Koochik (Apache-2.0) وWhisper Small (MIT) وNemotron Farsi (Mehdi Allahyari؛ مستودع Apache-2.0 وشروط قاعدة NVIDIA) فقط عند الضغط على Install عبر uv وتعمل كليًا على هذا الـ Mac. حذف النموذج يمسح ملفاته من Application Support/AlterC/models.",
                         "Apple Speech 随 macOS 提供。Shenava Koochik（Apache-2.0）、Whisper Small（MIT）和 Nemotron Farsi（Mehdi Allahyari；训练仓库 Apache-2.0，底层 NVIDIA 条款）只在你点“安装”后通过 uv 下载，并完全在本机运行。移除模型会删除 Application Support/AlterC/models 里的文件。",

@@ -32,6 +32,14 @@ pub struct Palette {
     pub logo_bg: (u8, u8, u8),
     pub pill_bg: (u8, u8, u8),
     pub pill_fg: (u8, u8, u8),
+    /// Colors of the floating ink dock (solid, borderless, shadowless).
+    pub dock_bg: (u8, u8, u8),
+    pub dock_fg: (u8, u8, u8),
+    pub dock_muted: (u8, u8, u8),
+    pub dock_faint: (u8, u8, u8),
+    pub dock_hover: (u8, u8, u8),
+    pub dock_accent: (u8, u8, u8),
+    pub dock_on_accent: (u8, u8, u8),
 }
 
 /// Light: warm paper (#FAF7F0), ink (#181613), signal vermilion (#E14A2B).
@@ -60,6 +68,13 @@ const LIGHT: Palette = Palette {
     logo_bg: (24, 22, 19),
     pill_bg: (24, 22, 19),
     pill_fg: (250, 247, 240),
+    dock_bg: (24, 22, 19),
+    dock_fg: (247, 242, 233),
+    dock_muted: (176, 165, 150),
+    dock_faint: (127, 117, 104),
+    dock_hover: (43, 39, 35),
+    dock_accent: (244, 92, 54),
+    dock_on_accent: (26, 15, 10),
 };
 
 /// Dark: warm ink (#13110F), cream type (#F6F0E7), hotter vermilion (#FF5E38).
@@ -88,6 +103,13 @@ const DARK: Palette = Palette {
     logo_bg: (46, 40, 34),
     pill_bg: (246, 240, 231),
     pill_fg: (24, 22, 19),
+    dock_bg: (35, 31, 27),
+    dock_fg: (247, 242, 233),
+    dock_muted: (176, 165, 150),
+    dock_faint: (127, 117, 104),
+    dock_hover: (54, 48, 42),
+    dock_accent: (255, 102, 62),
+    dock_on_accent: (26, 15, 10),
 };
 
 /// macOS system appearance, cached for the process lifetime.

@@ -238,6 +238,8 @@ pub struct VoiceConfig {
     /// `nemotron-farsi`). Empty in older configs; `effective_input_model` maps
     /// the legacy `engine` field for those.
     pub input_model: String,
+    /// Selected text-to-speech model (`tiny-ava`), or empty when read-aloud is off.
+    pub tts_model: String,
     /// `auto`, `fa-IR`, or `en-US`.
     pub language: String,
     pub engine: VoiceEngine,
@@ -272,6 +274,7 @@ impl Default for VoiceConfig {
     fn default() -> Self {
         Self {
             input_model: String::new(),
+            tts_model: String::new(),
             language: "auto".to_owned(),
             engine: VoiceEngine::Auto,
             cloud_model: "whisper-1".to_owned(),

@@ -6,11 +6,11 @@
 
 AlterC is in private preview. macOS comes first; Windows and Linux follow.
 
-## What is in this repository today (v0.2.3)
+## What is in this repository today (v0.2.4)
 
 | Part | State |
 |---|---|
-| `apps/alterc-desktop` | macOS app on Freya 0.5.4: paper-and-ink floating panel (Vazirmatn + Instrument Sans), smart-growing composer with multilingual fading prompts, mini mode, localized UI (EN/FA/AR/ZH), Ollama/cloud model manager, on-device speech-model installer, autonomous agent loop, MCP toggle |
+| `apps/alterc-desktop` | macOS app on Freya 0.5.4: borderless ink-dock floating panel (Vazirmatn + Instrument Sans), smart-growing composer with multilingual fading prompts, mini mode, localized UI (EN/FA/AR/ZH), Ollama/cloud model manager, on-device speech-model installer, autonomous agent loop, MCP toggle |
 | `apps/alterc-desktop/swift/alterc_system.swift` | Swift helper: permission status, Apple Speech transcription, WAV recorder for cloud transcription |
 | `apps/alterc-desktop/src/bin/alterc-mcp.rs` | Stdio MCP server, disabled until enabled in Settings |
 | `crates/core` | Config, modes, command parsing, recipes, text direction, summary helpers; 15 tests |
@@ -39,13 +39,13 @@ open dist/AlterC.app
 
 The bundle script compiles `alterc-desktop` and `alterc-mcp`, compiles `alterc-system` with `swiftc`, copies the four sidecars and the detector, generates `AppIcon.icns` from `apps/alterc-desktop/assets/icon.svg`, writes `Info.plist` (`xyz.altermode.alterc`, microphone and speech usage strings), and ad-hoc signs everything. It is not Developer ID signed or notarized yet.
 
-Measured on an M1 8 GB with dependencies cached: release compile ~1m, bundle about 34 MB, zip about 16 MB (`dist/AlterC-0.2.3-macos-arm64.zip`). The two fonts add roughly 0.8 MB before compression.
+Measured on an M1 8 GB with dependencies cached: release compile ~1m, bundle about 34 MB, zip about 16 MB (`dist/AlterC-0.2.4-macos-arm64.zip`). The two fonts add roughly 0.8 MB before compression.
 
-## Using AlterC v0.2.3
+## Using AlterC v0.2.4
 
 ### The panel
 
-- A small borderless floating panel opens near the top-center of the screen; drag it by the separate logo block. Everything sits on one clean paper sheet (warm paper + ink + one vermilion signal colour, soft shadow, squircle corners); dark theme has its own warm-ink palette.
+- A borderless floating **ink dock** opens near the top-center of the screen; drag it by the mark. It is one solid rounded capsule with no outer border, no margin and no drop shadow: warm off-white command type and one vermilion signal on a deep ink field, in both light and dark appearances. Settings uses flat, borderless tonal sections.
 - Idle: logo block, one-line composer, mic/send button, pointer-pick button, settings. The empty composer is only a few words wide; it grows line by line into a text area up to seven visible lines, and the panel widens only while typing or working.
 - Empty composer prompts fade/rotate every few seconds: Persian, English, Arabic, and Chinese phrases in System mode; only the chosen language when a language is fixed in Settings → General → Language.
 - Typography: Vazirmatn for Persian/Arabic UI and text, Instrument Sans for Latin UI and text, with system CJK fallback. Enter sends, Shift+Enter adds a line.
@@ -83,7 +83,7 @@ Cloud providers follow: each provider is listed by name with an **Add** button. 
 ### Voice
 
 - Settings → Voice shows a **speech-to-text model list** instead of ports or URLs: Automatic, Apple Speech, Cloud transcription, and downloadable local models with Install / Remove and Use actions.
-- Downloadable models: **Shenava Koochik v1.0** (~460 MB, Apache-2.0, Persian, sherpa-onnx CTC), **Whisper Small** (~481 MB, MIT, multilingual via MLX), and **Nemotron Farsi** (~2.5 GB, Mehdi Allahyari; Apache-2.0 training repo, NVIDIA base terms). Install uses `uv` (https://docs.astral.sh/uv) to prepare a per-model runtime and download weights into `~/Library/Application Support/AlterC/models/<id>`. Remove deletes that directory. Nothing downloads until you press Install.
+- Downloadable speech-to-text models: **Shenava Koochik v1.0** (~460 MB, Apache-2.0, Persian, sherpa-onnx CTC), **Whisper Small** (~481 MB, MIT, multilingual via MLX), and **Nemotron Farsi** (~2.5 GB, Mehdi Allahyari; Apache-2.0 training repo, NVIDIA base terms). Speech output adds **آوا / tiny-ava v2** (~49 MB, Mehdi Allahyari; code Apache-2.0, weights CC BY 4.0, 3 voices) in its own SPEECH OUTPUT list; press Use/ON to read completed reports aloud locally (Parisa for Persian, Maya for English). Install uses `uv` (https://docs.astral.sh/uv) to prepare the runtime and weights under `~/Library/Application Support/AlterC/models/<id>`; Remove deletes that directory. Nothing downloads until you press Install.
 - Click the mic button; speak; pause. The transcript lands in the composer, **not auto-sent**; a second click cancels recording.
 - Apple Speech on this macOS supports English (en-US, on-device) but **does not list Persian (fa-IR)**. Automatic uses Apple Speech when the locale is supported, otherwise the first installed local model. Cloud uses an OpenAI-compatible provider key from Models (default `whisper-1`), never a planner endpoint silently.
 - The transcript is produced without any local server or port: AlterC writes a 16 kHz WAV, runs the embedded `voice_worker.py` through `uv run` for the chosen model, and reads its JSON stdout. First use triggers macOS Microphone and Speech Recognition prompts; Settings → Permissions & Safety shows live statuses and opens the right pane.
@@ -116,7 +116,7 @@ Opened by the gear (single instance; the main panel hides while Settings is open
 
 ## Limits
 
-- v0.2.3 is macOS arm64 only, ad-hoc signed, and not notarized; rebuilding changes the ad-hoc signature, so macOS may ask again for TCC permissions. Local speech models require `uv`; weights are never bundled.
+- v0.2.4 is macOS arm64 only, ad-hoc signed, and not notarized; rebuilding changes the ad-hoc signature, so macOS may ask again for TCC permissions. Local speech models require `uv`; weights are never bundled.
 - The bundled app needs Screen Recording and Accessibility permissions granted to AlterC itself before `scan`/`click_text`/pointer pick work inside the bundle.
 - Autonomous mode performs real clicks and typing without confirmation; use it on a screen you are watching and keep the Stop button handy.
 - The planner needs tool-calling support on the chosen OpenAI-compatible/Anthropic model. A plain text-only model can answer but cannot drive OS tools.

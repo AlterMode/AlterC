@@ -52,8 +52,26 @@ pub const LOCAL_MODELS: &[VoiceModelSpec] = &[
     },
 ];
 
+/// Text-to-speech model(s). tiny-ava v2 (آوا) runs via ONNX Runtime in the same
+/// one-shot worker; selecting it reads completed reports aloud locally.
+pub const TTS_MODELS: &[VoiceModelSpec] = &[VoiceModelSpec {
+    id: "tiny-ava",
+    title: "آوا · tiny-ava v2",
+    subtitle: "Persian + English text to speech · 3 voices (Parisa, Mana, Maya)",
+    size_label: "~49 MB",
+    license: "Code Apache-2.0 · weights CC BY 4.0",
+    transcribe_deps: &["onnxruntime", "numpy"],
+}];
+
 pub fn spec(id: &str) -> Option<&'static VoiceModelSpec> {
-    LOCAL_MODELS.iter().find(|model| model.id == id)
+    LOCAL_MODELS
+        .iter()
+        .chain(TTS_MODELS.iter())
+        .find(|model| model.id == id)
+}
+
+pub fn is_tts(id: &str) -> bool {
+    TTS_MODELS.iter().any(|model| model.id == id)
 }
 
 pub fn model_dir(id: &str) -> PathBuf {
@@ -301,4 +319,53 @@ pub async fn transcribe_local(id: &str, wav_path: &str, language: &str) -> Resul
         return Err(message);
     }
     Ok(message.trim().to_owned())
+}
+
+/// Speak text with an installed TTS model (tiny-ava) and play the WAV with afplay.
+pub async fn speak_text(model_id: &str, text: &str) -> Result<(), String> {
+    let Some(model) = spec(model_id) else {
+        return Err(format!("Unknown speech model: {model_id}"));
+    };
+    if !is_installed(model_id) {
+        return Err(format!(
+            "{} is not installed. Open Settings → Voice and install it first.",
+            model.title
+        ));
+    }
+    let clean: String = text.trim().chars().take(2400).collect();
+    if clean.is_empty() {
+        return Ok(());
+    }
+    let worker = write_worker()?;
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let wav = std::env::temp_dir().join(format!("alterc-tts-{nanos}.wav"));
+    let wav_string = wav.to_string_lossy().into_owned();
+    let args = vec![
+        "speak".to_owned(),
+        "--model".to_owned(),
+        model_id.to_owned(),
+        "--dir".to_owned(),
+        model_dir(model_id).to_string_lossy().into_owned(),
+        "--text".to_owned(),
+        clean,
+        "--out".to_owned(),
+        wav_string.clone(),
+        "--voice".to_owned(),
+        "auto".to_owned(),
+    ];
+    let result = run_worker(&worker, model.transcribe_deps, &args, 300).await?;
+    let (ok, message) = parse_worker_json(&result)?;
+    if !ok {
+        return Err(message);
+    }
+    let quoted = wav_string.replace('\'', "'\\''");
+    let _ = tokio::process::Command::new("/bin/sh")
+        .args(["-c", &format!("afplay '{quoted}'; rm -f '{quoted}'")])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
+    Ok(())
 }

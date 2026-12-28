@@ -31,7 +31,7 @@ The Swift scripts, installer, site files, skill files and documentation written 
 
 ## Evaluated models (not bundled)
 
-No speech or language model weights are shipped in this repository. The TinyASR review in `docs/MODELS.md` covers a GPL-3.0-or-later model that is intentionally not bundled or linked. The opt-in speech-model catalog (Shenava Koochik v1.0, Whisper Small, Nemotron Farsi) is documented in `docs/MODELS.md` and `docs/LICENSING.md`. `scripts/voice_worker.py` downloads those weights from Hugging Face only after the user presses Install in Settings → Voice; they are not redistributed in this repository or in `AlterC.app`, and remain under their own upstream licenses (Apache-2.0, MIT, and Apache-2.0 training repo / NVIDIA base terms respectively). The site uses system fonts only and includes no third-party fonts, images, scripts, or analytics.
+No speech or language model weights are shipped in this repository. The TinyASR review in `docs/MODELS.md` covers a GPL-3.0-or-later model that is intentionally not bundled or linked. The opt-in speech-model catalog (Shenava Koochik v1.0, Whisper Small, Nemotron Farsi, and آوا/tiny-ava v2) is documented in `docs/MODELS.md` and `docs/LICENSING.md`. `scripts/voice_worker.py` downloads those weights from Hugging Face only after the user presses Install in Settings → Voice; they are not redistributed in this repository or in `AlterC.app`, and remain under their own upstream licenses (Apache-2.0, MIT, and Apache-2.0 training repo / NVIDIA base terms respectively). The site uses system fonts only and includes no third-party fonts, images, scripts, or analytics.
 
 ## Fonts
 

@@ -2,6 +2,13 @@
 
 Last updated: 2026-12-28. This is a working list, not a promise of dates.
 
+## Done in v0.2.4 (2026-12-28)
+
+- UI rebuilt as a borderless, edge-to-edge **ink dock**: one solid rounded surface with zero outer border, margin or shadow; logo mark, multiline composer text, vermilion send, and ghost icon buttons share one capsule. Report/Activity/notice/context/running rows live inside the same dock as tonal blocks with no nested cards or borders; mini puck matches. Settings is flat and borderless: white/tonal sections on warm/dark canvas, no card borders/shadows, no sidebar divider.
+- Persian editing caret fix: `measured_cursor_rect` in patched freya-core now computes the caret from logical bidi runs (grapheme direction, run start/end under paragraph base direction) instead of always using the next grapheme's left edge. Before, moving/clicking inside RTL text drew the caret one character to the left (wrong side) so typing/deleting looked like characters jumped. Verified arrow movement, click-middle + Backspace, and inserting a character mid-word restore the exact text with the caret on the correct edge.
+- آوا / **tiny-ava v2** added to Settings → Voice under SPEECH OUTPUT: ONNX model + Persian G2P + English lexicon (~49 MB) installed by the embedded worker via `uv` (onnxruntime + numpy); `speak` command ports the repo's browser worker (G2P byte-level decode, Persian/English phonemization, ONNX voice synthesis, WAV writing). Use/ON reads completed reports aloud locally through afplay (Parisa for Persian, Maya for English); Remove deletes it. Verified worker install, Persian and mixed-language WAV synthesis, app-triggered speak subprocess on task completion, and ONNX Runtime playback.
+- Tests remain 23 (15 core, 3 desktop, 5 llm); bundle rebuilt as v0.2.4.
+
 ## Done in v0.2.3 (2026-12-28)
 
 - UI cleanup: one paper-sheet panel inside a transparent margin with a single soft shadow replaces scattered hard-offset shadows and the Voice/Model chip dropdowns; Settings cards are border-only; selected options use ink segmented controls instead of orange pills. Placeholder is rendered by the Input itself (caret at the text start, no caret-after-hint artifact). Report card lives inside the panel with the Activity log collapsed by default.

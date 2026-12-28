@@ -6,11 +6,11 @@
 
 AlterC در private preview است. مک اول است؛ ویندوز و لینوکس بعد از آن می‌آیند.
 
-## الان توی ریپو چی هست (نسخهٔ 0.2.3)
+## الان توی ریپو چی هست (نسخهٔ 0.2.4)
 
 | بخش | وضعیت |
 |---|---|
-| `apps/alterc-desktop` | اپ مک روی Freya 0.5.4: پنل کاغذ-و-جوهری (Vazirmatn + Instrument Sans)، composer هوشمند با placeholder چندزبانهٔ محوشونده، مینی‌مود، رابط چندزبانه (EN/FA/AR/ZH)، مدیریت مدل‌های Ollama/ابر، نصب مدل‌های صوتی، حلقهٔ autonomous agent، ورودی صدا و سوییچ MCP |
+| `apps/alterc-desktop` | اپ مک روی Freya 0.5.4: پنل dock جوهری بدون حاشیه (Vazirmatn + Instrument Sans)، composer هوشمند با placeholder چندزبانهٔ محوشونده، مینی‌مود، رابط چندزبانه (EN/FA/AR/ZH)، مدیریت مدل‌های Ollama/ابر، نصب مدل‌های صوتی، حلقهٔ autonomous agent، ورودی صدا و سوییچ MCP |
 | `apps/alterc-desktop/swift/alterc_system.swift` | هلپر Swift برای وضعیت دسترسی‌ها، Apple Speech و ضبط WAV برای رونویسی ابری |
 | `apps/alterc-desktop/src/bin/alterc-mcp.rs` | سرور stdio MCP؛ تا وقتی در Settings روشن نشود درخواست‌ها را رد می‌کند |
 | `crates/core` | config، modeها، پارس دستور، recipe، تشخیص جهت متن و helperها؛ ۱۵ تست |
@@ -36,12 +36,12 @@ open dist/AlterC.app
 ```
 
 اسکریپت bundle باینری‌های `alterc-desktop` و `alterc-mcp` را می‌سازد، `alterc-system` را با `swiftc` کامپایل می‌کند، چهار sidecar و دیتکتور را داخل بسته می‌گذارد، آیکون را از SVG می‌سازد، `Info.plist` را با bundle id `xyz.altermode.alterc` و متن‌های مجوز میکروفون/Speech می‌نویسد و همه را ad-hoc sign می‌کند. هنوز Developer ID sign یا notarize نشده است.
-روی M1 با رم 8GB و کش گرم: کامپایل release حدود ۱ دقیقه، `.app` حدود 34MB و zip حدود 16MB (`dist/AlterC-0.2.3-macos-arm64.zip`). فونت‌ها قبل از فشرده‌سازی حدود 0.8MB اضافه می‌کنند.
+روی M1 با رم 8GB و کش گرم: کامپایل release حدود ۱ دقیقه، `.app` حدود 34MB و zip حدود 16MB (`dist/AlterC-0.2.4-macos-arm64.zip`). فونت‌ها قبل از فشرده‌سازی حدود 0.8MB اضافه می‌کنند.
 
-## استفاده از نسخهٔ 0.2.3
+## استفاده از نسخهٔ 0.2.4
 
 ### پنل
-- پنل شناور کوچک نزدیک بالای وسط صفحه باز می‌شود؛ با بلوک لوگو جابه‌جایش کن. همه‌چیز روی یک «برگ کاغذ» تمیز می‌نشیند: کاغذ گرم، جوهر تیره، یک رنگ سیگنال vermilion، سایهٔ نرم و گوشه‌های squircle؛ تم تیره پالت گرم مستقل دارد.
+- پنل شناور بدون حاشیه نزدیک بالای وسط صفحه باز می‌شود؛ با نشان آن جابه‌جایش کن. یک dock جوهری یک‌تکه با گوشه‌های گرد است: بدون border، بدون حاشیهٔ بیرونی و بدون سایه؛ متن کرم گرم و یک رنگ سیگنال vermilion روی زمینهٔ جوهری تیره، در هر دو تم روشن و تیره. Settings بخش‌های تخت و بدون border دارد.
 - حالت idle: لوگو، composer تک‌خطی کوتاه، میکروفون/ارسال، انتخاب ناحیه و تنظیمات. composer خالی در حد چند کلمه است و با تایپ خط‌به‌خط تا حداکثر هفت خط دیده‌شده رشد می‌کند؛ پنل فقط هنگام تایپ یا کار کردن عریض می‌شود.
 - پیام placeholder خالی با افکت محو هر چند ثانیه عوض می‌شود: در حالت System بین فارسی، انگلیسی، عربی و چینی؛ اگر در Settings → General → Language یک زبان انتخاب کنی فقط همان زبان.
 - فونت: Vazirmatn برای فارسی/عربی و Instrument Sans برای لاتین (CJK از فونت سیستم). Enter می‌فرستد و Shift+Enter خط جدید می‌زند.
@@ -65,7 +65,7 @@ Settings → Models اول کارت **Ollama (local)** را دارد: پیش‌�
 
 ### صدا
 - Settings → Voice به‌جای پورت و آدرس، **لیست مدل‌های گفتار به متن** را نشان می‌دهد: Automatic، Apple Speech، Cloud transcription و مدل‌های محلی قابل‌دانلود با Install / Remove و Use.
-- مدل‌های قابل‌دانلود: **Shenava Koochik v1.0** (حدود ۴۶۰MB، Apache-2.0، فارسی، sherpa-onnx CTC)، **Whisper Small** (حدود ۴۸۱MB، MIT، چندزبانه با MLX) و **Nemotron Farsi** (حدود ۲.۵GB، مهدی اللهیاری؛ ریپوی Apache-2.0 با شرایط مدل پایهٔ NVIDIA). نصب با `uv` (https://docs.astral.sh/uv) رانتایم هر مدل را آماده و وزن‌ها را در `~/Library/Application Support/AlterC/models/<id>` دانلود می‌کند؛ Remove همان پوشه را پاک می‌کند. تا Install نزنی چیزی دانلود نمی‌شود.
+- مدل‌های قابل‌دانلود گفتار به متن: **Shenava Koochik v1.0** (حدود ۴۶۰MB، Apache-2.0، فارسی، sherpa-onnx CTC)، **Whisper Small** (حدود ۴۸۱MB، MIT، چندزبانه با MLX) و **Nemotron Farsi** (حدود ۲.۵GB، مهدی اللهیاری؛ ریپوی Apache-2.0 با شرایط مدل پایهٔ NVIDIA). برای خروجی صدا، **آوا / tiny-ava v2** (حدود ۴۹MB، مهدی اللهیاری؛ کد Apache-2.0 و وزن‌ها CC BY 4.0، سه صدا) در لیست جداگانهٔ SPEECH OUTPUT است؛ با Use/ON گزارش‌های تمام‌شده محلی خوانده می‌شوند (پریسا برای فارسی، مایا برای انگلیسی). نصب با `uv` (https://docs.astral.sh/uv) رانتایم و وزن‌ها را در `~/Library/Application Support/AlterC/models/<id>` می‌گذارد؛ Remove همان پوشه را پاک می‌کند. تا Install نزنی چیزی دانلود نمی‌شود.
 - با کلیک روی میکروفون صحبت کن و pause بزن؛ متن داخل composer می‌آید و **خودکار ارسال نمی‌شود**. کلیک دوم ضبط را لغو می‌کند.
 - Apple Speech روی این مک انگلیسی (en-US، on-device) را دارد ولی **fa-IR را پشتیبانی نمی‌کند**. Automatic وقتی زبان پشتیبانی شود Apple Speech را برمی‌دارد، وگرنه اولین مدل محلی نصب‌شده را. Cloud از کلید ارائه‌دهندهٔ سازگار OpenAI در Models استفاده می‌کند (پیش‌فرض `whisper-1`) و هرگز صدا را بی‌صدا به planner نمی‌فرستد.
 - رونویسی بدون سرور یا پورت محلی انجام می‌شود: AlterC یک WAV 16kHz می‌نویسد، `voice_worker.py` داخلی را با `uv run` برای مدل انتخابی اجرا می‌کند و JSON خروجی را می‌خواند. اولین استفاده اجازهٔ Microphone و Speech Recognition را از مک می‌گیرد؛ Settings → Permissions & Safety وضعیت زنده را نشان می‌دهد و پنجرهٔ درست System Settings را باز می‌کند.
@@ -85,7 +85,7 @@ Settings → Models اول کارت **Ollama (local)** را دارد: پیش‌�
 
 ## محدودیت‌ها
 
-- v0.2.3 فقط macOS arm64 است، ad-hoc sign است و notarize نشده؛ با هر rebuild امضای ad-hoc عوض می‌شود و ممکن است macOS دوباره دسترسی TCC بخواهد. مدل‌های صوتی محلی به `uv` نیاز دارند و وزن‌ها هرگز همراه بسته نیستند. لایسنس موقت ACRCL-1.0 است؛ گزینه‌های لایسنس و TinyASR در `docs/LICENSING.md` آمده‌اند.
+- v0.2.4 فقط macOS arm64 است، ad-hoc sign است و notarize نشده؛ با هر rebuild امضای ad-hoc عوض می‌شود و ممکن است macOS دوباره دسترسی TCC بخواهد. مدل‌های صوتی محلی به `uv` نیاز دارند و وزن‌ها هرگز همراه بسته نیستند. لایسنس موقت ACRCL-1.0 است؛ گزینه‌های لایسنس و TinyASR در `docs/LICENSING.md` آمده‌اند.
 - داخل bundle باید Screen Recording و Accessibility را به خود AlterC بدهی تا `scan`، `click_text` و انتخاب ناحیه کار کنند.
 - حالت autonomous واقعاً کلیک و تایپ می‌کند و تأیید مرحله‌ای نمی‌گیرد؛ مراقب صفحه باش و Stop را دم دست داشته باش.
 - مدل planner باید tool calling داشته باشد؛ مدل فقط متنی می‌تواند جواب دهد ولی کنترل OS را نمی‌تواند اجرا کند.

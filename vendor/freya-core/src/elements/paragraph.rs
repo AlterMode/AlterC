@@ -723,44 +723,87 @@ pub trait ParagraphCursorExt {
 
 impl ParagraphCursorExt for SkParagraph {
     fn measured_cursor_rect(&self, text: &str, cursor_index: usize) -> Option<SkRect> {
-        let mut cluster = 0..0;
-        let mut cluster_byte_index = 0;
-        for (byte_index, grapheme) in text.grapheme_indices(true) {
-            cluster = cluster.end..cluster.end + grapheme.encode_utf16().count();
-            cluster_byte_index = byte_index;
-            if cluster.end > cursor_index {
-                break;
-            }
+        let base_rtl = paragraph_direction(std::iter::once(text)) == TextDirection::RTL;
+        let mut graphemes: Vec<(usize, usize, bool)> = Vec::new();
+        let mut u16_pos = 0usize;
+        for (_, grapheme) in text.grapheme_indices(true) {
+            let len = grapheme.encode_utf16().count();
+            let dir = grapheme_direction(grapheme, base_rtl);
+            graphemes.push((u16_pos, u16_pos + len, dir));
+            u16_pos += len;
+        }
+        if graphemes.is_empty() {
+            let line = self.get_line_metrics_at(0)?;
+            let left = line.left as f32;
+            return Some(SkRect::new(left, 0., left + 6., line.height as f32));
         }
 
-        if !cluster.is_empty() {
-            if cluster.end <= cursor_index
-                && let Some(cluster_line) = self.get_line_number_at(cluster_byte_index)
-                && let Some(line) = self.get_line_metrics_at(cluster_line + 1)
-            {
-                let left = line.left as f32;
-                let top = (line.baseline - line.ascent) as f32;
-                let bottom = (line.baseline + line.descent) as f32;
-                return Some(SkRect::new(left, top, left, bottom));
-            }
+        let single_rect = |idx: usize| -> Option<SkRect> {
+            let (start, end, _) = graphemes[idx];
+            self.get_rects_for_range(start..end, RectHeightStyle::Tight, RectWidthStyle::Tight)
+                .first()
+                .map(|box_| box_.rect)
+        };
 
-            let rects = self.get_rects_for_range(
-                cluster.clone(),
-                RectHeightStyle::Tight,
-                RectWidthStyle::Tight,
-            );
-            if let Some(rect) = rects.first() {
-                let mut rect = rect.rect;
-                if cluster.end <= cursor_index {
-                    rect.left = rect.right;
-                }
-                return Some(rect);
+        let next_idx = graphemes.iter().position(|(_, end, _)| *end > cursor_index);
+        let prev_idx = if next_idx.is_some() {
+            next_idx.and_then(|idx| idx.checked_sub(1))
+        } else {
+            graphemes.len().checked_sub(1)
+        };
+
+        let (glyph_idx, at_right_edge) = match (prev_idx, next_idx) {
+            (Some(prev), Some(next)) if graphemes[prev].2 == graphemes[next].2 => {
+                // Inside a single directional run: LTR puts the caret on the left
+                // edge of the next glyph, RTL on its right edge.
+                (next, graphemes[next].2)
             }
+            (_, Some(next)) => {
+                // Start of text or start of a new bidi run. In an RTL paragraph the
+                // logical order moves right-to-left, so the boundary sits on the
+                // right edge of the next run's rightmost glyph.
+                let dir = graphemes[next].2;
+                let mut run_end = next;
+                while run_end + 1 < graphemes.len() && graphemes[run_end + 1].2 == dir {
+                    run_end += 1;
+                }
+                let run_first = next;
+                let run_last = run_end;
+                if base_rtl {
+                    let idx = if dir { run_first } else { run_last };
+                    (idx, true)
+                } else {
+                    let idx = if dir { run_last } else { run_first };
+                    (idx, false)
+                }
+            }
+            (Some(prev), None) => {
+                // End of text: the caret follows the last directional run.
+                let dir = graphemes[prev].2;
+                let mut run_start = prev;
+                while run_start > 0 && graphemes[run_start - 1].2 == dir {
+                    run_start -= 1;
+                }
+                let run_first = run_start;
+                let run_last = prev;
+                if base_rtl {
+                    let idx = if dir { run_last } else { run_first };
+                    (idx, false)
+                } else {
+                    let idx = if dir { run_first } else { run_last };
+                    (idx, true)
+                }
+            }
+            (None, None) => (0, base_rtl),
+        };
+
+        if let Some(rect) = single_rect(glyph_idx) {
+            let x = if at_right_edge { rect.right } else { rect.left };
+            return Some(SkRect::new(x, rect.top, x, rect.bottom));
         }
 
         let line = self.get_line_metrics_at(0)?;
         let left = line.left as f32;
-
         Some(SkRect::new(left, 0., left + 6., line.height as f32))
     }
 
@@ -1202,3 +1245,25 @@ pub(crate) fn paragraph_direction<'a>(mut texts: impl Iterator<Item = &'a str>) 
     }
     TextDirection::LTR
 }
+
+/// Direction of one grapheme for caret placement. Neutral graphemes (spaces,
+/// punctuation, digits) follow the paragraph base direction, matching how ICU
+/// resolves them in most Persian/English text.
+fn grapheme_direction(grapheme: &str, base_rtl: bool) -> bool {
+    for ch in grapheme.chars() {
+        if !ch.is_alphabetic() {
+            continue;
+        }
+        let c = ch as u32;
+        return matches!(
+            c,
+            0x0590..=0x08FF
+                | 0xFB1D..=0xFDFF
+                | 0xFE70..=0xFEFF
+                | 0x10800..=0x10FFF
+                | 0x1E800..=0x1EFFF
+        );
+    }
+    base_rtl
+}
+
