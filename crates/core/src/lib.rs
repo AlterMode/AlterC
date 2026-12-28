@@ -200,6 +200,11 @@ pub fn normalize_open_target(target: &str) -> Option<String> {
     if t.starts_with("https://") || t.starts_with("http://") {
         return Some(t.to_owned());
     }
+    // Never turn another scheme (x-apple.systempreferences:, mailto:, file:)
+    // into an https URL just because it contains dots.
+    if t.contains(':') {
+        return None;
+    }
     if t.contains('.') {
         return Some(format!("https://{t}"));
     }
@@ -373,6 +378,10 @@ mod tests {
         );
         assert_eq!(normalize_open_target("not a url"), None);
         assert_eq!(normalize_open_target("/tmp/file"), None);
+        assert_eq!(
+            normalize_open_target("x-apple.systempreferences:com.apple.Appearance"),
+            None
+        );
     }
 
     #[test]

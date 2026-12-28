@@ -6,7 +6,7 @@
 
 AlterC is in private preview. macOS comes first; Windows and Linux follow.
 
-## What is in this repository today (v0.2.4)
+## What is in this repository today (v0.2.5)
 
 | Part | State |
 |---|---|
@@ -39,9 +39,11 @@ open dist/AlterC.app
 
 The bundle script compiles `alterc-desktop` and `alterc-mcp`, compiles `alterc-system` with `swiftc`, copies the four sidecars and the detector, generates `AppIcon.icns` from `apps/alterc-desktop/assets/icon.svg`, writes `Info.plist` (`xyz.altermode.alterc`, microphone and speech usage strings), and ad-hoc signs everything. It is not Developer ID signed or notarized yet.
 
-Measured on an M1 8 GB with dependencies cached: release compile ~1m, bundle about 34 MB, zip about 16 MB (`dist/AlterC-0.2.4-macos-arm64.zip`). The two fonts add roughly 0.8 MB before compression.
+The bundle script now also builds `dist/AlterC-<version>-macos-arm64.dmg`; run `apps/alterc-desktop/scripts/release_github.sh` to publish the DMG + ZIP as a GitHub Release.
 
-## Using AlterC v0.2.4
+Measured on an M1 8 GB with dependencies cached: release compile ~1m, bundle about 34 MB, zip about 16 MB (`dist/AlterC-0.2.5-macos-arm64.zip`). The two fonts add roughly 0.8 MB before compression.
+
+## Using AlterC v0.2.5
 
 ### The panel
 
@@ -116,7 +118,7 @@ Opened by the gear (single instance; the main panel hides while Settings is open
 
 ## Limits
 
-- v0.2.4 is macOS arm64 only, ad-hoc signed, and not notarized; rebuilding changes the ad-hoc signature, so macOS may ask again for TCC permissions. Local speech models require `uv`; weights are never bundled.
+- v0.2.5 is macOS arm64 only, ad-hoc signed, and not notarized; rebuilding changes the ad-hoc signature, so macOS may ask again for TCC permissions. Local speech models require `uv`; weights are never bundled.
 - The bundled app needs Screen Recording and Accessibility permissions granted to AlterC itself before `scan`/`click_text`/pointer pick work inside the bundle.
 - Autonomous mode performs real clicks and typing without confirmation; use it on a screen you are watching and keep the Stop button handy.
 - The planner needs tool-calling support on the chosen OpenAI-compatible/Anthropic model. A plain text-only model can answer but cannot drive OS tools.

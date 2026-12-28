@@ -2,6 +2,14 @@
 
 Last updated: 2026-12-28. This is a working list, not a promise of dates.
 
+## Done in v0.2.5 (2026-12-28)
+
+- Performance: removed per-frame placeholder fade animation (it re-rendered the entire main app at 60 fps for 460 ms every 3.9 s, including large Report/Activity trees) and replaced it with a 4.2 s timer that only runs while the window is focused and idle. Replaced the infinite 60 fps PulseDot animation with a static accent dot. Window resizing and report layout remain event-driven.
+- Agent reliability: provider calls retry transient network/timeout/HTTP 408/429/5xx failures three times with backoff; a real `Failed` event now produces a clear failure report and saves history instead of showing the interim assistant plan as the answer. Tool output cap raised from 500 to 2200 chars and Activity lines from 96 to 140; permission hints are appended to failed UI tool results; MAX_STEPS raised 12 → 18 for multi-step tasks like adding a ServerBox snippet.
+- Tool fixes: `normalize_open_target` no longer turns `x-apple.systempreferences:` links into `https://x-...`; open_url passes system-preferences URLs through; new `open_settings` tool opens exact macOS panes (Appearance URL verified); new `set_appearance` tool switches light/dark via System Events with a clear Automation-permission fallback message. System prompt directs the planner to these tools.
+- Release packaging: `bundle_macos.sh` now also builds `dist/AlterC-<version>-macos-arm64.dmg` (drag-to-Applications), and `release_github.sh` publishes DMG + ZIP to GitHub Releases (`v0.2.5` release created with both assets).
+- Note: TCC permissions still reset whenever an ad-hoc signed bundle is rebuilt; Grant + Relaunch is required until a stable Developer ID/local signing identity is used.
+
 ## Done in v0.2.4 (2026-12-28)
 
 - UI rebuilt as a borderless, edge-to-edge **ink dock**: one solid rounded surface with zero outer border, margin or shadow; logo mark, multiline composer text, vermilion send, and ghost icon buttons share one capsule. Report/Activity/notice/context/running rows live inside the same dock as tonal blocks with no nested cards or borders; mini puck matches. Settings is flat and borderless: white/tonal sections on warm/dark canvas, no card borders/shadows, no sidebar divider.

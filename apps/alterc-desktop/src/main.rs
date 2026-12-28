@@ -20,10 +20,6 @@ use alterc_core::{
     detect_direction, estimate_lines, find_recipe, help_lines, normalize_open_target,
     parse_command, recipe_lines, recipe_list_lines, summarize,
 };
-use freya::animation::{
-    AnimNum, Ease, Function, OnChange, OnCreation, OnFinish, use_animation,
-    use_animation_with_dependencies,
-};
 use freya::prelude::*;
 use freya::sdk::use_track_watcher;
 use freya::winit::dpi::{LogicalSize, PhysicalPosition};
@@ -195,8 +191,8 @@ fn tool_lines(result: &str) -> Vec<String> {
     let lines: Vec<String> = result
         .lines()
         .filter(|l| !l.trim().is_empty())
-        .take(4)
-        .map(|l| sidecars::truncate(l.trim(), 96))
+        .take(5)
+        .map(|l| sidecars::truncate(l.trim(), 140))
         .collect();
     if lines.is_empty() {
         vec!["(no output)".to_owned()]
@@ -559,6 +555,26 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     entries.write().push(LogEntry::Assistant(
                         tr(lang, "Stopped.", "متوقف شد.", "تم الإيقاف.", "已停止。").to_owned(),
                     ));
+                    cancel_state.set(Arc::new(AtomicBool::new(false)));
+                    running.set(false);
+                    mini_state.set(false);
+                    details_state.set(false);
+                    result_state.set(true);
+                    notice_state.set(None);
+                }
+                AgentEvent::Failed(error) => {
+                    let message = format!(
+                        "{}\n\n{}",
+                        tr(
+                            lang,
+                            "Task failed before it could finish.",
+                            "کار قبل از اتمام متوقف شد.",
+                            "فشلت المهمة قبل أن تكتمل.",
+                            "任务未能完成。",
+                        ),
+                        error
+                    );
+                    entries.write().push(LogEntry::Assistant(message));
                     cancel_state.set(Arc::new(AtomicBool::new(false)));
                     running.set(false);
                     mini_state.set(false);
@@ -1293,13 +1309,19 @@ fn app() -> impl IntoElement {
         mini: use_state(|| false),
     };
 
-    // Rotating placeholder state: one shared ticker for Auto and locked languages.
+    // Rotating placeholder: a cheap timer swaps the text every few seconds.
+    // Per-frame fade animation was removed because it re-rendered the whole app
+    // at 60 fps and made the UI and agent work feel sluggish.
     let mut placeholder_idx = use_state(|| 0usize);
     let ph_handles = handles;
+    let is_focused = Platform::get().current_window().is_app_focused;
     use_hook(move || {
         spawn(async move {
             loop {
-                tokio::time::sleep(Duration::from_millis(3900)).await;
+                tokio::time::sleep(Duration::from_millis(4200)).await;
+                if !*is_focused.read() {
+                    continue;
+                }
                 let empty = ph_handles.command.read().trim().is_empty();
                 let busy = *ph_handles.running.read() || *ph_handles.mini.read();
                 if empty && !busy {
@@ -1317,15 +1339,6 @@ fn app() -> impl IntoElement {
         .copied()
         .unwrap_or("Ask a question…");
     let ph_lang = placeholder_lang(ph_phrase);
-    let ph_anim = use_animation_with_dependencies(&ph_index, |conf, _| {
-        conf.on_creation(OnCreation::Run);
-        conf.on_change(OnChange::Rerun);
-        AnimNum::new(0.0, 1.0)
-            .time(460)
-            .ease(Ease::Out)
-            .function(Function::Cubic)
-    });
-    let ph_t = ph_anim.get().value().clamp(0.0, 1.0);
 
     let text_now = handles.command.read().clone();
     let entries_now = handles.entries.read().clone();
@@ -1704,10 +1717,7 @@ fn app() -> impl IntoElement {
         .focus_border_fill(alpha(p.dock_bg, 0))
         .color(dock_fg)
         .placeholder(ph_phrase)
-        .placeholder_color(alpha(
-            dock_faint,
-            (0.24 + 0.76 * ph_t).clamp(0.0, 1.0).mul_add(255.0, 0.0) as u8,
-        ))
+        .placeholder_color(alpha(dock_faint, 185))
         .corner_radius(0.)
         .padding(Gaps::new(3., 0., 3., 0.))
         .text_align(align)
@@ -1969,21 +1979,17 @@ struct PulseDot {
 
 impl Component for PulseDot {
     fn render(&self) -> impl IntoElement {
-        let pulse = use_animation(|conf| {
-            conf.on_finish(OnFinish::reverse());
-            AnimNum::new(0.35, 1.0).time(780).ease(Ease::InOut)
-        });
-        let opacity = if self.active {
-            pulse.get().value().clamp(0.35, 1.0)
-        } else {
-            0.9
-        };
+        // Static accent dot: no infinite 60 fps animation while a task runs.
         rect()
             .width(Size::px(6.))
             .height(Size::px(6.))
             .corner_radius(3.)
-            .background(self.p.dock_accent)
-            .opacity(opacity)
+            .background(if self.active {
+                self.p.dock_accent
+            } else {
+                self.p.dock_accent
+            })
+            .opacity(0.92)
     }
 }
 

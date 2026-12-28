@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use crate::sidecars;
 
-pub const MAX_STEPS: usize = 12;
+pub const MAX_STEPS: usize = 18;
 
 #[derive(Clone, Debug)]
 pub struct ProviderRuntime {
@@ -34,6 +34,7 @@ pub enum AgentEvent {
         result: String,
     },
     Finished(String),
+    Failed(String),
     Stopped,
 }
 
@@ -99,6 +100,16 @@ pub fn tool_specs() -> Vec<ToolSpec> {
             name: "open_url".to_owned(),
             description: "Open an http(s) URL in the default browser.".to_owned(),
             parameters: obj(json!({"url": {"type":"string"}}), vec!["url"]),
+        },
+        ToolSpec {
+            name: "open_settings".to_owned(),
+            description: "Open a macOS System Settings pane directly. Use this instead of open_url for System Settings. Pane: appearance, screen_recording, accessibility, microphone, speech, privacy.".to_owned(),
+            parameters: obj(json!({"pane": {"type":"string","description":"appearance, screen_recording, accessibility, microphone, speech or privacy"}}), vec!["pane"]),
+        },
+        ToolSpec {
+            name: "set_appearance".to_owned(),
+            description: "Set macOS appearance to light or dark through System Events. Requires Automation permission for System Events; if it fails, call open_settings with pane=appearance and switch it with clicks.".to_owned(),
+            parameters: obj(json!({"mode": {"type":"string","enum":["light","dark"]}}), vec!["mode"]),
         },
         ToolSpec {
             name: "list_recipes".to_owned(),
@@ -184,10 +195,25 @@ fn dispatch_tool(name: &str, args: &Value) -> Result<String, String> {
         }
         "open_url" => {
             let url = str_arg(args, "url").ok_or("open_url requires url.")?;
+            if url.starts_with("x-apple.systempreferences:") {
+                sidecars::open_url(&url)?;
+                return Ok(format!("Opened System Settings URL {url}."));
+            }
             let target = alterc_core::normalize_open_target(&url)
                 .ok_or_else(|| format!("Not a valid http(s) URL: {url}"))?;
             sidecars::open_url(&target)?;
             Ok(format!("Opened {target} in the default browser."))
+        }
+        "open_settings" => {
+            let pane = str_arg(args, "pane").unwrap_or_else(|| "appearance".to_owned());
+            sidecars::open_settings_pane(&pane)?;
+            Ok(format!("Opened System Settings pane: {pane}."))
+        }
+        "set_appearance" => {
+            let mode =
+                str_arg(args, "mode").ok_or("set_appearance requires mode light or dark.")?;
+            sidecars::set_appearance(&mode)?;
+            Ok(format!("macOS appearance set to {mode}."))
         }
         "list_recipes" => {
             let mut lines = alterc_core::recipe_list_lines();
@@ -202,11 +228,33 @@ fn dispatch_tool(name: &str, args: &Value) -> Result<String, String> {
     }
 }
 
+/// Errors worth retrying automatically: connection resets, DNS hiccups,
+/// timeouts, rate limits and provider 5xx responses. Configuration mistakes
+/// (bad key, bad model, 4xx) fail immediately with their real message.
+fn is_retryable_error(err: &str) -> bool {
+    let lower = err.to_lowercase();
+    if lower.contains("network error calling") || lower.contains("error sending request") {
+        return true;
+    }
+    if lower.contains("timed out") || lower.contains("timeout") {
+        return true;
+    }
+    for code in [
+        "http 408", "http 429", "http 500", "http 502", "http 503", "http 504",
+    ] {
+        if lower.contains(code) {
+            return true;
+        }
+    }
+    false
+}
+
 pub fn system_prompt() -> String {
     "You are AlterC, an autonomous desktop command agent running on macOS. \
 The user gives you a goal in Persian or English. Plan briefly, then act through your tools to accomplish it on this Mac. \
 Do not ask the user for confirmation; you are authorized to run tools autonomously. \
 Prefer scan_window before acting on a window so you can see its elements; the scan header contains `id=<number>` which you can pass as window_id to click_text, type_text, press_key or wait_text. \
+For System Settings use open_settings (never open_url with x-apple links); to switch macOS light/dark try set_appearance first and fall back to open_settings pane=appearance if it is not permitted. \
 When the task is done, reply with a short summary of what happened (in the user's language). \
 If a tool fails (for example missing permissions), stop and explain clearly what failed and how to fix it. Keep replies concise."
         .to_owned()
@@ -254,20 +302,34 @@ pub async fn run_task<F: FnMut(AgentEvent)>(
             session_id: &session_id,
         };
         // Poll the in-flight request alongside the stop flag so pressing Stop
-        // during a slow provider call returns to the report promptly.
+        // during a slow provider call returns to the report promptly. Transient
+        // network/429/5xx failures are retried with a short backoff instead of
+        // aborting the whole task.
         let reply_result = {
-            let pending = alterc_llm::complete(&request);
-            tokio::pin!(pending);
+            let mut attempt = 0usize;
             loop {
-                tokio::select! {
-                    result = &mut pending => break result,
-                    _ = tokio::time::sleep(std::time::Duration::from_millis(200)) => {
-                        if cancel.load(Ordering::SeqCst) {
-                            emit(AgentEvent::Stopped);
-                            return;
+                attempt += 1;
+                let pending = alterc_llm::complete(&request);
+                tokio::pin!(pending);
+                let result = loop {
+                    tokio::select! {
+                        result = &mut pending => break result,
+                        _ = tokio::time::sleep(std::time::Duration::from_millis(200)) => {
+                            if cancel.load(Ordering::SeqCst) {
+                                emit(AgentEvent::Stopped);
+                                return;
+                            }
                         }
                     }
+                };
+                if let Err(err) = &result {
+                    if attempt < 3 && !cancel.load(Ordering::SeqCst) && is_retryable_error(err) {
+                        tokio::time::sleep(std::time::Duration::from_millis(700 * attempt as u64))
+                            .await;
+                        continue;
+                    }
                 }
+                break result;
             }
         };
         let reply: ModelReply = match reply_result {
@@ -276,8 +338,9 @@ pub async fn run_task<F: FnMut(AgentEvent)>(
                 emit(AgentEvent::ToolFinished {
                     name: "planner".to_owned(),
                     ok: false,
-                    result: err,
+                    result: err.clone(),
                 });
+                emit(AgentEvent::Failed(err));
                 return;
             }
         };
@@ -320,14 +383,26 @@ pub async fn run_task<F: FnMut(AgentEvent)>(
                     .await
                     .unwrap_or_else(|err| Err(format!("Tool task failed: {err}")));
 
-            let (ok, content) = match result {
+            let (ok, mut content) = match result {
                 Ok(text) => (true, text),
                 Err(err) => (false, err),
             };
+            if !ok
+                && matches!(
+                    call.name.as_str(),
+                    "scan_window" | "click_text" | "type_text" | "press_key" | "wait_text"
+                )
+            {
+                let hint = sidecars::permission_failure_hint();
+                if !hint.is_empty() {
+                    content.push('\n');
+                    content.push_str(&hint);
+                }
+            }
             emit(AgentEvent::ToolFinished {
                 name: call.name.clone(),
                 ok,
-                result: sidecars::truncate(content.trim(), 500),
+                result: sidecars::truncate(content.trim(), 2200),
             });
             turns.push(Turn::ToolResult {
                 tool_call_id: call.id,

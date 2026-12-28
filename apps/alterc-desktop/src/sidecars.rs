@@ -292,8 +292,63 @@ pub fn open_url(url: &str) -> Result<(), String> {
 }
 
 pub fn open_system_settings(anchor: &str) -> Result<(), String> {
-    let url = format!("x-apple.systempreferences:com.apple.preference.security?{anchor}");
+    let url = if anchor.eq_ignore_ascii_case("appearance") {
+        "x-apple.systempreferences:com.apple.Appearance-Settings.extension".to_owned()
+    } else {
+        format!("x-apple.systempreferences:com.apple.preference.security?{anchor}")
+    };
     open_url(&url)
+}
+
+/// Open one of the System Settings panes the planner knows about.
+pub fn open_settings_pane(pane: &str) -> Result<(), String> {
+    let key = pane
+        .trim()
+        .to_lowercase()
+        .replace('-', "_")
+        .replace(' ', "_");
+    match key.as_str() {
+        "appearance" | "theme" | "dark_mode" => open_system_settings("appearance"),
+        "screen_recording" | "screen_capture" => open_system_settings("Privacy_ScreenCapture"),
+        "accessibility" => open_system_settings("Privacy_Accessibility"),
+        "microphone" | "mic" => open_system_settings("Privacy_Microphone"),
+        "speech" | "speech_recognition" => open_system_settings("Privacy_SpeechRecognition"),
+        "privacy" => open_url("x-apple.systempreferences:com.apple.preference.security?Privacy"),
+        other => Err(format!(
+            "Unknown settings pane `{other}`. Use appearance, screen_recording, accessibility, microphone, speech or privacy."
+        )),
+    }
+}
+
+/// Switch macOS appearance using System Events. Returns a clear error if the
+/// Automation permission is not granted; the planner can fall back to
+/// open_settings pane=appearance in that case.
+pub fn set_appearance(mode: &str) -> Result<(), String> {
+    let dark = match mode.trim().to_lowercase().as_str() {
+        "light" => false,
+        "dark" => true,
+        other => {
+            return Err(format!(
+                "Unknown appearance mode `{other}`. Use light or dark."
+            ));
+        }
+    };
+    let script = format!(
+        "tell application \"System Events\" to tell appearance preferences to set dark mode to {}",
+        if dark { "true" } else { "false" }
+    );
+    let output = Command::new("/usr/bin/osascript")
+        .args(["-e", &script])
+        .output()
+        .map_err(|err| format!("Could not run osascript: {err}"))?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        let detail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        Err(format!(
+            "System Events refused the appearance change: {detail}. Grant Automation access to AlterC in System Settings → Privacy & Security → Automation, or use open_settings pane=appearance and click Light/Dark."
+        ))
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -491,4 +546,30 @@ pub fn pick_screen_region(output_path: &str) -> Result<(), String> {
 
 pub fn remove_file_quiet(path: &str) {
     let _ = fs::remove_file(path);
+}
+
+/// Short actionable hint appended to UI tool failures when macOS permissions are
+/// missing. Cheap enough to call only on failure paths.
+pub fn permission_failure_hint() -> String {
+    let status = system_status().unwrap_or_else(|_| serde_json::json!({}));
+    let screen = status
+        .get("screen_capture")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+    let ax = status
+        .get("accessibility")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+    let mut parts = Vec::new();
+    if !screen {
+        parts.push("Screen Recording is not granted: open Settings → Permissions → Grant Screen Recording, toggle AlterC in System Settings, then Relaunch AlterC.");
+    }
+    if !ax {
+        parts.push("Accessibility is not granted: open Settings → Permissions → Grant Accessibility and toggle AlterC in System Settings.");
+    }
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!("Permission hint: {}", parts.join(" "))
+    }
 }

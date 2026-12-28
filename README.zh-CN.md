@@ -6,7 +6,7 @@
 
 AlterC 目前处于 private preview。先支持 macOS，之后支持 Windows 和 Linux。
 
-## 当前仓库内容（v0.2.4）
+## 当前仓库内容（v0.2.5）
 
 | 部分 | 状态 |
 |---|---|
@@ -35,11 +35,11 @@ apps/alterc-desktop/scripts/bundle_macos.sh
 open dist/AlterC.app
 ```
 
-打包脚本编译 `alterc-desktop` 和 `alterc-mcp`、用 `swiftc` 编译 `alterc-system`、复制四个 sidecar 和检测器、生成图标、写入 `Info.plist`（`xyz.altermode.alterc`，包含麦克风和语音权限说明），并做 ad-hoc 签名。尚未 Developer ID 签名或 notarize。M1 8 GB 热缓存下 release 编译约 1m03s，产物约 34 MB `.app` 和 16 MB zip（`dist/AlterC-0.2.4-macos-arm64.zip`）。
+打包脚本编译 `alterc-desktop` 和 `alterc-mcp`、用 `swiftc` 编译 `alterc-system`、复制四个 sidecar 和检测器、生成图标、写入 `Info.plist`（`xyz.altermode.alterc`，包含麦克风和语音权限说明），并做 ad-hoc 签名。尚未 Developer ID 签名或 notarize。M1 8 GB 热缓存下 release 编译约 1m03s，产物约 34 MB `.app` 和 16 MB zip（`dist/AlterC-0.2.5-macos-arm64.zip`）。
 
-## 使用 v0.2.4
+## 使用 v0.2.5
 
-v0.2.4 更新：
+v0.2.5 更新：
 - 主窗口改为无边框、无外边距、无投影的单一实色墨色 dock（圆角胶囊）；Settings 改为无边框、无阴影的色调分区；移除散落的旧阴影和卡片描边。
 - 新增 آوا / tiny-ava v2 文字转语音模型（约 49MB，Persian + English，3 个声音），在 Voice 页的 SPEECH OUTPUT 列表安装/启用/移除；用 Use 开启后，完成的报告会本地朗读（波斯语 Parisa、英语 Maya）。
 - 修复 RTL 光标绘制位置（输入、删除、移动光标时字符不再错位跳动）；继续保留非拉丁键盘布局下 Cmd/Ctrl 快捷键的物理键映射修复。

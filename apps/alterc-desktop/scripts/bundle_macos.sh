@@ -164,10 +164,23 @@ ZIP="$DIST/AlterC-${VERSION}-macos-arm64.zip"
 rm -f "$ZIP"
 ditto -c -k --sequesterRsrc --keepParent "$BUNDLE" "$ZIP"
 
+echo "==> Building DMG"
+DMG="$DIST/AlterC-${VERSION}-macos-arm64.dmg"
+STAGE="$DIST/.dmg-stage"
+rm -rf "$STAGE" "$DMG"
+mkdir -p "$STAGE"
+cp -R "$BUNDLE" "$STAGE/AlterC.app"
+ln -s /Applications "$STAGE/Applications"
+hdiutil create -volname "AlterC ${VERSION}" -srcfolder "$STAGE" -ov -format UDZO -fs HFS+ "$DMG" >/dev/null
+rm -rf "$STAGE"
+hdiutil verify "$DMG" >/dev/null
+
 echo
 echo "Built:"
-du -sh "$BUNDLE" "$ZIP"
+du -sh "$BUNDLE" "$ZIP" "$DMG"
 echo "  $BUNDLE"
 echo "  $ZIP"
+echo "  $DMG"
 echo
 echo "Run:  open \"$BUNDLE\""
+echo "Ship: apps/alterc-desktop/scripts/release_github.sh"

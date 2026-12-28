@@ -1,6 +1,13 @@
 # AlterC v0.2 implementation checklist
 
-Status after v0.2.4 (borderless ink dock, borderless Settings, RTL caret fix, tiny-ava/آوا TTS in the voice catalog, permissions Grant flow, Ollama, layout-independent shortcuts). `[x]` means implemented and checked; notes call out anything that still needs a manual permission test.
+Status after v0.2.5 (performance cleanup: no 60 fps idle/running re-renders; agent retries, Failed reports, permission hints, open_settings/set_appearance tool fixes; plus v0.2.4 dock, RTL caret, tiny-ava/آوا, permissions Grant flow, Ollama). `[x]` means implemented and checked; notes call out anything that still needs a manual permission test.
+
+## v0.2.5 additions
+- [x] Removed continuous placeholder fade and PulseDot animations; placeholder timer pauses when unfocused/busy
+- [x] Retry transient provider network/429/5xx errors with backoff; Failed event with full error report; tool output/activity truncation raised; permission hints on failed UI tools; MAX_STEPS 18
+- [x] open_url system-preferences scheme fix; open_settings and set_appearance tools; Appearance pane URL verified
+- [ ] Re-grant TCC after this ad-hoc rebuild and retest ServerBox snippet task with real provider
+- [ ] Long-term stable signing (Developer ID or local identity) so TCC survives rebuilds
 
 ## v0.2.4 additions
 - [x] Borderless shadowless ink dock; no window margin; report/activity/notice live in same surface as tonal blocks; Settings cards/sidebar divider/shadows removed
