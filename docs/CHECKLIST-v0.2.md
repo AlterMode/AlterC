@@ -1,6 +1,6 @@
 # AlterC v0.2 implementation checklist
 
-Status at the end of this build. `[x]` means implemented and checked; notes call out anything that still needs a manual permission test.
+Status after v0.2.1 fixes (free-text routing, hide main while Settings is open, direct TCC checks + Relaunch button, dedicated transcription provider, minimal floating UI). `[x]` means implemented and checked; notes call out anything that still needs a manual permission test.
 
 ## Foundation
 - [x] Workspace deps and crates for config, direction detection, and LLM providers (`crates/core`, `crates/llm`)

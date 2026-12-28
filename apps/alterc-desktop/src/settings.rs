@@ -48,19 +48,30 @@ impl Section {
     }
 }
 
-pub fn open_settings_window() {
+pub fn open_settings_window(main_window_id: freya::winit::window::WindowId) {
     if SETTINGS_OPEN.swap(true, Ordering::SeqCst) {
+        Platform::get().with_window(main_window_id, |window| {
+            window.set_visible(true);
+            window.focus_window();
+        });
         return;
     }
+    // A settings window replaces the panel on screen; the main window is hidden
+    // until Settings closes so the two never overlap.
+    Platform::get().with_window(main_window_id, |window| window.set_visible(false));
     spawn(async move {
         let _ = Platform::get()
             .launch_window(
                 WindowConfig::new(settings_app)
                     .with_title("AlterC Settings")
-                    .with_size(920., 660.)
-                    .with_min_size(800., 540.)
-                    .with_on_close(|_, _| {
+                    .with_size(880., 620.)
+                    .with_min_size(760., 500.)
+                    .with_on_close(move |_, _| {
                         SETTINGS_OPEN.store(false, Ordering::SeqCst);
+                        Platform::get().with_window(main_window_id, |window| {
+                            window.set_visible(true);
+                            window.focus_window();
+                        });
                         CloseDecision::Close
                     }),
             )
@@ -86,14 +97,18 @@ fn settings_app() -> impl IntoElement {
         .content(Content::Flex)
         .background(p.bg)
         .color(p.text)
-        .font_family("Avenir Next")
-        .font_size(14.)
+        .font_family("Helvetica Neue")
+        .font_size(13.)
         .child(
             rect()
-                .width(Size::px(212.))
+                .width(Size::px(188.))
                 .height(Size::fill())
-                .background(p.surface)
-                .padding(Gaps::new(20., 14., 16., 14.))
+                .background(if p.dark {
+                    (17, 19, 22)
+                } else {
+                    (239, 240, 237)
+                })
+                .padding(Gaps::new(14., 10., 12., 10.))
                 .spacing(4.)
                 .child(
                     rect()
@@ -102,22 +117,50 @@ fn settings_app() -> impl IntoElement {
                         .child(
                             label()
                                 .text("AlterC")
-                                .font_size(20.)
+                                .font_size(14.)
                                 .font_weight(FontWeight::BOLD)
                                 .color(p.text),
                         )
-                        .child(label().text("Settings").font_size(12.).color(p.faint)),
+                        .child(label().text("Settings").font_size(11.).color(p.faint)),
                 )
                 .children(Section::ALL.into_iter().map(|item| {
                     let selected = item == active;
                     Button::new()
                         .flat()
-                        .background(if selected { p.accent_soft } else { p.surface })
-                        .hover_background(p.surface_2)
-                        .border_fill(if selected { p.accent_soft } else { p.surface })
-                        .corner_radius(8.)
+                        .background(if selected {
+                            if p.dark {
+                                (40, 44, 50)
+                            } else {
+                                (224, 227, 223)
+                            }
+                        } else {
+                            if p.dark {
+                                (17, 19, 22)
+                            } else {
+                                (239, 240, 237)
+                            }
+                        })
+                        .hover_background(if p.dark {
+                            (29, 32, 37)
+                        } else {
+                            (231, 233, 229)
+                        })
+                        .border_fill(if selected {
+                            if p.dark {
+                                (40, 44, 50)
+                            } else {
+                                (224, 227, 223)
+                            }
+                        } else {
+                            if p.dark {
+                                (17, 19, 22)
+                            } else {
+                                (239, 240, 237)
+                            }
+                        })
+                        .corner_radius(7.)
                         .width(Size::fill())
-                        .height(Size::px(36.))
+                        .height(Size::px(32.))
                         .padding(Gaps::new(0., 10., 0., 10.))
                         .on_press(move |_| section.set(item))
                         .child(
@@ -167,7 +210,7 @@ fn settings_app() -> impl IntoElement {
                 .child(
                     rect()
                         .width(Size::fill())
-                        .padding(Gaps::new(28., 30., 28., 30.))
+                        .padding(Gaps::new(24., 26., 24., 26.))
                         .child(section_view(active, &config, p)),
                 ),
         )
@@ -313,9 +356,9 @@ fn card(p: Palette) -> Rect {
         .width(Size::fill())
         .background(p.surface)
         .border(Border::new().width(1.).fill(p.border))
-        .corner_radius(12.)
-        .padding(Gaps::new(16., 18., 16., 18.))
-        .spacing(10.)
+        .corner_radius(10.)
+        .padding(Gaps::new(12., 14., 12., 14.))
+        .spacing(8.)
 }
 
 fn settings_input(state: State<String>, placeholder: &'static str, p: Palette) -> Input {
@@ -323,7 +366,7 @@ fn settings_input(state: State<String>, placeholder: &'static str, p: Palette) -
         .placeholder(placeholder)
         .flat()
         .width(Size::fill())
-        .height(Size::px(38.))
+        .height(Size::px(34.))
         .background(p.surface_2)
         .focus_background(p.surface_2)
         .border_fill(p.border)
@@ -345,9 +388,9 @@ fn pill_button(
         .background(if selected { p.accent } else { p.surface_2 })
         .hover_background(if selected { p.accent } else { p.border })
         .border_fill(if selected { p.accent } else { p.border })
-        .corner_radius(16.)
-        .height(Size::px(32.))
-        .padding(Gaps::new(0., 14., 0., 14.))
+        .corner_radius(14.)
+        .height(Size::px(28.))
+        .padding(Gaps::new(0., 12., 0., 12.))
         .on_press(on_press)
         .child(
             label()
@@ -378,9 +421,9 @@ fn action_button(
         .background(bg)
         .hover_background(hover)
         .border_fill(bg)
-        .corner_radius(8.)
-        .height(Size::px(34.))
-        .padding(Gaps::new(0., 14., 0., 14.))
+        .corner_radius(7.)
+        .height(Size::px(30.))
+        .padding(Gaps::new(0., 12., 0., 12.))
         .on_press(on_press)
         .child(
             label()
@@ -419,7 +462,7 @@ fn general_section(config: &AppConfig, p: Palette) -> Rect {
         .child(section_header("General", "Appearance and how AlterC starts on this Mac.", p))
         .child(
             card(p)
-                .child(label().text("Appearance").font_size(15.).font_weight(FontWeight::BOLD).color(p.text))
+                .child(label().text("Appearance").font_size(13.5).font_weight(FontWeight::BOLD).color(p.text))
                 .child(
                     rect()
                         .horizontal()
@@ -445,7 +488,7 @@ fn general_section(config: &AppConfig, p: Palette) -> Rect {
                         .child(
                             rect()
                                 .spacing(3.)
-                                .child(label().text("Launch at login").font_size(15.).font_weight(FontWeight::BOLD).color(p.text))
+                                .child(label().text("Launch at login").font_size(13.5).font_weight(FontWeight::BOLD).color(p.text))
                                 .child(label().text("Starts AlterC when you sign in. It writes ~/Library/LaunchAgents/xyz.altermode.alterc.plist.").font_size(12.5).color(p.muted).max_width(Size::px(520.))),
                         )
                         .child(pill_button(if launch_enabled { "On" } else { "Off" }, launch_enabled, p, move |_| {
@@ -466,7 +509,7 @@ fn general_section(config: &AppConfig, p: Palette) -> Rect {
         )
         .child(
             card(p)
-                .child(label().text("Composer").font_size(15.).font_weight(FontWeight::BOLD).color(p.text))
+                .child(label().text("Composer").font_size(13.5).font_weight(FontWeight::BOLD).color(p.text))
                 .child(label().text("Enter sends a prompt, Shift+Enter adds a new line, and Persian/Arabic text aligns right automatically. The composer grows up to six lines and the panel widens while you type or add model/voice controls.").font_size(12.5).color(p.muted)),
         )
 }
@@ -663,7 +706,14 @@ impl Component for ProviderEditor {
                     let model_value = model_for_test.read().clone();
                     let typed_key = key_for_test.read().clone();
                     let key = if typed_key.trim().is_empty() {
-                        config_store::keychain_get(&id_t)
+                        match config_store::keychain_get(&id_t) {
+                            Ok(Some(key)) => Some(key),
+                            Ok(None) => None,
+                            Err(err) => {
+                                status_for_test.set(Some((false, format!("Keychain: {err}"))));
+                                return;
+                            }
+                        }
                     } else {
                         Some(typed_key)
                     };
@@ -777,7 +827,7 @@ fn voice_section(config: &AppConfig, p: Palette) -> Rect {
         ))
         .child(
             card(p)
-                .child(label().text("Engine").font_size(15.).font_weight(FontWeight::BOLD).color(p.text))
+                .child(label().text("Engine").font_size(13.5).font_weight(FontWeight::BOLD).color(p.text))
                 .child(
                     rect()
                         .horizontal()
@@ -789,8 +839,8 @@ fn voice_section(config: &AppConfig, p: Palette) -> Rect {
                             })
                         })),
                 )
-                .child(label().text("Auto uses Apple Speech when the selected language is supported on this Mac; otherwise it records a WAV and transcribes through the active OpenAI-compatible provider (models such as whisper-1).").font_size(12.5).color(p.muted))
-                .child(label().text("Language").font_size(15.).font_weight(FontWeight::BOLD).color(p.text))
+                .child(label().text("Auto uses Apple Speech when the selected language is supported on this Mac. For unsupported locales (Persian on this macOS), choose Cloud transcription explicitly below.").font_size(12.5).color(p.muted))
+                .child(label().text("Language").font_size(13.5).font_weight(FontWeight::BOLD).color(p.text))
                 .child(
                     rect()
                         .horizontal()
@@ -807,7 +857,21 @@ fn voice_section(config: &AppConfig, p: Palette) -> Rect {
         )
         .child(
             card(p)
-                .child(label().text("Cloud transcription model").font_size(15.).font_weight(FontWeight::BOLD).color(p.text))
+                .child(label().text("Cloud transcription provider").font_size(13.5).font_weight(FontWeight::BOLD).color(p.text))
+                .child(
+                    rect()
+                        .horizontal()
+                        .spacing(6.)
+                        .children(config.providers.iter().map(|provider| {
+                            let selected = provider.id == config.voice.cloud_provider;
+                            let id = provider.id.clone();
+                            pill_button(&provider.label, selected, p, move |_| {
+                                let value = id.clone();
+                                config_store::update(move |cfg| cfg.voice.cloud_provider = value.clone());
+                            })
+                        })),
+                )
+                .child(label().text("Cloud transcription model").font_size(13.5).font_weight(FontWeight::BOLD).color(p.text))
                 .child(
                     rect()
                         .horizontal()
@@ -823,7 +887,7 @@ fn voice_section(config: &AppConfig, p: Palette) -> Rect {
                             config_store::update(move |cfg| cfg.voice.cloud_model = value.clone());
                         })),
                 )
-                .child(label().text("Uses the active OpenAI-compatible provider's base URL and API key with POST /audio/transcriptions. Anthropic-only providers do not offer this endpoint; switch to an OpenAI-compatible provider or a custom endpoint for Persian cloud transcription.").font_size(12.5).color(p.muted)),
+                .child(label().text("Independent from the planner: uses this provider's own Base URL and Keychain key with POST /audio/transcriptions. Pick an audio-capable OpenAI-compatible provider (for example OpenAI with whisper-1).").font_size(12.5).color(p.muted)),
         )
         .child(
             card(p)
@@ -833,7 +897,7 @@ fn voice_section(config: &AppConfig, p: Palette) -> Rect {
                         .width(Size::fill())
                         .main_align(Alignment::SpaceBetween)
                         .cross_align(Alignment::Center)
-                        .child(label().text("Apple Speech on this Mac").font_size(15.).font_weight(FontWeight::BOLD).color(p.text))
+                        .child(label().text("Apple Speech on this Mac").font_size(13.5).font_weight(FontWeight::BOLD).color(p.text))
                         .child(action_button("Refresh", false, p, move |_| {
                             status.set(sidecars::system_status().unwrap_or_else(|err| json!({"error": err})));
                         })),
@@ -868,12 +932,14 @@ fn permissions_section(p: Palette) -> Rect {
         3 => "Granted",
         2 => "Denied",
         1 => "Restricted",
+        -1 => "Unknown",
         _ => "Not requested yet",
     };
     let speech_label = match speech_raw {
         3 => "Granted",
         2 => "Restricted",
         1 => "Denied",
+        -1 => "Unknown",
         _ => "Not requested yet",
     };
 
@@ -917,7 +983,7 @@ fn permissions_section(p: Palette) -> Rect {
         .spacing(16.)
         .child(section_header(
             "Permissions & Safety",
-            "Live macOS permission checks. Changes may require quitting and reopening AlterC.",
+            "Live checks run in AlterC.app itself. macOS applies Screen Recording and Accessibility changes to this app after it is relaunched.",
             p,
         ))
         .child(
@@ -926,10 +992,27 @@ fn permissions_section(p: Palette) -> Rect {
                 .width(Size::fill())
                 .main_align(Alignment::SpaceBetween)
                 .cross_align(Alignment::Center)
-                .child(label().text("Status").font_size(12.).color(p.muted))
-                .child(action_button("Refresh", false, p, move |_| {
-                    status.set(sidecars::system_status().unwrap_or_else(|err| json!({"error": err})));
-                })),
+                .child(
+                    label()
+                        .text(if value.get("helper_missing").and_then(Value::as_bool).unwrap_or(false) {
+                            "Voice helper missing from this build — microphone/speech status unavailable."
+                        } else {
+                            "Screen Recording & Accessibility are checked directly in this window."
+                        })
+                        .font_size(11.5)
+                        .color(p.faint),
+                )
+                .child(
+                    rect()
+                        .horizontal()
+                        .spacing(6.)
+                        .child(action_button("Refresh", false, p, move |_| {
+                            status.set(sidecars::system_status().unwrap_or_else(|err| json!({"error": err})));
+                        }))
+                        .child(action_button("Relaunch AlterC", true, p, move |_| {
+                            let _ = sidecars::relaunch_current_bundle();
+                        })),
+                ),
         )
         .child(row("Screen Recording", &permission_word_ok(screen, p), screen, "Privacy_ScreenCapture"))
         .child(row("Accessibility", &permission_word_ok(ax, p), ax, "Privacy_Accessibility"))
@@ -937,7 +1020,7 @@ fn permissions_section(p: Palette) -> Rect {
         .child(row("Speech Recognition", speech_label, speech_raw == 3, "Privacy_SpeechRecognition"))
         .child(
             card(p)
-                .child(label().text("Autonomy").font_size(15.).font_weight(FontWeight::BOLD).color(p.text))
+                .child(label().text("Autonomy").font_size(13.5).font_weight(FontWeight::BOLD).color(p.text))
                 .child(label().text("Fully autonomous. After you send a prompt, AlterC's planner calls tools directly without per-step confirmation. Press the stop button in the composer to interrupt after the current action; permission failures stop the run and appear in the session log.").font_size(12.5).color(p.muted)),
         )
 }
@@ -990,7 +1073,7 @@ fn mcp_section(config: &AppConfig, p: Palette) -> Rect {
                         .child(
                             rect()
                                 .spacing(3.)
-                                .child(label().text("Enable MCP server").font_size(15.).font_weight(FontWeight::BOLD).color(p.text))
+                                .child(label().text("Enable MCP server").font_size(13.5).font_weight(FontWeight::BOLD).color(p.text))
                                 .child(label().text(if enabled { "Enabled — alterc-mcp answers initialize/tools/list/tools/call." } else { "Disabled — harnesses get a clear refusal until this is on." }).font_size(12.5).color(if enabled { p.success } else { p.muted })),
                         )
                         .child(pill_button(if enabled { "On" } else { "Off" }, enabled, p, move |_| {
@@ -1006,7 +1089,7 @@ fn mcp_section(config: &AppConfig, p: Palette) -> Rect {
                         .width(Size::fill())
                         .main_align(Alignment::SpaceBetween)
                         .cross_align(Alignment::Center)
-                        .child(label().text("Harness configuration").font_size(15.).font_weight(FontWeight::BOLD).color(p.text))
+                        .child(label().text("Harness configuration").font_size(13.5).font_weight(FontWeight::BOLD).color(p.text))
                         .child(action_button(if *copied.read() { "Copied" } else { "Copy JSON" }, false, p, move |_| {
                             let _ = sidecars::copy_to_clipboard(&snippet_for_copy);
                             copied.set(true);
@@ -1042,7 +1125,7 @@ fn privacy_section(config: &AppConfig, p: Palette) -> Rect {
                 .child(
                     rect()
                         .spacing(3.)
-                        .child(label().text("Save local session history").font_size(15.).font_weight(FontWeight::BOLD).color(p.text))
+                        .child(label().text("Save local session history").font_size(13.5).font_weight(FontWeight::BOLD).color(p.text))
                         .child(label().text("Stores prompts, assistant replies, and tool summaries locally. Nothing is uploaded.").font_size(12.5).color(p.muted)),
                 )
                 .child(pill_button(if save { "On" } else { "Off" }, save, p, move |_| {
@@ -1090,7 +1173,7 @@ fn privacy_section(config: &AppConfig, p: Palette) -> Rect {
         .child(card_el)
         .child(
             card(p)
-                .child(label().text("Other data").font_size(15.).font_weight(FontWeight::BOLD).color(p.text))
+                .child(label().text("Other data").font_size(13.5).font_weight(FontWeight::BOLD).color(p.text))
                 .child(label().text(format!("Config: {}/config.json  ·  Secrets: macOS Keychain service xyz.altermode.alterc  ·  No telemetry, no cookies, no auto model downloads.", data_path)).font_size(12.5).color(p.muted)),
         )
 }
@@ -1113,7 +1196,7 @@ fn about_section(_config: &AppConfig, p: Palette) -> Rect {
         )
         .child(
             card(p)
-                .child(label().text("Links").font_size(15.).font_weight(FontWeight::BOLD).color(p.text))
+                .child(label().text("Links").font_size(13.5).font_weight(FontWeight::BOLD).color(p.text))
                 .child(
                     rect()
                         .horizontal()
@@ -1140,7 +1223,7 @@ fn about_section(_config: &AppConfig, p: Palette) -> Rect {
                         .child(
                             rect()
                                 .spacing(3.)
-                                .child(label().text("Quit AlterC").font_size(15.).font_weight(FontWeight::BOLD).color(p.text))
+                                .child(label().text("Quit AlterC").font_size(13.5).font_weight(FontWeight::BOLD).color(p.text))
                                 .child(label().text("Closes all AlterC windows and exits the app.").font_size(12.5).color(p.muted)),
                         )
                         .child(action_button("Quit", false, p, |_| {

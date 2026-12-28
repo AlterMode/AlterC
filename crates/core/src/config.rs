@@ -88,6 +88,8 @@ pub struct VoiceConfig {
     pub engine: VoiceEngine,
     /// Model name sent to an OpenAI-compatible `/audio/transcriptions` endpoint.
     pub cloud_model: String,
+    /// Provider id used for cloud transcription (independent from the planner).
+    pub cloud_provider: String,
 }
 
 impl Default for VoiceConfig {
@@ -96,6 +98,7 @@ impl Default for VoiceConfig {
             language: "auto".to_owned(),
             engine: VoiceEngine::Auto,
             cloud_model: "whisper-1".to_owned(),
+            cloud_provider: "openai".to_owned(),
         }
     }
 }

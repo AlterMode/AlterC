@@ -1,4 +1,4 @@
-//! AlterC v0.2 — minimal floating command panel.
+//! AlterC v0.2 — minimal floating command panel (Figma/OpenSkydive-inspired).
 
 mod agent;
 mod config_store;
@@ -16,7 +16,6 @@ use alterc_core::{
     find_recipe, help_lines, normalize_open_target, parse_command, recipe_lines, recipe_list_lines,
     summarize,
 };
-use freya::borderless::BorderlessPlugin;
 use freya::prelude::*;
 use freya::sdk::use_track_watcher;
 use freya::winit::dpi::{LogicalSize, PhysicalPosition};
@@ -25,10 +24,9 @@ use keyboard_types::{Key, Modifiers, NamedKey};
 use palette::{Palette, alpha, palette};
 use serde_json::Value;
 
-const IDLE_WIDTH: f64 = 690.0;
-const ACTIVE_WIDTH: f64 = 800.0;
-const PANEL_PAD: f32 = 14.0;
-const TOP_ROW_H: f32 = 46.0;
+const IDLE_WIDTH: f64 = 640.0;
+const ACTIVE_WIDTH: f64 = 760.0;
+const MARGIN: f32 = 10.0;
 
 fn main() {
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -39,29 +37,27 @@ fn main() {
     config_store::init();
 
     launch(
-        LaunchConfig::new()
-            .with_plugin(BorderlessPlugin::new().with_corner_radius(20.))
-            .with_window(
-                WindowConfig::new(app)
-                    .with_title("AlterC")
-                    .with_size(IDLE_WIDTH, 74.)
-                    .with_decorations(false)
-                    .with_transparency(true)
-                    .with_background(Color::TRANSPARENT)
-                    .with_window_attributes(|attrs, _| {
-                        attrs.with_window_level(WindowLevel::AlwaysOnTop)
-                    })
-                    .with_window_handle(|window| {
-                        if let Some(monitor) = window.current_monitor() {
-                            let scale = monitor.scale_factor();
-                            let size = monitor.size();
-                            let width = IDLE_WIDTH * scale;
-                            let x = ((size.width as f64 - width) / 2.0).max(0.0);
-                            let y = (size.height as f64 * 0.16).max(48.0 * scale);
-                            window.set_outer_position(PhysicalPosition::new(x as i32, y as i32));
-                        }
-                    }),
-            ),
+        LaunchConfig::new().with_window(
+            WindowConfig::new(app)
+                .with_title("AlterC")
+                .with_size(IDLE_WIDTH, 66.)
+                .with_decorations(false)
+                .with_transparency(true)
+                .with_background(Color::TRANSPARENT)
+                .with_window_attributes(|attrs, _| {
+                    attrs.with_window_level(WindowLevel::AlwaysOnTop)
+                })
+                .with_window_handle(|window| {
+                    if let Some(monitor) = window.current_monitor() {
+                        let scale = monitor.scale_factor();
+                        let size = monitor.size();
+                        let width = IDLE_WIDTH * scale;
+                        let x = ((size.width as f64 - width) / 2.0).max(0.0);
+                        let y = (size.height as f64 * 0.15).max(48.0 * scale);
+                        window.set_outer_position(PhysicalPosition::new(x as i32, y as i32));
+                    }
+                }),
+        ),
     );
 }
 
@@ -110,7 +106,7 @@ fn tool_lines(result: &str) -> Vec<String> {
         .lines()
         .filter(|l| !l.trim().is_empty())
         .take(4)
-        .map(|l| sidecars::truncate(l.trim(), 100))
+        .map(|l| sidecars::truncate(l.trim(), 96))
         .collect();
     if lines.is_empty() {
         vec!["(no output)".to_owned()]
@@ -119,34 +115,33 @@ fn tool_lines(result: &str) -> Vec<String> {
     }
 }
 
-fn log_entry_height(entry: &LogEntry) -> f32 {
-    match entry {
-        LogEntry::User(text) => 32.0 + (text.chars().count() as f32 / 74.0).ceil() * 18.0,
-        LogEntry::Assistant(text) => 28.0 + (text.chars().count() as f32 / 82.0).ceil() * 17.0,
-        LogEntry::Tool { result, .. } => match result {
-            None => 26.0,
-            Some((_, lines)) => 26.0 + lines.len() as f32 * 15.0,
-        },
-    }
-}
-
 fn log_scroll_height(entries: &[LogEntry]) -> f32 {
     if entries.is_empty() {
-        36.0
+        34.0
     } else {
-        let total: f32 = entries.iter().map(log_entry_height).sum();
-        total.clamp(72.0, 300.0)
+        let mut total = 0.0;
+        for entry in entries {
+            total += match entry {
+                LogEntry::User(text) => 20.0 + (text.chars().count() as f32 / 76.0).ceil() * 18.0,
+                LogEntry::Assistant(text) => {
+                    18.0 + (text.chars().count() as f32 / 84.0).ceil() * 17.0
+                }
+                LogEntry::Tool { result, .. } => match result {
+                    None => 20.0,
+                    Some((_, lines)) => 20.0 + lines.len() as f32 * 15.0,
+                },
+            };
+        }
+        total.clamp(44.0, 300.0)
     }
 }
 
 fn menu_height(menu: Menu, provider_count: usize) -> f32 {
     match menu {
-        Menu::Model => 16.0 + provider_count as f32 * 38.0 + 33.0,
-        Menu::Voice => 16.0 + 3.0 * 34.0 + 3.0 * 34.0 + 18.0,
+        Menu::Model => 14.0 + provider_count as f32 * 32.0 + 32.0,
+        Menu::Voice => 14.0 + 3.0 * 32.0 + 3.0 * 32.0 + 16.0,
     }
 }
-
-// --- Window sizing -----------------------------------------------------------
 
 fn resize_window(width: f64, height: f64) {
     Platform::get().with_window(Platform::window_id(), move |window| {
@@ -165,14 +160,15 @@ fn resize_window(width: f64, height: f64) {
     });
 }
 
-fn top_row_height(text: &str) -> f32 {
-    let lines = estimate_lines(text, 46).min(6) as f32;
-    let input_height = if text.trim().is_empty() {
-        34.0
+fn composer_metrics(text: &str) -> (f32, f32) {
+    let lines = estimate_lines(text, 44).min(6);
+    let input_h = if text.trim().is_empty() {
+        30.0
     } else {
-        (lines * 22.0 + 8.0).max(36.0)
+        20.0 * lines as f32 + 8.0
     };
-    (input_height + 8.0).max(TOP_ROW_H)
+    let capsule_h = (input_h + 14.0).max(46.0);
+    (input_h, capsule_h)
 }
 
 fn desired_window_size(
@@ -188,43 +184,55 @@ fn desired_window_size(
     let typing = !text.trim().is_empty();
     let active = typing || session_open || active_extra || menu.is_some() || notice || context;
     let width = if active { ACTIVE_WIDTH } else { IDLE_WIDTH };
-    let row_h = top_row_height(text);
-    let mut height = PANEL_PAD * 2.0 + row_h;
-    let show_secondary =
-        active_extra || typing || session_open || menu.is_some() || notice || context;
+    let (_, capsule_h) = composer_metrics(text);
+    let row_h = capsule_h.max(44.0);
+    let show_secondary = active || menu.is_some() || notice || context;
+    let mut height = MARGIN * 2.0 + row_h;
     if show_secondary {
-        height += 8.0 + 34.0;
+        height += 6.0 + 30.0;
     }
     if notice {
-        height += 8.0 + 32.0;
+        height += 3.0 + 20.0;
     }
     if let Some(menu) = menu {
-        height += 8.0 + menu_height(menu, provider_count);
+        height += 6.0 + menu_height(menu, provider_count);
     }
     if session_open {
-        height += 10.0 + 42.0 + log_scroll_height(entries);
+        height += 8.0 + 12.0 + 14.0 + log_scroll_height(entries);
     }
-    (width, height.clamp(74.0, 760.0) as f64)
+    (width, height.clamp(66.0, 760.0) as f64)
 }
 
 // --- Submission --------------------------------------------------------------
 
 fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConfig) {
     let prompt = raw.trim().to_owned();
-    if prompt.is_empty() {
-        return;
-    }
-    if *handles.running.read() {
+    if prompt.is_empty() || *handles.running.read() {
         return;
     }
 
-    // Deterministic local commands stay instant and work without a model.
-    match parse_command(&prompt) {
-        Command::Help
-        | Command::About
-        | Command::Recipe { .. }
-        | Command::Open { .. }
-        | Command::Scan { .. } => {
+    let provider = config.active_provider().cloned();
+    let key_result = provider
+        .as_ref()
+        .map(|p| config_store::keychain_get(&p.id))
+        .unwrap_or(Ok(None));
+    let provider_ready = match (&provider, &key_result) {
+        (Some(p), Ok(Some(_))) => !p.base_url.trim().is_empty() && !p.model.trim().is_empty(),
+        _ => false,
+    };
+
+    // With a ready planner, every prompt goes to the model so natural language
+    // ("open digikala and find adidas shoes") is never hijacked by a local parser.
+    if !provider_ready {
+        let local = parse_command(&prompt);
+        if matches!(
+            local,
+            Command::Help
+                | Command::About
+                | Command::Recipe { .. }
+                | Command::Open { .. }
+                | Command::Scan { .. }
+        ) {
             handles.command.set(String::new());
             handles.session_open.set(true);
             handles.menu.set(None);
@@ -232,38 +240,55 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
             run_local_command(prompt, handles);
             return;
         }
-        _ => {}
+        let text = match (&provider, &key_result) {
+            (None, _) => "No planner selected. Open Settings → Models & Providers.",
+            (Some(_), Ok(None)) => {
+                "No API key stored for this planner. Open Settings → Models & Providers, paste the key and press Save."
+            }
+            (Some(_), Err(err)) => {
+                handles.notice.set(Some(Notice {
+                    ok: false,
+                    text: format!("Keychain: {err}"),
+                }));
+                return;
+            }
+            (Some(p), _) => {
+                handles.command.set(prompt);
+                handles.notice.set(Some(Notice {
+                    ok: false,
+                    text: format!("{} needs a Base URL and Model. Open Settings.", p.label),
+                }));
+                return;
+            }
+        };
+        handles.command.set(prompt);
+        handles.notice.set(Some(Notice {
+            ok: false,
+            text: text.to_owned(),
+        }));
+        return;
     }
 
-    // Everything else goes to the configured planner model.
-    let Some(provider) = config.active_provider().cloned() else {
-        handles.notice.set(Some(Notice {
-            ok: false,
-            text: "No planner selected. Open Settings → Models & Providers.".to_owned(),
-        }));
-        return;
-    };
-    if provider.base_url.trim().is_empty() || provider.model.trim().is_empty() {
-        handles.notice.set(Some(Notice {
-            ok: false,
-            text: format!(
-                "{} is missing a base URL or model. Open Settings.",
-                provider.label
-            ),
-        }));
-        handles.command.set(prompt);
-        return;
-    }
-    let Some(api_key) = config_store::keychain_get(&provider.id) else {
-        handles.notice.set(Some(Notice {
-            ok: false,
-            text: format!(
-                "{} has no API key yet. Add one in Settings → Models & Providers.",
-                provider.label
-            ),
-        }));
-        handles.command.set(prompt);
-        return;
+    let provider = provider.expect("provider ready");
+    let api_key = match config_store::keychain_get(&provider.id) {
+        Ok(Some(key)) => key,
+        Ok(None) => {
+            handles.command.set(prompt);
+            handles.notice.set(Some(Notice {
+                ok: false,
+                text: "No API key stored for this planner. Open Settings → Models & Providers."
+                    .to_owned(),
+            }));
+            return;
+        }
+        Err(err) => {
+            handles.command.set(prompt);
+            handles.notice.set(Some(Notice {
+                ok: false,
+                text: format!("Keychain error: {err}"),
+            }));
+            return;
+        }
     };
 
     handles.command.set(String::new());
@@ -274,11 +299,6 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
     handles.context.set(None);
 
     handles.entries.write().push(LogEntry::User(prompt.clone()));
-    handles.entries.write().push(LogEntry::Assistant(format!(
-        "Thinking with {} · {}…",
-        provider.label, provider.model
-    )));
-
     let cancel_flag = Arc::new(AtomicBool::new(false));
     handles.cancel.set(cancel_flag.clone());
     handles.running.set(true);
@@ -286,16 +306,10 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
     let runtime = ProviderRuntime { provider, api_key };
     let mut entries = handles.entries;
     let mut running = handles.running;
-    let session_open = handles.session_open;
     let mut cancel_state = handles.cancel;
     let prompt_for_task = prompt.clone();
 
     spawn(async move {
-        // Replace the transient "Thinking" entry once the task starts producing events.
-        if matches!(entries.read().last(), Some(LogEntry::Assistant(t)) if t.starts_with("Thinking with "))
-        {
-            entries.write().pop();
-        }
         agent::run_task(
             &runtime,
             &prompt_for_task,
@@ -303,18 +317,13 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
             cancel_flag.clone(),
             move |event| match event {
                 AgentEvent::AssistantText(text) => {
-                    // Avoid duplicating a final answer that arrives via Finished.
                     let duplicate = matches!(entries.read().last(), Some(LogEntry::Assistant(prev)) if prev.trim() == text.trim());
                     if !duplicate {
                         entries.write().push(LogEntry::Assistant(text));
                     }
                 }
                 AgentEvent::ToolStarted { name, args } => {
-                    entries.write().push(LogEntry::Tool {
-                        name,
-                        args,
-                        result: None,
-                    });
+                    entries.write().push(LogEntry::Tool { name, args, result: None });
                 }
                 AgentEvent::ToolFinished { name, ok, result } => {
                     let lines = tool_lines(&result);
@@ -325,16 +334,12 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     if let Some(LogEntry::Tool { result: slot, .. }) = target {
                         *slot = Some((ok, lines));
                     } else if name != "planner" || !ok {
-                        list.push(LogEntry::Tool {
-                            name,
-                            args: String::new(),
-                            result: Some((ok, lines)),
-                        });
+                        list.push(LogEntry::Tool { name, args: String::new(), result: Some((ok, lines)) });
                     }
                 }
                 AgentEvent::Finished(summary) => {
-                    let last_assistant = matches!(entries.read().last(), Some(LogEntry::Assistant(text)) if text.trim() == summary.trim());
-                    if !last_assistant && !summary.trim().is_empty() {
+                    let last_same = matches!(entries.read().last(), Some(LogEntry::Assistant(text)) if text.trim() == summary.trim());
+                    if !last_same && !summary.trim().is_empty() {
                         entries.write().push(LogEntry::Assistant(summary));
                     }
                     cancel_state.set(Arc::new(AtomicBool::new(false)));
@@ -348,16 +353,12 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
             },
         )
         .await;
-
-        // If run_task returned because of an error event without emitting Finished, ensure idle.
         if *running.read() {
             running.set(false);
         }
-        // Persist history when enabled.
         let lines = entries_to_history_lines(&entries.read());
         let summary = history_summary(&entries.read());
         config_store::append_history(&prompt_for_task, &summary, lines);
-        let _ = session_open;
     });
 }
 
@@ -385,9 +386,7 @@ fn history_summary(entries: &[LogEntry]) -> String {
         .iter()
         .rev()
         .find_map(|entry| match entry {
-            LogEntry::Assistant(text) if !text.starts_with("Thinking with ") => {
-                Some(summarize(text, 160))
-            }
+            LogEntry::Assistant(text) => Some(summarize(text, 160)),
             _ => None,
         })
         .unwrap_or_else(|| "Completed".to_owned())
@@ -395,8 +394,7 @@ fn history_summary(entries: &[LogEntry]) -> String {
 
 fn run_local_command(prompt: String, mut handles: Handles) {
     handles.entries.write().push(LogEntry::User(prompt.clone()));
-    let parsed = parse_command(&prompt);
-    match parsed {
+    match parse_command(&prompt) {
         Command::Help => {
             for line in help_lines() {
                 handles.entries.write().push(LogEntry::Assistant(line));
@@ -419,43 +417,19 @@ fn run_local_command(prompt: String, mut handles: Handles) {
                         handles.entries.write().push(LogEntry::Assistant(line));
                     }
                 }
-                None => {
-                    handles.notice.set(Some(Notice {
-                        ok: false,
-                        text: format!("No built-in recipe named `{name}`. Try `recipe list`."),
-                    }));
-                }
+                None => handles.notice.set(Some(Notice { ok: false, text: format!("No built-in recipe named `{name}`. Try `recipe list`.") })),
             },
         },
         Command::Open { target } => match normalize_open_target(&target) {
             Some(url) => match sidecars::open_url(&url) {
-                Ok(()) => {
-                    handles
-                        .entries
-                        .write()
-                        .push(LogEntry::Assistant(format!("Opened {url}.")));
-                }
-                Err(err) => {
-                    handles.notice.set(Some(Notice {
-                        ok: false,
-                        text: err,
-                    }));
-                }
+                Ok(()) => handles.entries.write().push(LogEntry::Assistant(format!("Opened {url}."))),
+                Err(err) => handles.notice.set(Some(Notice { ok: false, text: err })),
             },
-            None => {
-                handles.notice.set(Some(Notice {
-                    ok: false,
-                    text: format!("`{target}` does not look like an http(s) URL."),
-                }));
-            }
+            None => handles.notice.set(Some(Notice { ok: false, text: format!("`{target}` is not an http(s) URL. Add an API key to let the planner handle natural-language commands.") })),
         },
         Command::Scan { app } => {
             handles.running.set(true);
-            handles.entries.write().push(LogEntry::Tool {
-                name: "ui-scan".to_owned(),
-                args: app.clone(),
-                result: None,
-            });
+            handles.entries.write().push(LogEntry::Tool { name: "ui-scan".to_owned(), args: app.clone(), result: None });
             let mut entries = handles.entries;
             let mut running = handles.running;
             let mut notice = handles.notice;
@@ -473,11 +447,7 @@ fn run_local_command(prompt: String, mut handles: Handles) {
                 }
                 drop(list);
                 if !ok {
-                    notice.set(Some(Notice {
-                        ok: false,
-                        text: "Scan failed — see the log or grant Screen Recording to AlterC."
-                            .to_owned(),
-                    }));
+                    notice.set(Some(Notice { ok: false, text: "Scan failed — grant Screen Recording to AlterC or see the log.".to_owned() }));
                 }
                 running.set(false);
                 let lines = entries_to_history_lines(&entries.read());
@@ -486,14 +456,12 @@ fn run_local_command(prompt: String, mut handles: Handles) {
             });
         }
         _ => {
-            handles.entries.write().push(LogEntry::Assistant(
-                "That needs the planner model. Configure a provider in Settings.".to_owned(),
-            ));
+            handles.entries.write().push(LogEntry::Assistant("Configure a planner in Settings to run natural language.".to_owned()));
         }
     }
 }
 
-// --- Event handlers -----------------------------------------------------------
+// --- Pointer pick --------------------------------------------------------------
 
 fn start_pointer_pick(mut handles: Handles) {
     if *handles.picking.read() || *handles.running.read() {
@@ -503,27 +471,25 @@ fn start_pointer_pick(mut handles: Handles) {
     handles.menu.set(None);
     handles.notice.set(Some(Notice {
         ok: true,
-        text: "Drag over the part of the screen you want AlterC to see…".to_owned(),
+        text: "Drag over a screen region…".to_owned(),
     }));
     let mut picking = handles.picking;
     let mut context = handles.context;
     let mut notice = handles.notice;
     let image_path = std::env::temp_dir().join(format!("alterc-pick-{}.png", std::process::id()));
-    let image_path_string = image_path.to_string_lossy().into_owned();
+    let path_string = image_path.to_string_lossy().into_owned();
     spawn(async move {
-        let path_for_task = image_path_string.clone();
-        let picked =
-            tokio::task::spawn_blocking(move || sidecars::pick_screen_region(&path_for_task))
-                .await
-                .unwrap_or_else(|err| Err(format!("Task failed: {err}")));
+        let p1 = path_string.clone();
+        let picked = tokio::task::spawn_blocking(move || sidecars::pick_screen_region(&p1))
+            .await
+            .unwrap_or_else(|err| Err(format!("Task failed: {err}")));
         match picked {
             Ok(()) => {
-                let path_for_scan = image_path_string.clone();
-                let scan =
-                    tokio::task::spawn_blocking(move || sidecars::scan_image(&path_for_scan))
-                        .await
-                        .unwrap_or_else(|err| Err(format!("Task failed: {err}")));
-                sidecars::remove_file_quiet(&image_path_string);
+                let p2 = path_string.clone();
+                let scan = tokio::task::spawn_blocking(move || sidecars::scan_image(&p2))
+                    .await
+                    .unwrap_or_else(|err| Err(format!("Task failed: {err}")));
+                sidecars::remove_file_quiet(&path_string);
                 match scan {
                     Ok(lines) if !lines.is_empty() => {
                         let context_text: String = lines
@@ -541,39 +507,46 @@ fn start_pointer_pick(mut handles: Handles) {
                             ),
                         }));
                     }
-                    Ok(_) => {
-                        notice.set(Some(Notice {
-                            ok: false,
-                            text: "No text was recognized in that region. Try a larger area with visible text.".to_owned(),
-                        }));
-                    }
-                    Err(err) => {
-                        notice.set(Some(Notice {
-                            ok: false,
-                            text: err,
-                        }));
-                    }
+                    Ok(_) => notice.set(Some(Notice {
+                        ok: false,
+                        text: "No text recognized in that region.".to_owned(),
+                    })),
+                    Err(err) => notice.set(Some(Notice {
+                        ok: false,
+                        text: err,
+                    })),
                 }
             }
             Err(err) => {
-                sidecars::remove_file_quiet(&image_path_string);
-                if err != "Selection cancelled." {
+                sidecars::remove_file_quiet(&path_string);
+                if err == "Selection cancelled." || err.is_empty() {
+                    notice.set(None);
+                } else {
                     notice.set(Some(Notice {
                         ok: false,
-                        text: if err.is_empty() {
-                            "Screen selection needs Screen Recording permission for AlterC."
-                                .to_owned()
-                        } else {
-                            format!("Screen selection failed: {err}")
-                        },
+                        text: format!("Screen selection failed: {err}"),
                     }));
-                } else {
-                    notice.set(None);
                 }
             }
         }
         picking.set(false);
     });
+}
+
+// --- Voice ---------------------------------------------------------------------
+
+static VOICE_PID: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+
+fn voice_settings(
+    config: &alterc_core::AppConfig,
+) -> (String, alterc_core::ProviderConfig, String) {
+    let provider = config
+        .provider(&config.voice.cloud_provider)
+        .cloned()
+        .or_else(|| config.active_provider().cloned())
+        .unwrap_or_else(|| alterc_core::default_providers()[0].clone());
+    let model = config.voice.cloud_model.trim().to_owned();
+    (config.voice.language.clone(), provider, model)
 }
 
 fn start_voice(mut handles: Handles, config: alterc_core::AppConfig) {
@@ -584,18 +557,10 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig) {
     if *handles.running.read() || *handles.mic_busy.read() {
         return;
     }
-    let locale = config.voice.language.clone();
-    let engine = config.voice.engine;
-    let cloud_model = config.voice.cloud_model.clone();
-    let active = config.active_provider().cloned();
-    let cloud_key = active
-        .as_ref()
-        .and_then(|p| config_store::keychain_get(&p.id));
-
     let Some(bin) = sidecars::sidecar_path("alterc-system") else {
         handles.notice.set(Some(Notice {
             ok: false,
-            text: "alterc-system helper is missing from this build.".to_owned(),
+            text: "Voice helper is missing from this build.".to_owned(),
         }));
         return;
     };
@@ -611,8 +576,10 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig) {
         .and_then(|v| v.get("apple_en"))
         .and_then(Value::as_bool)
         .unwrap_or(false);
-    let want_rtl = matches!(detect_direction("فارسی"), TextDirection::Rtl) && locale != "en-US";
-    let apple_locale = match locale.as_str() {
+    let language = config.voice.language.clone();
+    let engine = config.voice.engine;
+
+    let apple_locale: Option<&str> = match language.as_str() {
         "fa-IR" => {
             if apple_fa {
                 Some("fa-IR")
@@ -628,18 +595,12 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig) {
             }
         }
         _ => {
-            // Auto: use the Persian-friendly path only if Apple supports it or cloud is available.
-            if apple_fa {
-                Some("fa-IR")
-            } else if cloud_key.is_some()
-                && active
-                    .as_ref()
-                    .map(|p| p.protocol == alterc_core::Protocol::OpenAi)
-                    .unwrap_or(false)
-            {
-                None
-            } else {
+            if apple_en {
                 Some("en-US")
+            } else if apple_fa {
+                Some("fa-IR")
+            } else {
+                None
             }
         }
     };
@@ -650,28 +611,47 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig) {
     };
 
     if !use_apple {
-        // Cloud path requires an OpenAI-compatible provider with a key.
-        let Some(provider) = active.clone() else {
+        if engine == VoiceEngine::Auto && language != "en-US" {
+            // Never silently hit a planner provider's endpoint for audio.
             handles.notice.set(Some(Notice {
                 ok: false,
-                text: "No provider configured for cloud transcription.".to_owned(),
-            }));
-            return;
-        };
-        if provider.protocol != alterc_core::Protocol::OpenAi || cloud_key.is_none() {
-            handles.notice.set(Some(Notice {
-                ok: false,
-                text: "Apple Speech does not support fa-IR on this Mac. Select a cloud-capable OpenAI-compatible provider with a key in Settings → Voice, or switch language to en-US.".to_owned(),
+                text: "Apple Speech does not support Persian on this Mac. Add an audio-capable provider and choose Cloud transcription in Settings → Voice.".to_owned(),
             }));
             return;
         }
+        // Explicit cloud engine: validate its dedicated provider and key first.
+        let (_, provider, model) = voice_settings(&config);
+        if provider.protocol != alterc_core::Protocol::OpenAi || model.is_empty() {
+            handles.notice.set(Some(Notice { ok: false, text: "Cloud transcription needs an OpenAI-compatible transcription provider and model in Settings → Voice.".to_owned() }));
+            return;
+        }
+        let key_probe = config_store::keychain_get(&provider.id);
+        match key_probe {
+            Ok(Some(_)) => {}
+            Ok(None) => {
+                handles.notice.set(Some(Notice { ok: false, text: format!("The voice provider (${}) has no API key stored. Open Settings → Models & Providers.", provider.label) }));
+                return;
+            }
+            Err(err) => {
+                handles.notice.set(Some(Notice {
+                    ok: false,
+                    text: format!("Keychain error: {err}"),
+                }));
+                return;
+            }
+        }
     }
+
+    let (_, cloud_provider, cloud_model) = voice_settings(&config);
+    let cloud_key = config_store::keychain_get(&cloud_provider.id)
+        .ok()
+        .flatten();
 
     handles.recording.set(true);
     handles.menu.set(None);
     handles.notice.set(Some(Notice {
         ok: true,
-        text: "Listening… speak now. Pause to finish, or press the stop button.".to_owned(),
+        text: "Listening… speak, pause to finish.".to_owned(),
     }));
 
     let mut recording = handles.recording;
@@ -679,24 +659,24 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig) {
     let mut command = handles.command;
     let mut notice = handles.notice;
     let json_path = std::env::temp_dir().join(format!("alterc-voice-{}.json", std::process::id()));
-    let json_path_string = json_path.to_string_lossy().into_owned();
+    let json_string = json_path.to_string_lossy().into_owned();
     let wav_path = std::env::temp_dir().join(format!("alterc-voice-{}.wav", std::process::id()));
-    let wav_path_string = wav_path.to_string_lossy().into_owned();
-    let _ = want_rtl;
+    let wav_string = wav_path.to_string_lossy().into_owned();
+    let locale_owned = apple_locale.unwrap_or("en-US").to_owned();
+    let engine_use_apple = use_apple;
 
     mic_busy.set(true);
     spawn(async move {
         let mut cmd = tokio::process::Command::new(&bin);
-        if use_apple {
-            let locale_for_apple = apple_locale.unwrap_or("en-US");
+        if engine_use_apple {
             cmd.args([
                 "listen",
                 "--locale",
-                locale_for_apple,
+                &locale_owned,
                 "--max-seconds",
                 "15",
                 "--out",
-                &json_path_string,
+                &json_string,
             ]);
         } else {
             cmd.args([
@@ -704,9 +684,9 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig) {
                 "--max-seconds",
                 "15",
                 "--out",
-                &json_path_string,
+                &json_string,
                 "--wav",
-                &wav_path_string,
+                &wav_string,
             ]);
         }
         cmd.stdout(std::process::Stdio::null());
@@ -724,24 +704,19 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig) {
                 return;
             }
         };
-
-        // Store the PID in a global so the stop button can cancel it.
         VOICE_PID.store(child.id().unwrap_or(0) as i32, Ordering::SeqCst);
-
         let wait_result = child.wait().await;
         VOICE_PID.store(0, Ordering::SeqCst);
         let was_cancelled = !*recording.read();
         recording.set(false);
-
-        let parsed: Option<Value> = std::fs::read_to_string(&json_path_string)
+        let parsed: Option<Value> = std::fs::read_to_string(&json_string)
             .ok()
             .and_then(|raw| serde_json::from_str(&raw).ok());
-        let _ = sidecars::remove_file_quiet(&json_path_string);
-
+        sidecars::remove_file_quiet(&json_string);
+        sidecars::remove_file_quiet(&wav_string);
+        mic_busy.set(false);
         if was_cancelled {
-            let _ = sidecars::remove_file_quiet(&wav_path_string);
             notice.set(None);
-            mic_busy.set(false);
             return;
         }
         if let Err(err) = wait_result {
@@ -749,16 +724,14 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig) {
                 ok: false,
                 text: format!("Voice helper failed: {err}"),
             }));
-            mic_busy.set(false);
             return;
         }
-
         let Some(value) = parsed else {
             notice.set(Some(Notice {
                 ok: false,
-                text: "Voice helper returned no result. Check Microphone and Speech Recognition permissions.".to_owned(),
+                text: "Voice helper returned no result. Check Microphone and Speech permissions."
+                    .to_owned(),
             }));
-            mic_busy.set(false);
             return;
         };
         if let Some(err) = value.get("error").and_then(Value::as_str) {
@@ -766,32 +739,20 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig) {
                 ok: false,
                 text: err.to_owned(),
             }));
-            mic_busy.set(false);
             return;
         }
-
         let mut transcript = value
             .get("text")
             .and_then(Value::as_str)
             .unwrap_or("")
             .trim()
             .to_owned();
-        if transcript.is_empty() && !use_apple {
-            // Cloud transcription from the recorded WAV.
-            let Some(provider) = active.clone() else {
-                notice.set(Some(Notice {
-                    ok: false,
-                    text: "No provider configured for transcription.".to_owned(),
-                }));
-                mic_busy.set(false);
-                return;
-            };
+        if transcript.is_empty() && !engine_use_apple {
             let Some(key) = cloud_key.clone() else {
                 notice.set(Some(Notice {
                     ok: false,
-                    text: "No API key for cloud transcription.".to_owned(),
+                    text: "Voice provider has no API key.".to_owned(),
                 }));
-                mic_busy.set(false);
                 return;
             };
             let session = format!(
@@ -802,37 +763,32 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig) {
                     .unwrap_or(0)
             );
             match alterc_llm::transcribe_audio(
-                &provider.id,
-                &provider.base_url,
+                &cloud_provider.id,
+                &cloud_provider.base_url,
                 &key,
                 &cloud_model,
                 &session,
-                &wav_path_string,
+                &wav_string,
             )
             .await
             {
                 Ok(text) => transcript = text,
                 Err(err) => {
-                    let _ = sidecars::remove_file_quiet(&wav_path_string);
                     notice.set(Some(Notice {
                         ok: false,
                         text: err,
                     }));
-                    mic_busy.set(false);
                     return;
                 }
             }
         }
-        let _ = sidecars::remove_file_quiet(&wav_path_string);
         if transcript.trim().is_empty() {
             notice.set(Some(Notice {
                 ok: false,
                 text: "No speech was recognized.".to_owned(),
             }));
-            mic_busy.set(false);
             return;
         }
-        // Insert into the composer without auto-sending.
         let existing = command.read().clone();
         let joined = if existing.trim().is_empty() {
             transcript
@@ -842,13 +798,10 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig) {
         command.set(joined);
         notice.set(Some(Notice {
             ok: true,
-            text: "Transcript added to the composer. Press Enter to run it.".to_owned(),
+            text: "Transcript added to the composer.".to_owned(),
         }));
-        mic_busy.set(false);
     });
 }
-
-static VOICE_PID: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
 
 fn cancel_voice(mut handles: Handles) {
     if !*handles.recording.read() {
@@ -864,7 +817,7 @@ fn cancel_voice(mut handles: Handles) {
     handles.notice.set(None);
 }
 
-// --- UI -----------------------------------------------------------------------
+// --- Main UI -------------------------------------------------------------------
 
 fn app() -> impl IntoElement {
     use_init_theme(light_theme);
@@ -876,6 +829,7 @@ fn app() -> impl IntoElement {
         guard.clone()
     };
     let p = palette(config.theme);
+    let main_window_id = Platform::window_id();
 
     let mut handles = Handles {
         command: use_state(String::new),
@@ -891,7 +845,6 @@ fn app() -> impl IntoElement {
         mic_busy: use_state(|| false),
     };
 
-    // Resize the borderless window whenever composer/session/menu state changes.
     {
         let handles = handles;
         let config_for_effect = config.clone();
@@ -929,31 +882,21 @@ fn app() -> impl IntoElement {
     let context_now = handles.context.read().clone();
     let active_extra = recording || picking;
 
-    // Secondary toolbar visibility.
     let show_secondary = typing
         || session_open
         || open_menu.is_some()
         || notice_now.is_some()
         || context_now.is_some()
         || active_extra;
-
     let direction = detect_direction(&text_now);
     let align = if direction == TextDirection::Rtl {
         TextAlign::Right
     } else {
         TextAlign::Left
     };
-    let lines = estimate_lines(&text_now, 46).min(6) as f32;
-    let input_height = if text_now.trim().is_empty() {
-        34.0
-    } else {
-        (lines * 22.0 + 8.0).max(36.0)
-    };
-    let capsule_height = input_height + 8.0;
-
+    let (input_height, capsule_height) = composer_metrics(&text_now);
     let provider = config.active_provider().cloned();
 
-    // Closures for actions.
     let input_submit = {
         let handles = handles;
         let config = config.clone();
@@ -972,13 +915,13 @@ fn app() -> impl IntoElement {
     let composer_action = {
         let handles = handles;
         let config = config.clone();
-        move |_| {
+        move |_: Event<PressEventData>| {
             let mut handles = handles;
             if *handles.running.read() {
                 handles.cancel.read().store(true, Ordering::SeqCst);
                 handles.notice.set(Some(Notice {
                     ok: true,
-                    text: "Stopping after the current action…".to_owned(),
+                    text: "Stopping…".to_owned(),
                 }));
             } else if *handles.recording.read() {
                 cancel_voice(handles);
@@ -992,12 +935,13 @@ fn app() -> impl IntoElement {
     };
     let pick_click = {
         let handles = handles;
-        move |_| start_pointer_pick(handles)
+        move |_: Event<PressEventData>| start_pointer_pick(handles)
     };
-    let settings_click = move |_| settings::open_settings_window();
+    let settings_click =
+        move |_: Event<PressEventData>| settings::open_settings_window(main_window_id);
     let model_chip_click = {
         let handles = handles;
-        move |_| {
+        move |_: Event<PressEventData>| {
             let mut handles = handles;
             let current = *handles.menu.read();
             handles.menu.set(if current == Some(Menu::Model) {
@@ -1009,7 +953,7 @@ fn app() -> impl IntoElement {
     };
     let voice_chip_click = {
         let handles = handles;
-        move |_| {
+        move |_: Event<PressEventData>| {
             let mut handles = handles;
             let current = *handles.menu.read();
             handles.menu.set(if current == Some(Menu::Voice) {
@@ -1021,21 +965,21 @@ fn app() -> impl IntoElement {
     };
     let clear_notice_click = {
         let handles = handles;
-        move |_| {
+        move |_: Event<PressEventData>| {
             let mut handles = handles;
             handles.notice.set(None);
         }
     };
     let clear_context_click = {
         let handles = handles;
-        move |_| {
+        move |_: Event<PressEventData>| {
             let mut handles = handles;
             handles.context.set(None);
         }
     };
     let clear_session_click = {
         let handles = handles;
-        move |_| {
+        move |_: Event<PressEventData>| {
             let mut handles = handles;
             if !*handles.running.read() {
                 handles.entries.write().clear();
@@ -1046,7 +990,7 @@ fn app() -> impl IntoElement {
     };
 
     let model_label = match &provider {
-        Some(pr) => format!("{} · {}", pr.label, sidecars::truncate(&pr.model, 22)),
+        Some(pr) => format!("{} · {}", pr.label, sidecars::truncate(&pr.model, 24)),
         None => "No model".to_owned(),
     };
     let voice_lang = match config.voice.language.as_str() {
@@ -1054,255 +998,235 @@ fn app() -> impl IntoElement {
         "en-US" => "English",
         _ => "Auto",
     };
-    let voice_engine_label = match config.voice.engine {
-        VoiceEngine::Auto => "Auto",
-        VoiceEngine::Apple => "Apple",
-        VoiceEngine::Cloud => "Cloud",
-    };
-    let voice_label = format!("{} · {}", voice_engine_label, voice_lang);
+    let voice_label = format!("{} · {}", config.voice.engine.label(), voice_lang);
 
-    // Action button appearance.
-    let (action_icon, action_color, action_bg, action_hover) = if running {
-        (icons::STOP, p.text, p.surface_2, p.border)
-    } else if recording {
-        (icons::STOP, p.danger, p.surface_2, p.border)
+    let (action_icon, action_color, action_bg) = if running || recording {
+        (icons::STOP, p.text, p.surface_2)
     } else if typing {
-        (icons::SEND, p.on_accent, p.accent, p.accent_hover)
+        (icons::SEND, p.on_accent, p.accent)
     } else {
-        (icons::MIC, p.text, p.surface_2, p.border)
+        (icons::MIC, p.muted, p.surface_2)
     };
 
     let entries_now = handles.entries.read().clone();
-    let log_height = log_scroll_height(&entries_now);
+    let scroll_height = log_scroll_height(&entries_now);
+    let capsule_radius = if input_height > 32.0 { 18.0 } else { 23.0 };
 
-    let mut panel = rect()
+    let mut root = rect()
         .expanded()
-        .background(p.bg)
-        .color(p.text)
-        .font_family("Avenir Next")
-        .font_size(14.)
-        .corner_radius(20.)
-        .border(Border::new().width(1.).fill(p.border))
-        .padding(Gaps::new_all(PANEL_PAD))
-        .spacing(8.)
+        .padding(Gaps::new_all(MARGIN))
+        .spacing(6.)
         .content(Content::Flex)
-        // Top composer row
-        .child(
-            rect()
-                .horizontal()
-                .width(Size::fill())
-                .content(Content::Flex)
-                .spacing(9.)
-                .cross_align(Alignment::Center)
-                .child(
-                    // Separate logo block
-                    rect()
-                        .width(Size::px(46.))
-                        .height(Size::px(46.))
-                        .corner_radius(13.)
-                        .background(if p.dark { p.accent } else { (12, 20, 21) })
-                        .center()
-                        .window_drag()
-                        .child(
-                            SvgViewer::new(if p.dark {
-                                icons::LOGO_ON_BLUE
-                            } else {
-                                icons::LOGO_ON_INK
-                            })
-                            .width(Size::px(31.))
-                            .height(Size::px(31.))
-                            .show_loader(false),
-                        ),
-                )
-                .child(
-                    // Capsule: expanding input + action button
-                    rect()
-                        .horizontal()
-                        .width(Size::flex(1.))
-                        .height(Size::px(capsule_height))
-                        .content(Content::Flex)
-                        .cross_align(Alignment::Center)
-                        .spacing(6.)
-                        .background(p.surface)
-                        .border(Border::new().width(1.).fill(
-                            if typing && direction == TextDirection::Rtl {
-                                p.accent
-                            } else {
-                                p.border
-                            },
-                        ))
-                        .corner_radius(15.)
-                        .padding(Gaps::new(4., 6., 4., 12.))
-                        .child(
-                            Input::new(handles.command)
-                                .placeholder("Ask AlterC anything…  /  از AlterC بپرس…")
-                                .multiline(true)
-                                .auto_focus(true)
-                                .flat()
-                                .width(Size::flex(1.))
-                                .height(Size::px(input_height))
-                                .background(p.surface)
-                                .focus_background(p.surface)
-                                .border_fill(alpha(p.surface, 0))
-                                .focus_border_fill(alpha(p.surface, 0))
-                                .color(p.text)
-                                .placeholder_color(p.faint)
-                                .corner_radius(0.)
-                                .padding(Gaps::new(4., 0., 4., 0.))
-                                .text_align(align)
-                                .on_pre_key_down(input_submit),
-                        )
-                        .child(
-                            Button::new()
-                                .flat()
-                                .background(action_bg)
-                                .hover_background(action_hover)
-                                .border_fill(action_bg)
-                                .corner_radius(18.)
-                                .width(Size::px(36.))
-                                .height(Size::px(36.))
-                                .padding(Gaps::new_all(0.))
-                                .on_press(composer_action)
-                                .child(icons::icon(action_icon, 17., action_color)),
-                        ),
-                )
-                .child(compact_icon_button(
-                    icons::PICK,
-                    p,
-                    if picking { p.accent } else { p.text },
-                    if picking { p.accent_soft } else { p.surface },
-                    pick_click,
-                ))
-                .child(compact_icon_button(
-                    icons::SETTINGS,
-                    p,
-                    p.text,
-                    p.surface,
-                    settings_click,
-                )),
-        );
+        .font_family("Helvetica Neue")
+        .font_size(14.)
+        .color(p.text);
 
-    // Secondary toolbar
+    // Row 1: logo block + composer capsule + pointer-pick + settings.
+    root = root.child(
+        rect()
+            .horizontal()
+            .width(Size::fill())
+            .content(Content::Flex)
+            .spacing(8.)
+            .cross_align(Alignment::Center)
+            .child(
+                rect()
+                    .width(Size::px(44.))
+                    .height(Size::px(44.))
+                    .corner_radius(14.)
+                    .background(p.accent)
+                    .center()
+                    .window_drag()
+                    .child(
+                        SvgViewer::new(icons::LOGO_ON_BLUE)
+                            .width(Size::px(29.))
+                            .height(Size::px(29.))
+                            .show_loader(false),
+                    ),
+            )
+            .child(
+                rect()
+                    .horizontal()
+                    .width(Size::flex(1.))
+                    .height(Size::px(capsule_height))
+                    .content(Content::Flex)
+                    .cross_align(Alignment::Center)
+                    .spacing(4.)
+                    .background(p.surface)
+                    .border(Border::new().width(1.).fill(if typing {
+                        p.border_strong
+                    } else {
+                        p.border
+                    }))
+                    .corner_radius(capsule_radius)
+                    .padding(Gaps::new(3., 5., 3., 15.))
+                    .child(
+                        Input::new(handles.command)
+                            .placeholder("Ask AlterC anything…")
+                            .multiline(true)
+                            .auto_focus(true)
+                            .flat()
+                            .width(Size::flex(1.))
+                            .height(Size::px(input_height))
+                            .background(p.surface)
+                            .focus_background(p.surface)
+                            .border_fill(alpha(p.surface, 0))
+                            .focus_border_fill(alpha(p.surface, 0))
+                            .color(p.text)
+                            .placeholder_color(p.faint)
+                            .corner_radius(0.)
+                            .padding(Gaps::new(2., 0., 2., 0.))
+                            .text_align(align)
+                            .on_pre_key_down(input_submit),
+                    )
+                    .child(
+                        Button::new()
+                            .flat()
+                            .background(action_bg)
+                            .hover_background(p.surface_3)
+                            .border_fill(action_bg)
+                            .corner_radius(17.)
+                            .width(Size::px(34.))
+                            .height(Size::px(34.))
+                            .padding(Gaps::new_all(0.))
+                            .on_press(composer_action)
+                            .child(icons::icon(action_icon, 16., action_color)),
+                    ),
+            )
+            .child(circle_icon_button(
+                icons::PICK,
+                p,
+                if picking { p.accent } else { p.muted },
+                pick_click,
+            ))
+            .child(circle_icon_button(
+                icons::SETTINGS,
+                p,
+                p.muted,
+                settings_click,
+            )),
+    );
+
+    // Secondary controls (only when active / session / menu / notice / context).
     if show_secondary {
         let mut row = rect()
             .horizontal()
             .width(Size::fill())
-            .height(Size::px(34.))
+            .height(Size::px(30.))
+            .padding(Gaps::new(0., 2., 0., 54.))
             .content(Content::Flex)
-            .spacing(7.)
+            .spacing(6.)
             .cross_align(Alignment::Center);
         if recording {
-            row = row.child(secondary_chip(
-                "Listening… click stop to cancel or pause to finish",
+            row = row.child(mini_pill(
+                "Listening… click the stop button to cancel",
                 p,
                 p.danger_text,
-                p.surface_2,
-                p.surface_2,
+                p.surface,
+                p.border,
                 |_| {},
                 true,
             ));
         } else {
-            row = row.child(secondary_chip(
+            row = row.child(mini_pill(
                 &format!("Voice · {voice_label}"),
                 p,
                 p.muted,
-                p.surface_2,
                 p.surface,
+                p.border,
                 voice_chip_click,
                 open_menu == Some(Menu::Voice),
             ));
-            row = row.child(secondary_chip(
+            row = row.child(mini_pill(
                 &format!("Model · {model_label}"),
                 p,
                 p.muted,
-                p.surface_2,
                 p.surface,
+                p.border,
                 model_chip_click,
                 open_menu == Some(Menu::Model),
             ));
         }
         if let Some(ctx) = context_now.clone() {
-            let count = ctx.lines().count();
             row = row.child(
                 rect()
                     .horizontal()
-                    .height(Size::px(30.))
-                    .spacing(6.)
+                    .height(Size::px(27.))
+                    .spacing(5.)
                     .cross_align(Alignment::Center)
-                    .padding(Gaps::new(0., 8., 0., 10.))
-                    .background(p.accent_soft)
-                    .corner_radius(15.)
+                    .padding(Gaps::new(0., 6., 0., 10.))
+                    .background(p.surface)
+                    .border(Border::new().width(1.).fill(p.border))
+                    .corner_radius(14.)
                     .child(
                         label()
-                            .text(format!("Screen context · {count} lines"))
-                            .font_size(12.)
-                            .font_weight(FontWeight::BOLD)
-                            .color(if p.dark { (190, 202, 255) } else { p.accent }),
+                            .text(format!("Screen · {} lines", ctx.lines().count()))
+                            .font_size(11.5)
+                            .color(p.muted),
                     )
                     .child(small_x_button(p, clear_context_click)),
             );
         }
-        // Flexible spacer
         row = row.child(rect().width(Size::flex(1.)));
-        panel = panel.child(row);
+        root = root.child(row);
     }
 
     if let Some(notice) = notice_now {
-        panel = panel.child(
+        root = root.child(
             rect()
                 .horizontal()
                 .width(Size::fill())
-                .height(Size::px(32.))
+                .height(Size::px(20.))
+                .padding(Gaps::new(0., 2., 0., 54.))
                 .content(Content::Flex)
-                .spacing(8.)
+                .spacing(6.)
                 .cross_align(Alignment::Center)
-                .padding(Gaps::new(0., 10., 0., 10.))
-                .corner_radius(9.)
-                .background(if notice.ok {
-                    p.surface_2
-                } else if p.dark {
-                    (61, 38, 30)
-                } else {
-                    (255, 231, 220)
-                })
                 .child(
                     label()
                         .text(if notice.ok { "●" } else { "!" })
-                        .font_family("Menlo")
-                        .font_size(12.)
+                        .font_size(10.)
                         .color(if notice.ok { p.success } else { p.danger_text }),
                 )
                 .child(
                     label()
                         .text(notice.text)
-                        .width(Size::flex(1.))
-                        .font_size(12.5)
-                        .color(if notice.ok { p.muted } else { p.danger_text }),
+                        .font_size(11.5)
+                        .color(if notice.ok { p.muted } else { p.danger_text })
+                        .width(Size::flex(1.)),
                 )
                 .child(small_x_button(p, clear_notice_click)),
         );
     }
 
-    // Dropdown menus (inline panel under the toolbar).
     if let Some(menu) = open_menu {
-        panel = panel.child(render_menu(menu, &config, p, handles));
+        root = root.child(render_menu(menu, &config, p, handles, main_window_id));
     }
 
-    // Session panel
     if session_open {
         let mut header = rect()
             .horizontal()
             .width(Size::fill())
             .content(Content::Flex)
             .main_align(Alignment::SpaceBetween)
-            .cross_align(Alignment::Center)
-            .child(
-                label()
-                    .text(if running { "RUNNING" } else { "SESSION" })
-                    .font_family("Menlo")
-                    .font_size(10.)
-                    .color(if running { p.accent } else { p.faint }),
+            .cross_align(Alignment::Center);
+        if running {
+            header = header.child(
+                rect()
+                    .horizontal()
+                    .spacing(6.)
+                    .cross_align(Alignment::Center)
+                    .child(
+                        rect()
+                            .width(Size::px(6.))
+                            .height(Size::px(6.))
+                            .corner_radius(3.)
+                            .background(p.accent),
+                    )
+                    .child(label().text("Working").font_size(11.).color(p.faint)),
             );
+        } else {
+            header = header.child(rect());
+        }
         if !running {
             header = header.child(small_x_button(p, clear_session_click));
         }
@@ -1310,25 +1234,22 @@ fn app() -> impl IntoElement {
             .width(Size::fill())
             .background(p.surface)
             .border(Border::new().width(1.).fill(p.border))
-            .corner_radius(14.)
+            .corner_radius(18.)
             .padding(Gaps::new(10., 12., 10., 12.))
-            .spacing(6.)
+            .spacing(4.)
             .content(Content::Flex)
             .child(header)
             .child(
                 ScrollView::new()
                     .width(Size::fill())
-                    .height(Size::px(log_height))
-                    .spacing(7.)
+                    .height(Size::px(scroll_height))
+                    .spacing(6.)
                     .show_scrollbar(true)
                     .children(if entries_now.is_empty() {
                         vec![
-                            rect().key(0).child(
-                                label()
-                                    .text("Waiting for the model…")
-                                    .font_size(13.)
-                                    .color(p.faint),
-                            ),
+                            rect()
+                                .key(0)
+                                .child(label().text("Working…").font_size(12.5).color(p.faint)),
                         ]
                     } else {
                         entries_now
@@ -1338,35 +1259,34 @@ fn app() -> impl IntoElement {
                             .collect()
                     }),
             );
-        panel = panel.child(session);
+        root = root.child(session);
     }
 
-    panel
+    root
 }
 
-// --- Small UI builders -------------------------------------------------------
+// --- Small UI builders ---------------------------------------------------------
 
-fn compact_icon_button(
+fn circle_icon_button(
     svg: &'static [u8],
     p: Palette,
     color: (u8, u8, u8),
-    bg: (u8, u8, u8),
     on_press: impl FnMut(Event<PressEventData>) + 'static,
 ) -> Button {
     Button::new()
         .flat()
-        .background(bg)
+        .background(p.surface)
         .hover_background(p.surface_2)
-        .border_fill(if bg == p.surface_2 { p.border } else { bg })
-        .corner_radius(14.)
+        .border_fill(p.border)
+        .corner_radius(19.)
         .width(Size::px(38.))
         .height(Size::px(38.))
         .padding(Gaps::new_all(0.))
         .on_press(on_press)
-        .child(icons::icon(svg, 17., color))
+        .child(icons::icon(svg, 16., color))
 }
 
-fn secondary_chip(
+fn mini_pill(
     text: &str,
     p: Palette,
     color: (u8, u8, u8),
@@ -1377,36 +1297,36 @@ fn secondary_chip(
 ) -> Button {
     Button::new()
         .flat()
-        .background(if open { p.border } else { bg })
+        .background(if open { p.surface_2 } else { bg })
         .hover_background(hover)
-        .border_fill(if open { p.border } else { bg })
+        .border_fill(p.border)
         .color(color)
-        .corner_radius(17.)
-        .height(Size::px(32.))
-        .padding(Gaps::new(0., 12., 0., 12.))
+        .corner_radius(14.)
+        .height(Size::px(27.))
+        .padding(Gaps::new(0., 11., 0., 11.))
         .on_press(on_press)
         .child(
             rect()
                 .horizontal()
-                .spacing(5.)
+                .spacing(4.)
                 .cross_align(Alignment::Center)
-                .child(label().text(text.to_owned()).font_size(12.).color(color))
-                .child(icons::icon(icons::CHEVRON, 12., p.faint)),
+                .child(label().text(text.to_owned()).font_size(11.5).color(color))
+                .child(icons::icon(icons::CHEVRON, 10., p.faint)),
         )
 }
 
 fn small_x_button(p: Palette, on_press: impl FnMut(Event<PressEventData>) + 'static) -> Button {
     Button::new()
         .flat()
-        .background(alpha(p.surface, 0))
+        .background(p.surface)
         .hover_background(p.surface_2)
-        .border_fill(alpha(p.surface, 0))
-        .corner_radius(10.)
-        .width(Size::px(26.))
-        .height(Size::px(26.))
+        .border_fill(p.surface)
+        .corner_radius(9.)
+        .width(Size::px(20.))
+        .height(Size::px(20.))
         .padding(Gaps::new_all(0.))
         .on_press(on_press)
-        .child(icons::icon(icons::CLOSE, 13., p.faint))
+        .child(icons::icon(icons::CLOSE, 10., p.faint))
 }
 
 fn log_entry_view(entry: LogEntry, index: usize, p: Palette) -> Rect {
@@ -1414,77 +1334,66 @@ fn log_entry_view(entry: LogEntry, index: usize, p: Palette) -> Rect {
         LogEntry::User(text) => rect()
             .key(index)
             .width(Size::fill())
-            .spacing(2.)
+            .padding(Gaps::new(0., 0., 4., 0.))
             .child(
                 label()
-                    .text("YOU")
-                    .font_family("Menlo")
-                    .font_size(9.5)
-                    .color(p.accent),
-            )
-            .child(label().text(text).font_size(14.).color(p.text)),
+                    .text(text)
+                    .font_size(13.5)
+                    .font_weight(FontWeight::MEDIUM)
+                    .color(p.text),
+            ),
         LogEntry::Assistant(text) => rect()
             .key(index)
             .width(Size::fill())
-            .spacing(2.)
-            .child(
-                label()
-                    .text("ALTERC")
-                    .font_family("Menlo")
-                    .font_size(9.5)
-                    .color(p.faint),
-            )
-            .child(label().text(text).font_size(13.5).color(p.muted)),
+            .child(label().text(text).font_size(13.).color(p.muted)),
         LogEntry::Tool { name, args, result } => {
-            let mut block = rect().key(index).width(Size::fill()).spacing(2.);
+            let mut block = rect().key(index).width(Size::fill()).spacing(1.);
             match result {
                 None => {
                     block = block.child(
                         label()
-                            .text(format!("… {name}  {args}"))
+                            .text(format!("· {name}  {args}"))
                             .font_family("Menlo")
-                            .font_size(11.)
+                            .font_size(10.5)
                             .color(p.faint),
                     );
                 }
                 Some((ok, lines)) => {
-                    block = block.child(
-                        rect()
-                            .horizontal()
-                            .spacing(6.)
-                            .cross_align(Alignment::Center)
-                            .child(
-                                label()
-                                    .text(if ok { "✓" } else { "!" })
-                                    .font_family("Menlo")
-                                    .font_size(11.)
-                                    .color(if ok { p.success } else { p.danger_text }),
-                            )
-                            .child(
-                                label()
-                                    .text(name.clone())
-                                    .font_family("Menlo")
-                                    .font_size(11.)
-                                    .font_weight(FontWeight::BOLD)
-                                    .color(p.muted),
-                            )
-                            .maybe(!args.is_empty(), |el| {
-                                el.child(
-                                    label()
-                                        .text(sidecars::truncate(&args, 60))
-                                        .font_family("Menlo")
-                                        .font_size(10.5)
-                                        .color(p.faint),
-                                )
-                            }),
-                    );
+                    let mut head = rect()
+                        .horizontal()
+                        .spacing(5.)
+                        .cross_align(Alignment::Center)
+                        .child(
+                            label()
+                                .text(if ok { "✓" } else { "!" })
+                                .font_family("Menlo")
+                                .font_size(10.5)
+                                .color(if ok { p.success } else { p.danger_text }),
+                        )
+                        .child(
+                            label()
+                                .text(name.clone())
+                                .font_family("Menlo")
+                                .font_size(10.5)
+                                .color(p.muted),
+                        );
+                    if !args.is_empty() {
+                        head = head.child(
+                            label()
+                                .text(sidecars::truncate(&args, 52))
+                                .font_family("Menlo")
+                                .font_size(10.)
+                                .color(p.faint),
+                        );
+                    }
+                    block = block.child(head);
                     for (i, line) in lines.iter().take(4).enumerate() {
                         block = block.child(
                             label()
                                 .key(1000 + i)
                                 .text(format!("  {line}"))
                                 .font_family("Menlo")
-                                .font_size(10.5)
+                                .font_size(10.)
                                 .color(if ok { p.faint } else { p.danger_text }),
                         );
                     }
@@ -1495,109 +1404,140 @@ fn log_entry_view(entry: LogEntry, index: usize, p: Palette) -> Rect {
     }
 }
 
-fn render_menu(menu: Menu, config: &alterc_core::AppConfig, p: Palette, handles: Handles) -> Rect {
+fn render_menu(
+    menu: Menu,
+    config: &alterc_core::AppConfig,
+    p: Palette,
+    handles: Handles,
+    main_window_id: freya::winit::window::WindowId,
+) -> Rect {
     let mut box_el = rect()
         .width(Size::fill())
-        .background(p.surface)
-        .border(Border::new().width(1.).fill(p.border))
-        .corner_radius(12.)
-        .padding(Gaps::new(8., 8., 8., 8.))
-        .spacing(2.);
-    match menu {
-        Menu::Model => {
-            for provider in &config.providers {
-                let selected = provider.id == config.active_provider;
-                let id = provider.id.clone();
-                let label_text = format!("{} · {}", provider.label, provider.model);
-                let mut menu_state = handles.menu;
-                let has_key = config_store::keychain_has(&provider.id);
-                let row = menu_row(
-                    &label_text,
-                    if has_key { None } else { Some("no key") },
-                    selected,
-                    p,
-                    move |_| {
-                        let id = id.clone();
-                        config_store::update(move |cfg| cfg.active_provider = id.clone());
-                        menu_state.set(None);
-                    },
-                );
-                box_el = box_el.child(row);
-            }
-            let mut menu_state = handles.menu;
-            box_el = box_el.child(
-                Button::new()
-                    .flat()
-                    .background(alpha(p.surface, 0))
-                    .hover_background(p.surface_2)
-                    .border_fill(alpha(p.surface, 0))
-                    .corner_radius(7.)
-                    .height(Size::px(30.))
-                    .width(Size::fill())
-                    .padding(Gaps::new(0., 10., 0., 10.))
-                    .on_press(move |_| {
-                        menu_state.set(None);
-                        settings::open_settings_window();
-                    })
-                    .child(
-                        label()
-                            .text("Providers & API keys…")
-                            .font_size(12.)
-                            .color(p.accent),
-                    ),
-            );
-        }
-        Menu::Voice => {
-            box_el = box_el.child(menu_caption("Engine", p));
-            for engine in VoiceEngine::ALL {
-                let selected = config.voice.engine == engine;
-                let mut menu_state = handles.menu;
-                box_el = box_el.child(menu_row(engine.label(), None, selected, p, move |_| {
-                    config_store::update(move |cfg| cfg.voice.engine = engine);
-                    menu_state.set(None);
-                }));
-            }
-            box_el = box_el.child(menu_caption("Language", p));
-            for (value, label) in [
-                ("auto", "Auto (follow input)"),
-                ("fa-IR", "فارسی (fa-IR)"),
-                ("en-US", "English (en-US)"),
-            ] {
-                let selected = config.voice.language == value;
-                let mut menu_state = handles.menu;
-                let value = value.to_owned();
-                box_el = box_el.child(menu_row(
-                    label,
-                    if value == "fa-IR" {
-                        Some("cloud")
-                    } else {
-                        None
-                    },
-                    selected,
-                    p,
-                    move |_| {
-                        let value = value.clone();
-                        config_store::update(move |cfg| cfg.voice.language = value.clone());
-                        menu_state.set(None);
-                    },
-                ));
-            }
-        }
-    }
+        .padding(Gaps::new(0., 54., 0., 54.))
+        .child(
+            rect()
+                .width(Size::fill())
+                .background(p.surface)
+                .border(Border::new().width(1.).fill(p.border))
+                .corner_radius(14.)
+                .padding(Gaps::new(6., 6., 6., 6.))
+                .spacing(1.)
+                .children(match menu {
+                    Menu::Model => {
+                        let mut rows: Vec<Element> = Vec::new();
+                        for provider in &config.providers {
+                            let selected = provider.id == config.active_provider;
+                            let mut menu_state = handles.menu;
+                            let has_key = config_store::keychain_has(&provider.id);
+                            let id = provider.id.clone();
+                            rows.push(
+                                menu_row(
+                                    &format!(
+                                        "{}  ·  {}",
+                                        provider.label,
+                                        sidecars::truncate(&provider.model, 30)
+                                    ),
+                                    if has_key { None } else { Some("no key") },
+                                    selected,
+                                    p,
+                                    move |_: Event<PressEventData>| {
+                                        let value = id.clone();
+                                        config_store::update(move |cfg| {
+                                            cfg.active_provider = value.clone()
+                                        });
+                                        menu_state.set(None);
+                                    },
+                                )
+                                .into_element(),
+                            );
+                        }
+                        rows.push(
+                            rect()
+                                .horizontal()
+                                .width(Size::fill())
+                                .main_align(Alignment::End)
+                                .padding(Gaps::new(4., 8., 2., 8.))
+                                .child(
+                                    Button::new()
+                                        .flat()
+                                        .background(p.surface)
+                                        .hover_background(p.surface_2)
+                                        .border_fill(p.surface)
+                                        .padding(Gaps::new(2., 6., 2., 6.))
+                                        .on_press({
+                                            let mut menu_state = handles.menu;
+                                            move |_: Event<PressEventData>| {
+                                                menu_state.set(None);
+                                                settings::open_settings_window(main_window_id);
+                                            }
+                                        })
+                                        .child(
+                                            label()
+                                                .text("Providers & keys…")
+                                                .font_size(11.5)
+                                                .color(p.muted),
+                                        ),
+                                )
+                                .into_element(),
+                        );
+                        rows
+                    }
+                    Menu::Voice => {
+                        let mut rows: Vec<Element> = Vec::new();
+                        rows.push(menu_caption("Engine", p).into_element());
+                        for engine in VoiceEngine::ALL {
+                            let selected = config.voice.engine == engine;
+                            let mut menu_state = handles.menu;
+                            rows.push(
+                                menu_row(
+                                    engine.label(),
+                                    None,
+                                    selected,
+                                    p,
+                                    move |_: Event<PressEventData>| {
+                                        config_store::update(move |cfg| cfg.voice.engine = engine);
+                                        menu_state.set(None);
+                                    },
+                                )
+                                .into_element(),
+                            );
+                        }
+                        rows.push(menu_caption("Language", p).into_element());
+                        for (value, label) in
+                            [("auto", "Auto"), ("fa-IR", "فارسی"), ("en-US", "English")]
+                        {
+                            let selected = config.voice.language == value;
+                            let value = value.to_owned();
+                            let mut menu_state = handles.menu;
+                            rows.push(
+                                menu_row(
+                                    label,
+                                    None,
+                                    selected,
+                                    p,
+                                    move |_: Event<PressEventData>| {
+                                        let value = value.clone();
+                                        config_store::update(move |cfg| {
+                                            cfg.voice.language = value.clone()
+                                        });
+                                        menu_state.set(None);
+                                    },
+                                )
+                                .into_element(),
+                            );
+                        }
+                        rows
+                    }
+                }),
+        );
     box_el
 }
 
 fn menu_caption(text: &str, p: Palette) -> Rect {
     rect()
         .width(Size::fill())
-        .padding(Gaps::new(6., 10., 2., 10.))
-        .child(
-            label()
-                .text(text.to_owned())
-                .font_family("Menlo")
-                .font_size(9.5)
-                .color(p.faint),
-        )
+        .padding(Gaps::new(5., 9., 2., 9.))
+        .child(label().text(text.to_owned()).font_size(10.).color(p.faint))
 }
 
 fn menu_row(
@@ -1607,40 +1547,29 @@ fn menu_row(
     p: Palette,
     on_press: impl FnMut(Event<PressEventData>) + 'static,
 ) -> Button {
+    let mut row = rect()
+        .horizontal()
+        .width(Size::fill())
+        .main_align(Alignment::SpaceBetween)
+        .cross_align(Alignment::Center)
+        .child(
+            label()
+                .text(text.to_owned())
+                .font_size(12.)
+                .color(if selected { p.accent_text } else { p.text }),
+        );
+    if let Some(hint) = hint {
+        row = row.child(label().text(hint.to_owned()).font_size(10.).color(p.faint));
+    }
     Button::new()
         .flat()
         .background(if selected { p.accent_soft } else { p.surface })
         .hover_background(p.surface_2)
         .border_fill(if selected { p.accent_soft } else { p.surface })
-        .corner_radius(7.)
-        .height(Size::px(34.))
+        .corner_radius(8.)
+        .height(Size::px(32.))
         .width(Size::fill())
-        .padding(Gaps::new(0., 10., 0., 10.))
+        .padding(Gaps::new(0., 9., 0., 9.))
         .on_press(on_press)
-        .child(
-            rect()
-                .horizontal()
-                .width(Size::fill())
-                .main_align(Alignment::SpaceBetween)
-                .cross_align(Alignment::Center)
-                .child(
-                    label()
-                        .text(text.to_owned())
-                        .font_size(12.5)
-                        .color(if selected {
-                            if p.dark { (190, 202, 255) } else { p.accent }
-                        } else {
-                            p.text
-                        }),
-                )
-                .maybe(hint.is_some(), |el| {
-                    el.child(
-                        label()
-                            .text(hint.unwrap_or("").to_owned())
-                            .font_family("Menlo")
-                            .font_size(10.)
-                            .color(p.faint),
-                    )
-                }),
-        )
+        .child(row)
 }

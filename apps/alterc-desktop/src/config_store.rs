@@ -88,17 +88,28 @@ pub fn update(mutate: impl FnOnce(&mut AppConfig)) {
 
 // --- Keychain secrets -------------------------------------------------------
 
-pub fn keychain_get(provider_id: &str) -> Option<String> {
-    let entry = Entry::new(KEYCHAIN_SERVICE, provider_id).ok()?;
-    entry
-        .get_password()
-        .ok()
-        .map(|value| value.trim().to_owned())
-        .filter(|value| !value.is_empty())
+/// Read a provider key. `Ok(None)` means no item is stored; `Err` carries a
+/// real Keychain failure (denied prompt, locked keychain, etc.) so the UI does
+/// not misreport it as "no key".
+pub fn keychain_get(provider_id: &str) -> Result<Option<String>, String> {
+    let entry = Entry::new(KEYCHAIN_SERVICE, provider_id)
+        .map_err(|err| format!("Keychain unavailable: {err}"))?;
+    match entry.get_password() {
+        Ok(value) => {
+            let trimmed = value.trim().to_owned();
+            Ok(if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed)
+            })
+        }
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(err) => Err(format!("{err}")),
+    }
 }
 
 pub fn keychain_has(provider_id: &str) -> bool {
-    keychain_get(provider_id).is_some()
+    matches!(keychain_get(provider_id), Ok(Some(_)))
 }
 
 pub fn keychain_set(provider_id: &str, secret: &str) -> Result<(), String> {

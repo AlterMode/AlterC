@@ -6,7 +6,7 @@
 
 AlterC 目前处于 private preview。先支持 macOS，之后支持 Windows 和 Linux。
 
-## 当前仓库内容（v0.2.0）
+## 当前仓库内容（v0.2.1）
 
 | 部分 | 状态 |
 |---|---|
@@ -33,7 +33,7 @@ apps/alterc-desktop/scripts/bundle_macos.sh
 open dist/AlterC.app
 ```
 
-打包脚本编译 `alterc-desktop` 和 `alterc-mcp`、用 `swiftc` 编译 `alterc-system`、复制四个 sidecar 和检测器、生成图标、写入 `Info.plist`（`xyz.altermode.alterc`，包含麦克风和语音权限说明），并做 ad-hoc 签名。尚未 Developer ID 签名或 notarize。M1 8 GB 热缓存下 release 编译约 1m03s，产物 33 MB `.app` 和 16 MB zip（`dist/AlterC-0.2.0-macos-arm64.zip`）。
+打包脚本编译 `alterc-desktop` 和 `alterc-mcp`、用 `swiftc` 编译 `alterc-system`、复制四个 sidecar 和检测器、生成图标、写入 `Info.plist`（`xyz.altermode.alterc`，包含麦克风和语音权限说明），并做 ad-hoc 签名。尚未 Developer ID 签名或 notarize。M1 8 GB 热缓存下 release 编译约 1m03s，产物 33 MB `.app` 和 16 MB zip（`dist/AlterC-0.2.1-macos-arm64.zip`）。
 
 ## 使用 v0.2
 
@@ -45,7 +45,7 @@ open dist/AlterC.app
 - 激活时显示第二行：Voice 与 Model 下拉菜单，以及选取屏幕区域后的 context 标签。
 
 ### 本地命令（无需模型）
-`help`、`about`、`scan <app>`（默认 Finder）、`open <url>`、`recipe list`、`recipe <name>`、`mode <...>` 在本地执行。其他文本发送给当前 planner。
+`help`、`about`、`scan <app>`（默认 Finder）、`open <url>`、`recipe list`、`recipe <name>`、`mode <...>` 在本地执行。配置了带密钥的 planner 后，所有文本（包括以 `open` 或 `scan` 开头的自然语言）都会交给模型；本地解析仅作为无密钥时的回退。
 
 ### 自主 planner 与 Provider
 Settings → Models & Providers 提供六个可编辑预设：OpenAI、OpenRouter、OpenCode（`https://opencode.ai/inference/openai/v1`）、CommandCode（`https://api.commandcode.ai/provider/v1`，带 `CommandCode-Session-Id`）、Anthropic（`https://api.anthropic.com`）和 Custom（OpenAI 兼容）。每个 provider 的 base URL 和 model 都可改，其中一个设为活跃 planner。API 密钥只存 macOS Keychain（service `xyz.altermode.alterc`，account 为 provider id）；配置文件在 `~/Library/Application Support/AlterC/config.json`，不含密钥。Test connection 会发一次真实请求。
@@ -53,9 +53,9 @@ Settings → Models & Providers 提供六个可编辑预设：OpenAI、OpenRoute
 自由文本会启动 **自主** 循环：planner 无需逐步确认直接调用工具，直到完成、点击 Stop 或达到 12 步上限。工具包括 `scan_window`、`ax_windows`、`app_launch`、`click_text`、`type_text`、`press_key`、`wait_text`、`open_url`、`list_recipes`。Stop 在当前 HTTP 请求或工具结束后生效；权限错误会终止运行并显示在日志。
 
 ### 语音
-- Settings → Voice：引擎 Auto / Apple Speech / Cloud transcription；语言 Auto / فارسی / en-US；云端模型默认 `whisper-1`。
+- Settings → Voice：引擎 Auto / Apple Speech / Cloud transcription；语言 Auto / فارسی / en-US；独立转录 provider；云端模型默认 `whisper-1`。
 - 点击麦克风说话，停顿后结束；转录文本进入输入框，不会自动发送。再次点击可取消。
-- 此 macOS 的 Apple Speech 支持英语 en-US（on-device），但不支持 fa-IR。Auto/Cloud 对波斯语会用 `alterc-system record` 录制 16 kHz WAV，并调用活跃 OpenAI 兼容 provider 的 `POST {base}/audio/transcriptions`（使用其密钥和云端模型）。仅配置 Anthropic 时，波斯语转录需要另配 OpenAI 兼容 provider 或自定义 endpoint。
+- 此 macOS 的 Apple Speech 支持英语 en-US（on-device），但不支持 fa-IR。Auto 仅在语言受支持时使用 Apple Speech，不会悄悄把音频发到 planner provider。明确选择 Cloud transcription 后，才用 `alterc-system record` 录制 16 kHz WAV，并调用所选转录 provider 的 `POST {base}/audio/transcriptions`（使用它自己的 Keychain 密钥和云端模型）。请在 Settings → Voice 选择支持音频的 OpenAI 兼容 provider（例如 OpenAI + `whisper-1`）；CommandCode 没有转录 endpoint。
 - 首次使用会请求 Microphone 与 Speech Recognition 权限。Settings → Permissions & Safety 显示实时状态并可打开对应系统设置。
 
 ### 屏幕区域 context

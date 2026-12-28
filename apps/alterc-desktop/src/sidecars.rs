@@ -296,27 +296,89 @@ pub fn open_system_settings(anchor: &str) -> Result<(), String> {
     open_url(&url)
 }
 
-/// `alterc-system status` as parsed JSON.
-pub fn system_status() -> Result<serde_json::Value, String> {
-    let Some(bin) = sidecar_path("alterc-system") else {
-        return Err(
-            "alterc-system helper was not found in the app bundle or ~/.local/bin.".to_owned(),
-        );
-    };
-    let output = Command::new(bin)
-        .arg("status")
-        .output()
-        .map_err(|err| format!("Could not start alterc-system: {err}"))?;
-    if !output.status.success() {
-        return Err(format!("alterc-system exited with {}.", output.status));
+#[cfg(target_os = "macos")]
+mod direct_tcc {
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGPreflightScreenCaptureAccess() -> bool;
     }
-    let text = String::from_utf8_lossy(&output.stdout);
-    let line = text
-        .lines()
-        .rev()
-        .find(|l| l.trim_start().starts_with('{'))
-        .unwrap_or("");
-    serde_json::from_str(line).map_err(|err| format!("Bad status JSON: {err}"))
+    #[link(name = "ApplicationServices", kind = "framework")]
+    unsafe extern "C" {
+        fn AXIsProcessTrusted() -> bool;
+    }
+    pub fn screen_capture() -> bool {
+        unsafe { CGPreflightScreenCaptureAccess() }
+    }
+    pub fn accessibility() -> bool {
+        unsafe { AXIsProcessTrusted() }
+    }
+}
+
+/// Permission status as parsed JSON. Screen Recording and Accessibility are
+/// checked directly in the app process so macOS attributes TCC to AlterC.app
+/// itself; microphone/speech authorization and Apple locale support come from
+/// the bundled Swift helper.
+pub fn system_status() -> Result<serde_json::Value, String> {
+    let mut status = serde_json::json!({
+        "screen_capture": false,
+        "accessibility": false,
+        "microphone": -1,
+        "speech": -1,
+        "apple_fa": false,
+        "apple_en": false,
+        "on_device_fa": false,
+        "on_device_en": false,
+        "helper_missing": false
+    });
+    #[cfg(target_os = "macos")]
+    {
+        status["screen_capture"] = serde_json::Value::Bool(direct_tcc::screen_capture());
+        status["accessibility"] = serde_json::Value::Bool(direct_tcc::accessibility());
+    }
+    if let Some(bin) = sidecar_path("alterc-system") {
+        if let Ok(output) = Command::new(bin).arg("status").output() {
+            if output.status.success() {
+                let text = String::from_utf8_lossy(&output.stdout);
+                if let Some(line) = text.lines().rev().find(|l| l.trim_start().starts_with('{')) {
+                    if let Ok(helper) = serde_json::from_str::<serde_json::Value>(line) {
+                        if let Some(obj) = helper.as_object() {
+                            for (k, v) in obj {
+                                if k == "screen_capture" || k == "accessibility" {
+                                    continue;
+                                }
+                                status[k] = v.clone();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        status["helper_missing"] = serde_json::Value::Bool(true);
+    }
+    Ok(status)
+}
+
+/// Relaunch AlterC.app (used after granting Screen Recording, which macOS
+/// applies to running processes only after a restart).
+pub fn relaunch_current_bundle() -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|err| err.to_string())?;
+    let mut bundle = exe.clone();
+    for _ in 0..3 {
+        bundle = bundle
+            .parent()
+            .ok_or("Unexpected executable path")?
+            .to_path_buf();
+    }
+    if bundle.extension().and_then(|s| s.to_str()) != Some("app") {
+        return Err("Run from AlterC.app to relaunch automatically; otherwise quit and reopen the dev binary.".to_owned());
+    }
+    let path = bundle.to_string_lossy().replace('\'', "'\\''");
+    let _ = Command::new("/bin/sh")
+        .args(["-c", &format!("sleep 0.6; /usr/bin/open -n '{}'", path)])
+        .spawn()
+        .map_err(|err| format!("Could not schedule relaunch: {err}"))?;
+    std::process::exit(0);
 }
 
 pub fn copy_to_clipboard(text: &str) -> Result<(), String> {

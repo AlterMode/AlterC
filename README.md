@@ -6,7 +6,7 @@
 
 AlterC is in private preview. macOS comes first; Windows and Linux follow.
 
-## What is in this repository today (v0.2.0)
+## What is in this repository today (v0.2.1)
 
 | Part | State |
 |---|---|
@@ -37,7 +37,7 @@ open dist/AlterC.app
 
 The bundle script compiles `alterc-desktop` and `alterc-mcp`, compiles `alterc-system` with `swiftc`, copies the four sidecars and the detector, generates `AppIcon.icns` from `apps/alterc-desktop/assets/icon.svg`, writes `Info.plist` (`xyz.altermode.alterc`, microphone and speech usage strings), and ad-hoc signs everything. It is not Developer ID signed or notarized yet.
 
-Measured on an M1 8 GB with dependencies cached: release compile ~1m03s, bundle 33 MB, zip 16 MB (`dist/AlterC-0.2.0-macos-arm64.zip`).
+Measured on an M1 8 GB with dependencies cached: release compile ~1m03s, bundle 33 MB, zip 16 MB (`dist/AlterC-0.2.1-macos-arm64.zip`).
 
 ## Using AlterC v0.2
 
@@ -53,7 +53,7 @@ Measured on an M1 8 GB with dependencies cached: release compile ~1m03s, bundle 
 
 ### Deterministic commands (no model needed)
 
-`help`, `about`, `scan <app>` (default Finder), `open <url>`, `recipe list`, `recipe <name>`, and `mode <keys|voice|recipe|agents>` (mode metadata) run locally through the sidecars or built-in content. Everything else is sent to the configured planner.
+`help`, `about`, `scan <app>` (default Finder), `open <url>`, `recipe list`, `recipe <name>`, and `mode <keys|voice|recipe|agents>` (mode metadata) run locally through the sidecars or built-in content. When a planner provider has a stored key, every prompt goes to the planner — including sentences that start with `open` or `scan`; local parsing is only the no-key fallback.
 
 ### Autonomous planner and providers
 
@@ -68,7 +68,7 @@ Settings → Models & Providers holds one editable card per provider:
 | Anthropic | Anthropic Messages | `https://api.anthropic.com` |
 | Custom | OpenAI-compatible | `http://127.0.0.1:11434/v1` |
 
-- Base URL and model are editable per provider; one provider is the active planner.
+- Base URL and model are editable per provider; one provider is the active planner and another (default OpenAI) can be selected for cloud voice transcription. Keys are read back from Keychain with real error reporting, not silently treated as missing.
 - Keys go only to macOS Keychain (`service = xyz.altermode.alterc`, account = provider id). Config lives at `~/Library/Application Support/AlterC/config.json` and never stores secrets.
 - Test connection makes one real chat call with your endpoint, key, and model.
 - Free text starts an **autonomous** loop: the planner calls tools directly without per-step confirmation until it finishes, the user presses Stop, or the 12-step limit hits. Tools: `scan_window`, `ax_windows`, `app_launch`, `click_text`, `type_text`, `press_key`, `wait_text`, `open_url`, `list_recipes`.
@@ -76,9 +76,9 @@ Settings → Models & Providers holds one editable card per provider:
 
 ### Voice
 
-- Settings → Voice: engine Auto / Apple Speech / Cloud transcription, language Auto / فارسی / en-US, cloud model (default `whisper-1`).
+- Settings → Voice: engine Auto / Apple Speech / Cloud transcription, language Auto / فارسی / en-US, transcription provider, cloud model (default `whisper-1`).
 - Click the mic button; speak; pause. The sidecar writes a JSON result and the transcript lands in the composer, **not auto-sent**. A second click cancels recording.
-- Apple Speech on this macOS supports English (en-US, on-device) but **does not list Persian (fa-IR)**. Auto/Cloud therefore records a 16 kHz WAV with `alterc-system record` and calls `POST {active OpenAI-compatible base}/audio/transcriptions` with the active provider's key and cloud model. Anthropic-only setups need an OpenAI-compatible provider or custom endpoint for Persian cloud transcription.
+- Apple Speech on this macOS supports English (en-US, on-device) but **does not list Persian (fa-IR)**. Auto only uses Apple Speech when the locale is supported; it never silently calls a planner endpoint for audio. If you pick Cloud transcription explicitly, AlterC records a 16 kHz WAV with `alterc-system record` and calls `POST {selected transcription provider base}/audio/transcriptions` with that provider's own Keychain key and cloud model. Pick an audio-capable OpenAI-compatible provider in Settings → Voice (for example OpenAI with `whisper-1`); CommandCode and some other planner providers have no transcription endpoint.
 - First use triggers macOS Microphone and Speech Recognition prompts. Settings → Permissions & Safety shows live statuses and opens the right System Settings pane.
 
 ### Pointer context

@@ -6,7 +6,7 @@
 
 AlterC در private preview است. مک اول است؛ ویندوز و لینوکس بعد از آن می‌آیند.
 
-## الان توی ریپو چی هست (نسخهٔ 0.2.0)
+## الان توی ریپو چی هست (نسخهٔ 0.2.1)
 
 | بخش | وضعیت |
 |---|---|
@@ -34,7 +34,7 @@ open dist/AlterC.app
 ```
 
 اسکریپت bundle باینری‌های `alterc-desktop` و `alterc-mcp` را می‌سازد، `alterc-system` را با `swiftc` کامپایل می‌کند، چهار sidecar و دیتکتور را داخل بسته می‌گذارد، آیکون را از SVG می‌سازد، `Info.plist` را با bundle id `xyz.altermode.alterc` و متن‌های مجوز میکروفون/Speech می‌نویسد و همه را ad-hoc sign می‌کند. هنوز Developer ID sign یا notarize نشده است.
-روی M1 با رم 8GB و کش گرم: کامپایل release حدود 1m03s، خروجی 33MB `.app` و zip 16MB (`dist/AlterC-0.2.0-macos-arm64.zip`).
+روی M1 با رم 8GB و کش گرم: کامپایل release حدود 1m03s، خروجی 33MB `.app` و zip 16MB (`dist/AlterC-0.2.1-macos-arm64.zip`).
 
 ## استفاده از نسخهٔ 0.2
 
@@ -46,7 +46,7 @@ open dist/AlterC.app
 - ردیف دوم فقط وقتی فعال است ظاهر می‌شود: انتخاب Voice و Model، و چیپ context صفحه بعد از انتخاب ناحیه.
 
 ### دستورهای محلی (بدون مدل)
-`help`، `about`، `scan <app>` (پیش‌فرض Finder)، `open <url>`، `recipe list`، `recipe <name>` و `mode <keys|voice|recipe|agents>` محلی اجرا می‌شوند. بقیهٔ متن آزاد به planner فعال می‌رود.
+`help`، `about`، `scan <app>` (پیش‌فرض Finder)، `open <url>`، `recipe list`، `recipe <name>` و `mode <keys|voice|recipe|agents>` محلی اجرا می‌شوند. اگر planner فعال کلید ذخیره‌شده داشته باشد، هر prompt (حتی جمله‌هایی که با `open` یا `scan` شروع می‌شوند) به مدل می‌رود و پارس محلی فقط fallback بدون کلید است.
 
 ### Planner خودگردان و Providerها
 در Settings → Models & Providers شش کارت قابل ویرایش هست: OpenAI، OpenRouter، OpenCode (`https://opencode.ai/inference/openai/v1`)، CommandCode (`https://api.commandcode.ai/provider/v1` با هدر `CommandCode-Session-Id`)، Anthropic (`https://api.anthropic.com`) و Custom (OpenAI-compatible). Base URL و model هر کدام قابل تغییر است و یکی planner فعال است.
@@ -55,9 +55,9 @@ open dist/AlterC.app
 متن آزاد یک حلقهٔ **autonomous** شروع می‌کند: مدل بدون تأیید مرحله‌به‌مرحله ابزارها را صدا می‌زند تا کار تمام شود، کاربر Stop بزند، یا ۱۲ مرحله پر شود. ابزارها: `scan_window`، `ax_windows`، `app_launch`، `click_text`، `type_text`، `press_key`، `wait_text`، `open_url`، `list_recipes`. Stop فقط بعد از پایان درخواست HTTP یا ابزار فعلی اعمال می‌شود؛ خطای دسترسی، اجرا را متوقف و در لاگ جلسه نشان می‌دهد.
 
 ### صدا
-- Settings → Voice: موتور Auto / Apple Speech / Cloud transcription؛ زبان Auto / فارسی / en-US؛ مدل ابری (پیش‌فرض `whisper-1`).
+- Settings → Voice: موتور Auto / Apple Speech / Cloud transcription؛ زبان Auto / فارسی / en-US؛ provider مخصوص رونویسی و مدل ابری (پیش‌فرض `whisper-1`).
 - با کلیک روی میکروفون صحبت کن و pause بزن؛ متن داخل composer می‌آید و **خودکار ارسال نمی‌شود**. کلیک دوم ضبط را لغو می‌کند.
-- Apple Speech روی این مک انگلیسی (en-US، on-device) را دارد ولی **fa-IR را پشتیبانی نمی‌کند**؛ برای فارسی Auto/Cloud یک WAV 16kHz ضبط می‌کند و با کلید provider فعال OpenAI-compatible، `POST {base}/audio/transcriptions` را صدا می‌زند. اگر فقط Anthropic داری، برای فارسی یک provider سازگار OpenAI یا endpoint سفارشی لازم است.
+- Apple Speech روی این مک انگلیسی (en-US، on-device) را دارد ولی **fa-IR را پشتیبانی نمی‌کند**؛ Auto فقط وقتی زبان پشتیبانی شود از Apple Speech استفاده می‌کند و هرگز برای صدا به endpoint مدل planner درخواست نمی‌زند. اگر Cloud transcription را صریح انتخاب کنی، یک WAV 16kHz ضبط می‌شود و `POST {provider انتخابی}/audio/transcriptions` با کلید Keychain همان provider صدا زده می‌شود؛ در Settings → Voice یک provider سازگار OpenAI با قابلیت audio (مثل OpenAI با `whisper-1`) انتخاب کن، چون CommandCode endpoint رونویسی ندارد.
 - اولین استفاده، اجازهٔ Microphone و Speech Recognition را از مک می‌گیرد. Settings → Permissions & Safety وضعیت زنده را نشان می‌دهد و System Settings مربوط را باز می‌کند.
 
 ### انتخاب ناحیه از صفحه
