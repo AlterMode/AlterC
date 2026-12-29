@@ -11,10 +11,17 @@
 #[allow(dead_code)]
 mod sidecars;
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, BufRead, Write};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use alterc_core::{Command, find_recipe, normalize_open_target, parse_command, recipe_list_lines};
+use alterc_core::{
+    Change, Command, Evidence, InputEnvelope, InputSource, LocalizedText, OutcomeStatus, Policy,
+    Predicate, RecipeSource, RunEvent, SideEffect, Step, StepResult, TaskOutcome, Tier, Workflow,
+    WorkflowBackend, find_recipe, normalize_open_target, parse_command, recipe_list_lines,
+    run_workflow,
+};
 use serde_json::{Value, json};
 
 fn config_path() -> std::path::PathBuf {
@@ -188,7 +195,202 @@ fn run_orchestrator(prompt: &str) -> Result<(bool, String), String> {
     }
 }
 
-fn call_tool(name: &str, args: &Value) -> Result<String, String> {
+/// Sidecar-backed tools exposed by MCP. They are routed through the same
+/// InputEnvelope → Workflow IR → policy allow-list → deterministic runner path
+/// as workflow steps. Their verifier is `always` because sidecar actions have
+/// no generic postcondition; the sidecar's own exit status and output are the
+/// evidence, and a sidecar error fails the step (never a false success).
+const SIDECAR_TOOLS: &[&str] = &[
+    "scan_window",
+    "ax_windows",
+    "app_launch",
+    "click_text",
+    "type_text",
+    "press_key",
+    "wait_text",
+    "open_url",
+];
+
+struct McpBackend {
+    output: String,
+}
+
+impl McpBackend {
+    fn new() -> Self {
+        Self {
+            output: String::new(),
+        }
+    }
+}
+
+impl WorkflowBackend for McpBackend {
+    fn check_predicate(&mut self, predicate: &Predicate) -> Result<bool, String> {
+        match predicate {
+            Predicate::Always => Ok(true),
+            Predicate::FileExists { path } => Ok(std::path::Path::new(path).exists()),
+            Predicate::ToolInstalled { name } => Ok(tool_installed(name)),
+            Predicate::AppExists { bundle_id } => Ok(app_exists(bundle_id)),
+            other => Err(format!("MCP sidecar backend cannot verify {other:?}")),
+        }
+    }
+
+    fn execute(
+        &mut self,
+        uses: &str,
+        args: &BTreeMap<String, Value>,
+    ) -> Result<StepResult, String> {
+        let args_value = Value::Object(
+            args.iter()
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect(),
+        );
+        let output = dispatch_sidecar(uses, &args_value)?;
+        self.output = output.clone();
+        Ok(StepResult {
+            evidence: vec![Evidence {
+                check: uses.to_owned(),
+                ok: true,
+                detail: sidecars::truncate(output.trim(), 2200),
+            }],
+            changes: Vec::<Change>::new(),
+        })
+    }
+}
+
+fn tool_installed(name: &str) -> bool {
+    let name = name.trim();
+    if name.is_empty() || name.contains('/') {
+        return false;
+    }
+    [
+        "/usr/bin",
+        "/bin",
+        "/usr/sbin",
+        "/sbin",
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+    ]
+    .iter()
+    .any(|dir| std::path::Path::new(dir).join(name).is_file())
+}
+
+fn app_exists(bundle_id: &str) -> bool {
+    if bundle_id.trim().is_empty() || bundle_id.contains('/') {
+        return false;
+    }
+    std::process::Command::new("/usr/bin/mdfind")
+        .args([
+            &format!("kMDItemCFBundleIdentifier == \"{bundle_id}\""),
+            "-onlyin",
+            "/Applications",
+            "/System/Applications",
+            "/System/Applications/Utilities",
+        ])
+        .output()
+        .map(|out| out.status.success())
+        .unwrap_or(false)
+}
+
+fn mcp_workflow(name: &str, args: &Value) -> Result<Workflow, String> {
+    if !SIDECAR_TOOLS.contains(&name) {
+        return Err(format!("Unknown or disallowed MCP tool `{name}`."));
+    }
+    let timeout_ms = args
+        .get("timeout")
+        .and_then(Value::as_f64)
+        .map(|seconds| ((seconds.max(0.5) * 1000.0) as u64 + 3000).min(15_000))
+        .unwrap_or(8_000);
+    let args_map: BTreeMap<String, Value> = args
+        .as_object()
+        .map(|map| {
+            map.iter()
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect()
+        })
+        .unwrap_or_default();
+    let workflow = Workflow {
+        schema: 1,
+        id: format!("mcp-{name}"),
+        source: RecipeSource::User,
+        triggers: vec![format!("mcp {name}")],
+        params: BTreeMap::new(),
+        preconditions: Vec::new(),
+        steps: vec![Step {
+            id: "run".to_owned(),
+            uses: name.to_owned(),
+            args: args_map,
+            expect: Vec::new(),
+            on_fail: Vec::new(),
+            parallel: false,
+        }],
+        verify: vec![Predicate::Always],
+        policy: Policy {
+            side_effect: SideEffect::Ui,
+            permissions: Vec::new(),
+            timeout_ms,
+            max_retries: 0,
+            idempotent: false,
+            snapshot: false,
+            tools: vec![name.to_owned()],
+            requires_confirmation: false,
+        },
+        report: LocalizedText {
+            en: format!("MCP tool {name} completed."),
+            fa: format!("ابزار MCP «{name}» اجرا شد."),
+            ar: format!("اكتمل أداة MCP ‏{name}."),
+            zh: format!("MCP 工具 {name} 已完成。"),
+        },
+        source_url: None,
+        verified_on: None,
+        status: None,
+        enabled: true,
+    };
+    workflow.validate().map_err(|errors| errors.join("; "))?;
+    Ok(workflow)
+}
+
+/// One InputEnvelope per MCP call; tool + args become a single-step workflow
+/// so policy allow-list, timeout and runner semantics match the rest of AlterC.
+fn envelope_for(name: &str, args: &Value) -> InputEnvelope {
+    let timestamp_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0);
+    InputEnvelope {
+        source: InputSource::Mcp,
+        text: format!("{name} {}", args),
+        locale: None,
+        timestamp_ms,
+        context: alterc_core::ContextPack::default(),
+    }
+}
+
+fn route_sidecar_tool(name: &str, args: &Value) -> Result<(TaskOutcome, String), String> {
+    // Build the envelope from the MCP call, then compile its tool + args into
+    // one policy-validated workflow step; nothing bypasses the allow-list.
+    let envelope = envelope_for(name, args);
+    let call_args: Value = envelope
+        .text
+        .split_once(' ')
+        .and_then(|(_, rest)| serde_json::from_str(rest).ok())
+        .unwrap_or_else(|| args.clone());
+    let workflow = mcp_workflow(name, &call_args)?;
+    let mut backend = McpBackend::new();
+    let mut events: Vec<RunEvent> = Vec::new();
+    let started = Instant::now();
+    let mut outcome = run_workflow(
+        &mut backend,
+        &workflow,
+        &BTreeMap::new(),
+        "en",
+        &mut events,
+        started,
+    );
+    outcome.tier = Tier::T1;
+    Ok((outcome, backend.output))
+}
+
+fn dispatch_sidecar(name: &str, args: &Value) -> Result<String, String> {
     match name {
         "scan_window" => {
             let app = arg_str(args, "app").unwrap_or_else(|| "Finder".to_owned());
@@ -202,21 +404,7 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
         }
         "app_launch" => {
             let path = arg_str(args, "path").ok_or("app_launch requires `path`.")?;
-            let stem = std::path::Path::new(&path)
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or("");
-            if !stem.is_empty() {
-                if let Ok((true, report)) = run_orchestrator(&format!("open {stem}")) {
-                    return Ok(report);
-                }
-            }
             sidecars::app_launch(&path)
-        }
-        "run_local_workflow" => {
-            let prompt = arg_str(args, "prompt").ok_or("run_local_workflow requires `prompt`.")?;
-            let (ok, text) = run_orchestrator(&prompt)?;
-            if ok { Ok(text) } else { Err(text) }
         }
         "click_text" => {
             let text = arg_str(args, "text").ok_or("click_text requires `text`.")?;
@@ -270,6 +458,35 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
             sidecars::open_url(&target)?;
             Ok(format!("Opened {target}"))
         }
+        other => Err(format!("Unknown tool `{other}`.")),
+    }
+}
+
+fn call_tool(name: &str, args: &Value) -> Result<String, String> {
+    match name {
+        "run_local_workflow" => {
+            let prompt = arg_str(args, "prompt").ok_or("run_local_workflow requires `prompt`.")?;
+            let (ok, text) = run_orchestrator(&prompt)?;
+            if ok { Ok(text) } else { Err(text) }
+        }
+        "app_launch" => {
+            let path = arg_str(args, "path").ok_or("app_launch requires `path`.")?;
+            let stem = std::path::Path::new(&path)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("");
+            if !stem.is_empty() {
+                if let Ok((true, report)) = run_orchestrator(&format!("open {stem}")) {
+                    return Ok(report);
+                }
+            }
+            let (outcome, output) = route_sidecar_tool("app_launch", args)?;
+            if outcome.status == OutcomeStatus::VerifiedSuccess {
+                Ok(output)
+            } else {
+                Err(outcome.report)
+            }
+        }
         "list_recipes" => {
             let mut lines = recipe_list_lines();
             for name in ["scan-front-window", "publish-draft", "open-altermode"] {
@@ -279,10 +496,78 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
             }
             Ok(lines.join("\n"))
         }
+        other if SIDECAR_TOOLS.contains(&other) => {
+            let (outcome, output) = route_sidecar_tool(other, args)?;
+            if outcome.status == OutcomeStatus::VerifiedSuccess {
+                Ok(output)
+            } else {
+                Err(format!(
+                    "{} (workflow {} / tier {:?})",
+                    outcome.report, outcome.workflow_id, outcome.tier
+                ))
+            }
+        }
         other => Err(format!("Unknown tool `{other}`.")),
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_sidecar_tool_builds_a_valid_policy_workflow() {
+        let args = json!({"app": "Finder", "text": "OK", "key": "escape", "path": "/Applications/Calculator.app", "url": "https://example.com", "timeout": 2.0});
+        for name in SIDECAR_TOOLS {
+            let workflow = mcp_workflow(name, &args).unwrap_or_else(|err| panic!("{name}: {err}"));
+            assert_eq!(workflow.policy.tools, vec![(*name).to_owned()]);
+            assert_eq!(workflow.steps.len(), 1);
+            assert_eq!(workflow.steps[0].uses, *name);
+            assert_eq!(workflow.verify, vec![Predicate::Always]);
+            // Unknown tools never build a workflow.
+            assert!(mcp_workflow("shell.rm", &args).is_err());
+        }
+    }
+
+    #[test]
+    fn policy_validation_rejects_a_step_outside_the_allow_list() {
+        let mut workflow = mcp_workflow("click_text", &json!({"text": "Save"})).unwrap();
+        workflow.policy.tools = vec!["scan_window".to_owned()];
+        let errors = workflow.validate().unwrap_err();
+        assert!(
+            errors
+                .iter()
+                .any(|error| error.contains("not in policy.tools")),
+            "{errors:?}"
+        );
+        // MCP backend's default verifier is sidecar success evidence only.
+        let mut backend = McpBackend::new();
+        assert_eq!(backend.check_predicate(&Predicate::Always), Ok(true));
+        assert!(
+            backend
+                .check_predicate(&Predicate::ShortcutResult {
+                    name: "x".into(),
+                    value: "y".into()
+                })
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn envelope_carries_mcp_source_tool_and_args() {
+        let envelope = envelope_for("click_text", &json!({"text": "Save"}));
+        assert_eq!(envelope.source, InputSource::Mcp);
+        assert!(envelope.text.starts_with("click_text "));
+        assert!(envelope.text.contains("Save"));
+        assert!(envelope.timestamp_ms > 0);
+        // A fresh workflow keeps the args passed through the envelope.
+        let workflow = mcp_workflow("click_text", &json!({"text": "Save"})).unwrap();
+        assert_eq!(
+            workflow.steps[0].args.get("text").and_then(Value::as_str),
+            Some("Save")
+        );
+    }
+}
 fn respond(id: &Value, result: Value) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "result": result})
 }
