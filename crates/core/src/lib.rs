@@ -20,7 +20,9 @@ pub use config::{
     default_providers,
 };
 pub use direction::{TextDirection, detect_direction, estimate_lines, summarize};
-pub use intent::{ContextPack, InputEnvelope, InputSource, IntentFrame, SlotValue};
+pub use intent::{
+    ContextPack, InputEnvelope, InputSource, IntentFrame, SlotValue, WorkflowIrResponse,
+};
 pub use learned::{SuccessfulTrace, TraceStep, compile_learned};
 pub use policy::{
     Change, Evidence, OutcomeStatus, PermissionScope, Policy, SideEffect, TaskOutcome, Tier,

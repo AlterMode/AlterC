@@ -118,6 +118,88 @@ impl IntentFrame {
     }
 }
 
+/// Explicit T2 planner response: the model names a registered workflow and
+/// fills its slot values. The runner validates and executes the workflow;
+/// nothing here is free-form shell.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WorkflowIrResponse {
+    /// Registered workflow id or one of its trigger phrases.
+    pub workflow: String,
+    #[serde(default)]
+    pub slots: BTreeMap<String, SlotValue>,
+    #[serde(default = "default_confidence")]
+    pub confidence: f32,
+}
+
+fn default_confidence() -> f32 {
+    1.0
+}
+
+impl WorkflowIrResponse {
+    pub fn from_value(value: &Value) -> Result<Self, String> {
+        let workflow = value
+            .get("workflow")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or("workflow_ir requires a non-empty `workflow` id or trigger")?
+            .to_owned();
+        let mut slots = BTreeMap::new();
+        if let Some(obj) = value.get("slots") {
+            let Some(map) = obj.as_object() else {
+                return Err("workflow_ir `slots` must be an object".to_owned());
+            };
+            for (key, raw) in map {
+                let slot = match raw {
+                    Value::String(s) => SlotValue::Text(s.clone()),
+                    Value::Number(n) => SlotValue::Number(
+                        n.as_f64()
+                            .ok_or_else(|| format!("slot `{key}` is not a finite number"))?,
+                    ),
+                    Value::Bool(b) => SlotValue::Bool(*b),
+                    other => {
+                        return Err(format!(
+                            "slot `{key}` must be a string, number or boolean (got {other})"
+                        ));
+                    }
+                };
+                slots.insert(key.clone(), slot);
+            }
+        }
+        let confidence = value
+            .get("confidence")
+            .and_then(Value::as_f64)
+            .map(|c| c as f32)
+            .unwrap_or(1.0);
+        if !(0.0..=1.0).contains(&confidence) {
+            return Err("workflow_ir `confidence` must be within 0..=1".to_owned());
+        }
+        if confidence < 0.5 {
+            return Err(format!(
+                "workflow_ir confidence {confidence} is below 0.5; use a UI tool instead of guessing"
+            ));
+        }
+        Ok(Self {
+            workflow,
+            slots,
+            confidence,
+        })
+    }
+
+    pub fn from_json(raw: &str) -> Result<Self, String> {
+        let value: Value = serde_json::from_str(raw)
+            .map_err(|err| format!("invalid JSON for workflow_ir: {err}"))?;
+        Self::from_value(&value)
+    }
+
+    pub fn slot_strings(&self) -> BTreeMap<String, String> {
+        self.slots
+            .iter()
+            .map(|(key, value)| (key.clone(), value.as_text()))
+            .collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -143,5 +225,22 @@ mod tests {
         assert_eq!(SlotValue::Number(3.0).as_text(), "3");
         assert_eq!(SlotValue::Bool(true).as_text(), "true");
         assert_eq!(SlotValue::Text("dark".into()).as_text(), "dark");
+    }
+
+    #[test]
+    fn workflow_ir_requires_valid_workflow_slots_and_confidence() {
+        let ir = WorkflowIrResponse::from_json(
+            r#"{"workflow":"set-appearance-dark","slots":{"mode":"dark","retries":2,"confirmed":true},"confidence":0.9}"#,
+        )
+        .unwrap();
+        assert_eq!(ir.workflow, "set-appearance-dark");
+        assert_eq!(ir.slot_strings()["mode"], "dark");
+        assert_eq!(ir.slot_strings()["retries"], "2");
+        assert_eq!(ir.slot_strings()["confirmed"], "true");
+        assert!(WorkflowIrResponse::from_json(r#"{"slots":{}}"#).is_err());
+        assert!(WorkflowIrResponse::from_json(r#"{"workflow":"x","slots":[]}"#).is_err());
+        assert!(WorkflowIrResponse::from_json(r#"{"workflow":"x","slots":{"a":{}}}"#).is_err());
+        assert!(WorkflowIrResponse::from_json(r#"{"workflow":"x","confidence":1.5}"#).is_err());
+        assert!(WorkflowIrResponse::from_json(r#"{"workflow":"x","confidence":0.2}"#).is_err());
     }
 }

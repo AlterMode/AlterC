@@ -281,6 +281,14 @@ pub fn run_local(
     (outcome, events)
 }
 
+/// Resolve an explicit LLM Workflow IR/slot-fill response against the merged
+/// registry (built-in, Docs Pack, user and confirmed learned recipes).
+pub fn resolve_ir(
+    ir: &alterc_core::WorkflowIrResponse,
+) -> Result<(Workflow, BTreeMap<String, String>), String> {
+    registry().resolve_ir(ir)
+}
+
 /// Compile a successful T2 trace into a pending learned workflow and save it
 /// atomically under Application Support/AlterC/recipes. It is disabled and
 /// requires explicit confirmation in Settings → Recipes. Returns None when the

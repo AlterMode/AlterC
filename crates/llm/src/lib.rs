@@ -7,7 +7,7 @@
 //! Both are converted to the same small `Turn` list so the desktop agent can
 //! run one tool loop regardless of the active provider.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use alterc_core::Protocol;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
@@ -42,10 +42,153 @@ pub enum Turn {
     },
 }
 
+/// Provider-reported token usage. Fields stay optional because some
+/// OpenAI-compatible endpoints omit usage entirely; never invent numbers.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TokenUsage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completion_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_tokens: Option<u64>,
+}
+
+impl TokenUsage {
+    pub fn total(&self) -> Option<u64> {
+        self.total_tokens
+            .or_else(|| match (self.prompt_tokens, self.completion_tokens) {
+                (Some(p), Some(c)) => Some(p + c),
+                _ => None,
+            })
+    }
+
+    fn merge(&mut self, other: TokenUsage) {
+        if other.prompt_tokens.is_some() {
+            self.prompt_tokens = other.prompt_tokens;
+        }
+        if other.completion_tokens.is_some() {
+            self.completion_tokens = other.completion_tokens;
+        }
+        if other.total_tokens.is_some() {
+            self.total_tokens = other.total_tokens;
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ModelReply {
     pub text: String,
     pub tool_calls: Vec<ToolCall>,
+    /// Provider-reported token usage when the endpoint includes it.
+    pub usage: Option<TokenUsage>,
+    /// Time to first streamed model delta (text or tool call). `None` for
+    /// non-streaming replies; non-streaming benchmark callers use `elapsed_ms`.
+    pub ttft_ms: Option<u64>,
+    /// Total wall time for the provider call.
+    pub elapsed_ms: Option<u64>,
+}
+
+fn usage_from_object(obj: &Value) -> TokenUsage {
+    let num = |key: &str| obj.get(key).and_then(Value::as_u64);
+    TokenUsage {
+        prompt_tokens: num("input_tokens").or_else(|| num("prompt_tokens")),
+        completion_tokens: num("output_tokens").or_else(|| num("completion_tokens")),
+        total_tokens: num("total_tokens"),
+    }
+}
+
+/// Parse OpenAI's `usage` object (stream final chunk or non-streaming root).
+pub fn parse_openai_usage(value: &Value) -> Option<TokenUsage> {
+    let obj = value.get("usage")?;
+    if !obj.is_object() {
+        return None;
+    }
+    let usage = usage_from_object(obj);
+    (usage.prompt_tokens.is_some()
+        || usage.completion_tokens.is_some()
+        || usage.total_tokens.is_some())
+    .then_some(usage)
+}
+
+/// Parse Anthropic's root `usage` object (non-streaming response).
+pub fn parse_anthropic_usage(value: &Value) -> Option<TokenUsage> {
+    let obj = value.get("usage")?;
+    if !obj.is_object() {
+        return None;
+    }
+    let usage = usage_from_object(obj);
+    (usage.prompt_tokens.is_some()
+        || usage.completion_tokens.is_some()
+        || usage.total_tokens.is_some())
+    .then_some(usage)
+}
+
+fn anthropic_stream_usage(value: &Value) -> Option<TokenUsage> {
+    match value.get("type").and_then(Value::as_str)? {
+        "message_start" => value.pointer("/message/usage").map(usage_from_object),
+        "message_delta" => value.get("usage").map(usage_from_object),
+        _ => None,
+    }
+}
+
+fn merge_usage(slot: &mut Option<TokenUsage>, incoming: Option<TokenUsage>) {
+    let Some(incoming) = incoming else { return };
+    if incoming.prompt_tokens.is_none()
+        && incoming.completion_tokens.is_none()
+        && incoming.total_tokens.is_none()
+    {
+        return;
+    }
+    match slot {
+        Some(existing) => existing.merge(incoming),
+        None => *slot = Some(incoming),
+    }
+}
+
+/// True when an SSE event carries a non-empty model delta (text or tool call).
+fn has_model_delta(protocol: Protocol, value: &Value) -> bool {
+    match protocol {
+        Protocol::OpenAi => value
+            .pointer("/choices/0/delta")
+            .map(|delta| {
+                delta
+                    .get("content")
+                    .and_then(Value::as_str)
+                    .map(|text| !text.is_empty())
+                    .unwrap_or(false)
+                    || delta
+                        .get("tool_calls")
+                        .and_then(Value::as_array)
+                        .map(|calls| !calls.is_empty())
+                        .unwrap_or(false)
+            })
+            .unwrap_or(false),
+        Protocol::Anthropic => match value.get("type").and_then(Value::as_str) {
+            Some("content_block_delta") => {
+                value
+                    .pointer("/delta/text")
+                    .and_then(Value::as_str)
+                    .map(|text| !text.is_empty())
+                    .unwrap_or(false)
+                    || value
+                        .pointer("/delta/partial_json")
+                        .and_then(Value::as_str)
+                        .map(|text| !text.is_empty())
+                        .unwrap_or(false)
+            }
+            Some("content_block_start") => {
+                let block = value.get("content_block");
+                block
+                    .and_then(|b| b.get("text"))
+                    .and_then(Value::as_str)
+                    .map(|text| !text.is_empty())
+                    .unwrap_or(false)
+                    || block.and_then(|b| b.get("type")).and_then(Value::as_str) == Some("tool_use")
+            }
+            _ => false,
+        },
+    }
 }
 
 impl ModelReply {
@@ -295,7 +438,13 @@ pub fn parse_openai_reply(value: &Value) -> Result<ModelReply, String> {
         }
     }
 
-    Ok(ModelReply { text, tool_calls })
+    Ok(ModelReply {
+        text,
+        tool_calls,
+        usage: parse_openai_usage(value),
+        ttft_ms: None,
+        elapsed_ms: None,
+    })
 }
 
 pub fn parse_anthropic_reply(value: &Value) -> Result<ModelReply, String> {
@@ -343,7 +492,13 @@ pub fn parse_anthropic_reply(value: &Value) -> Result<ModelReply, String> {
             _ => {}
         }
     }
-    Ok(ModelReply { text, tool_calls })
+    Ok(ModelReply {
+        text,
+        tool_calls,
+        usage: parse_anthropic_usage(value),
+        ttft_ms: None,
+        elapsed_ms: None,
+    })
 }
 
 fn truncate(text: &str, max: usize) -> String {
@@ -356,7 +511,11 @@ fn truncate(text: &str, max: usize) -> String {
 
 /// Build the JSON body and headers for either wire protocol. `stream` asks the
 /// provider for Server-Sent Events; the non-streaming path keeps the same body.
-fn request_parts(req: &Request<'_>, stream: bool) -> Result<(Value, HeaderMap), String> {
+fn request_parts(
+    req: &Request<'_>,
+    stream: bool,
+    include_usage: bool,
+) -> Result<(Value, HeaderMap), String> {
     let (mut body, headers) = match req.protocol {
         Protocol::OpenAi => {
             let mut headers = HeaderMap::new();
@@ -396,6 +555,9 @@ fn request_parts(req: &Request<'_>, stream: bool) -> Result<(Value, HeaderMap), 
     };
     if stream && let Some(obj) = body.as_object_mut() {
         obj.insert("stream".to_owned(), Value::Bool(true));
+        if include_usage && req.protocol == Protocol::OpenAi {
+            obj.insert("stream_options".to_owned(), json!({"include_usage": true}));
+        }
     }
     Ok((body, headers))
 }
@@ -409,8 +571,9 @@ fn validate_request(req: &Request<'_>) -> Result<String, String> {
 
 /// Run one completion turn.
 pub async fn complete(req: &Request<'_>) -> Result<ModelReply, String> {
+    let started = Instant::now();
     let url = validate_request(req)?;
-    let (body, headers) = request_parts(req, false)?;
+    let (body, headers) = request_parts(req, false, false)?;
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(90))
         .build()
@@ -437,10 +600,12 @@ pub async fn complete(req: &Request<'_>) -> Result<ModelReply, String> {
             truncate(&raw, 300)
         )
     })?;
-    match req.protocol {
-        Protocol::OpenAi => parse_openai_reply(&value),
-        Protocol::Anthropic => parse_anthropic_reply(&value),
-    }
+    let mut reply = match req.protocol {
+        Protocol::OpenAi => parse_openai_reply(&value)?,
+        Protocol::Anthropic => parse_anthropic_reply(&value)?,
+    };
+    reply.elapsed_ms = Some(started.elapsed().as_millis() as u64);
+    Ok(reply)
 }
 
 #[derive(Default)]
@@ -648,174 +813,217 @@ fn push_anthropic_stream_value(
 
 /// Stream one completion turn. Text deltas are forwarded to `on_delta` as they
 /// arrive; tool-call fragments are accumulated and returned as a normal
-/// `ModelReply` once the stream ends. If a provider rejects streaming with a
-/// 4xx error, the request is retried once without streaming so older gateways
-/// keep working.
+/// `ModelReply` once the stream ends. `usage` is filled when the provider sends
+/// it (OpenAI via `stream_options.include_usage`, Anthropic in
+/// `message_start`/`message_delta`), and `ttft_ms` is measured to the first
+/// non-empty model delta. Requests that reject `stream_options` retry once
+/// without it; 4xx responses fall back to the classic JSON response path.
 pub async fn complete_streaming(
     req: &Request<'_>,
     mut on_delta: impl FnMut(&str),
 ) -> Result<ModelReply, String> {
     let url = validate_request(req)?;
-    let (body, headers) = request_parts(req, true)?;
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(120))
         .build()
         .map_err(|err| format!("Could not create HTTP client: {err}"))?;
-    let response = client
-        .post(&url)
-        .headers(headers.clone())
-        .json(&body)
-        .send()
-        .await
-        .map_err(|err| format!("Network error calling {url}: {err}"))?;
-    let status = response.status();
-    if !status.is_success() {
-        let raw = response.text().await.unwrap_or_default();
-        if matches!(status.as_u16(), 400 | 404 | 408 | 415 | 422 | 501) {
-            // Some OpenAI-compatible proxies do not implement stream=true.
-            // Fall back to the classic JSON response path.
-            let reply = complete(req).await?;
+    let started = Instant::now();
+    let mut include_usage = req.protocol == Protocol::OpenAi;
+
+    loop {
+        let (body, headers) = request_parts(req, true, include_usage)?;
+        let response = client
+            .post(&url)
+            .headers(headers)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|err| format!("Network error calling {url}: {err}"))?;
+        let status = response.status();
+        if !status.is_success() {
+            let raw = response.text().await.unwrap_or_default();
+            if include_usage && matches!(status.as_u16(), 400 | 404 | 415 | 422) {
+                // Some OpenAI-compatible servers reject stream_options; retry
+                // the same streaming call without the usage option first.
+                include_usage = false;
+                continue;
+            }
+            if matches!(status.as_u16(), 400 | 404 | 408 | 415 | 422 | 501) {
+                // Some OpenAI-compatible proxies do not implement stream=true.
+                // Fall back to the classic JSON response path.
+                let reply = complete(req).await?;
+                if !reply.text.is_empty() {
+                    on_delta(&reply.text);
+                }
+                let elapsed = started.elapsed().as_millis() as u64;
+                return Ok(ModelReply {
+                    ttft_ms: Some(elapsed),
+                    elapsed_ms: Some(elapsed),
+                    ..reply
+                });
+            }
+            return Err(format!(
+                "Provider returned HTTP {}: {}",
+                status.as_u16(),
+                truncate(&raw, 500)
+            ));
+        }
+
+        let is_sse = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .map(|value| value.to_ascii_lowercase().contains("text/event-stream"))
+            .unwrap_or(false);
+        if !is_sse {
+            let raw = response.text().await.unwrap_or_default();
+            let value: Value = serde_json::from_str(&raw).map_err(|err| {
+                format!(
+                    "Provider returned invalid JSON ({err}): {}",
+                    truncate(&raw, 300)
+                )
+            })?;
+            let mut reply = match req.protocol {
+                Protocol::OpenAi => parse_openai_reply(&value)?,
+                Protocol::Anthropic => parse_anthropic_reply(&value)?,
+            };
             if !reply.text.is_empty() {
                 on_delta(&reply.text);
             }
+            let elapsed = started.elapsed().as_millis() as u64;
+            reply.ttft_ms = Some(elapsed);
+            reply.elapsed_ms = Some(elapsed);
             return Ok(reply);
         }
-        return Err(format!(
-            "Provider returned HTTP {}: {}",
-            status.as_u16(),
-            truncate(&raw, 500)
-        ));
-    }
 
-    let is_sse = response
-        .headers()
-        .get(reqwest::header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .map(|value| value.to_ascii_lowercase().contains("text/event-stream"))
-        .unwrap_or(false);
-    if !is_sse {
-        let raw = response.text().await.unwrap_or_default();
-        let value: Value = serde_json::from_str(&raw).map_err(|err| {
-            format!(
-                "Provider returned invalid JSON ({err}): {}",
-                truncate(&raw, 300)
-            )
-        })?;
-        let reply = match req.protocol {
-            Protocol::OpenAi => parse_openai_reply(&value)?,
-            Protocol::Anthropic => parse_anthropic_reply(&value)?,
-        };
-        if !reply.text.is_empty() {
-            on_delta(&reply.text);
-        }
-        return Ok(reply);
-    }
+        let mut response = response;
+        let mut buffer: Vec<u8> = Vec::new();
+        let mut saw_event = false;
+        let mut saw_done = false;
+        let mut openai_calls: Vec<StreamToolCall> = Vec::new();
+        let mut anthropic_calls: Vec<Option<StreamToolCall>> = Vec::new();
+        let mut text = String::new();
+        let mut ttft_ms: Option<u64> = None;
+        let mut usage: Option<TokenUsage> = None;
 
-    let mut response = response;
-    let mut buffer: Vec<u8> = Vec::new();
-    let mut saw_event = false;
-    let mut saw_done = false;
-    let mut openai_calls: Vec<StreamToolCall> = Vec::new();
-    let mut anthropic_calls: Vec<Option<StreamToolCall>> = Vec::new();
-    let mut text = String::new();
-
-    let process_line = |line: &str,
-                        text: &mut String,
-                        openai_calls: &mut Vec<StreamToolCall>,
-                        anthropic_calls: &mut Vec<Option<StreamToolCall>>,
-                        saw_event: &mut bool,
-                        saw_done: &mut bool,
-                        on_delta: &mut dyn FnMut(&str)|
-     -> Result<bool, String> {
-        let trimmed = line.trim_end_matches('\r');
-        if trimmed.is_empty() || trimmed.starts_with(':') || trimmed.starts_with("event:") {
-            return Ok(false);
-        }
-        let Some(data) = trimmed.strip_prefix("data:") else {
-            return Ok(false);
-        };
-        let data = data.trim();
-        if data.is_empty() {
-            return Ok(false);
-        }
-        if data == "[DONE]" {
-            *saw_done = true;
-            return Ok(true);
-        }
-        *saw_event = true;
-        let value: Value = serde_json::from_str(data)
-            .map_err(|err| format!("Invalid stream event ({err}): {}", truncate(data, 200)))?;
-        match req.protocol {
-            Protocol::OpenAi => push_openai_stream_value(&value, openai_calls, text, on_delta),
-            Protocol::Anthropic => {
-                push_anthropic_stream_value(&value, anthropic_calls, text, on_delta)
+        let process_line = |line: &str,
+                            text: &mut String,
+                            openai_calls: &mut Vec<StreamToolCall>,
+                            anthropic_calls: &mut Vec<Option<StreamToolCall>>,
+                            saw_event: &mut bool,
+                            saw_done: &mut bool,
+                            ttft_ms: &mut Option<u64>,
+                            usage: &mut Option<TokenUsage>,
+                            on_delta: &mut dyn FnMut(&str)|
+         -> Result<bool, String> {
+            let trimmed = line.trim_end_matches('\r');
+            if trimmed.is_empty() || trimmed.starts_with(':') || trimmed.starts_with("event:") {
+                return Ok(false);
             }
-        }?;
-        Ok(false)
-    };
+            let Some(data) = trimmed.strip_prefix("data:") else {
+                return Ok(false);
+            };
+            let data = data.trim();
+            if data.is_empty() {
+                return Ok(false);
+            }
+            if data == "[DONE]" {
+                *saw_done = true;
+                return Ok(true);
+            }
+            *saw_event = true;
+            let value: Value = serde_json::from_str(data)
+                .map_err(|err| format!("Invalid stream event ({err}): {}", truncate(data, 200)))?;
+            if ttft_ms.is_none() && has_model_delta(req.protocol, &value) {
+                *ttft_ms = Some(started.elapsed().as_millis() as u64);
+            }
+            match req.protocol {
+                Protocol::OpenAi => {
+                    push_openai_stream_value(&value, openai_calls, text, on_delta)?;
+                    merge_usage(usage, parse_openai_usage(&value));
+                }
+                Protocol::Anthropic => {
+                    merge_usage(usage, anthropic_stream_usage(&value));
+                    push_anthropic_stream_value(&value, anthropic_calls, text, on_delta)?;
+                }
+            }
+            Ok(false)
+        };
 
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|err| format!("Network error reading stream from {url}: {err}"))?
-    {
-        buffer.extend_from_slice(&chunk);
-        while let Some(pos) = buffer.iter().position(|byte| *byte == b'\n') {
-            let line_bytes: Vec<u8> = buffer.drain(..=pos).collect();
-            let line = String::from_utf8_lossy(&line_bytes[..line_bytes.len().saturating_sub(1)]);
-            let done = process_line(
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|err| format!("Network error reading stream from {url}: {err}"))?
+        {
+            buffer.extend_from_slice(&chunk);
+            while let Some(pos) = buffer.iter().position(|byte| *byte == b'\n') {
+                let line_bytes: Vec<u8> = buffer.drain(..=pos).collect();
+                let line =
+                    String::from_utf8_lossy(&line_bytes[..line_bytes.len().saturating_sub(1)]);
+                let done = process_line(
+                    &line,
+                    &mut text,
+                    &mut openai_calls,
+                    &mut anthropic_calls,
+                    &mut saw_event,
+                    &mut saw_done,
+                    &mut ttft_ms,
+                    &mut usage,
+                    &mut on_delta,
+                )?;
+                if done {
+                    break;
+                }
+            }
+            if saw_done {
+                break;
+            }
+        }
+        if !saw_done && !buffer.is_empty() {
+            let line = String::from_utf8_lossy(&buffer);
+            process_line(
                 &line,
                 &mut text,
                 &mut openai_calls,
                 &mut anthropic_calls,
                 &mut saw_event,
                 &mut saw_done,
+                &mut ttft_ms,
+                &mut usage,
                 &mut on_delta,
             )?;
-            if done {
-                break;
-            }
         }
-        if saw_done {
-            break;
+        if !saw_event && !saw_done {
+            return Err(
+                "Provider returned an empty event stream. Check the model name and provider."
+                    .to_owned(),
+            );
         }
-    }
-    if !saw_done && !buffer.is_empty() {
-        let line = String::from_utf8_lossy(&buffer);
-        process_line(
-            &line,
-            &mut text,
-            &mut openai_calls,
-            &mut anthropic_calls,
-            &mut saw_event,
-            &mut saw_done,
-            &mut on_delta,
-        )?;
-    }
-    if !saw_event && !saw_done {
-        return Err(
-            "Provider returned an empty event stream. Check the model name and provider."
-                .to_owned(),
-        );
-    }
 
-    let tool_calls: Vec<ToolCall> = match req.protocol {
-        Protocol::OpenAi => openai_calls
-            .into_iter()
-            .enumerate()
-            .filter(|(_, call)| !call.name.is_empty())
-            .map(|(index, call)| call.finish(index))
-            .collect(),
-        Protocol::Anthropic => anthropic_calls
-            .into_iter()
-            .enumerate()
-            .filter_map(|(index, call)| {
-                call.filter(|c| !c.name.is_empty())
-                    .map(|call| call.finish(index))
-            })
-            .collect(),
-    };
-    Ok(ModelReply { text, tool_calls })
+        let tool_calls: Vec<ToolCall> = match req.protocol {
+            Protocol::OpenAi => openai_calls
+                .into_iter()
+                .enumerate()
+                .filter(|(_, call)| !call.name.is_empty())
+                .map(|(index, call)| call.finish(index))
+                .collect(),
+            Protocol::Anthropic => anthropic_calls
+                .into_iter()
+                .enumerate()
+                .filter_map(|(index, call)| {
+                    call.filter(|c| !c.name.is_empty())
+                        .map(|call| call.finish(index))
+                })
+                .collect(),
+        };
+        return Ok(ModelReply {
+            text,
+            tool_calls,
+            usage,
+            ttft_ms,
+            elapsed_ms: Some(started.elapsed().as_millis() as u64),
+        });
+    }
 }
 
 pub fn audio_endpoint(base_url: &str) -> Result<String, String> {
@@ -1265,5 +1473,165 @@ mod tests {
         assert_eq!(reply.text, "Hello");
         assert_eq!(deltas, vec!["Hel", "lo"]);
         assert!(reply.tool_calls.is_empty());
+    }
+
+    #[test]
+    fn parses_usage_and_stream_timing_helpers() {
+        let openai = json!({"choices":[],"usage":{"prompt_tokens":120,"completion_tokens":30,"total_tokens":150}});
+        let usage = parse_openai_usage(&openai).unwrap();
+        assert_eq!(usage.prompt_tokens, Some(120));
+        assert_eq!(usage.completion_tokens, Some(30));
+        assert_eq!(usage.total(), Some(150));
+        let anthropic = json!({"content":[],"usage":{"input_tokens":90,"output_tokens":12}});
+        let usage = parse_anthropic_usage(&anthropic).unwrap();
+        assert_eq!(usage.prompt_tokens, Some(90));
+        assert_eq!(usage.total(), Some(102));
+        let mut merged: Option<TokenUsage> = None;
+        merge_usage(
+            &mut merged,
+            anthropic_stream_usage(
+                &json!({"type":"message_start","message":{"usage":{"input_tokens":90}}}),
+            ),
+        );
+        merge_usage(
+            &mut merged,
+            anthropic_stream_usage(&json!({"type":"message_delta","usage":{"output_tokens":12}})),
+        );
+        let merged = merged.unwrap();
+        assert_eq!(merged.prompt_tokens, Some(90));
+        assert_eq!(merged.completion_tokens, Some(12));
+        assert!(has_model_delta(
+            Protocol::OpenAi,
+            &json!({"choices":[{"delta":{"content":"Hi"}}]})
+        ));
+        assert!(!has_model_delta(
+            Protocol::OpenAi,
+            &json!({"choices":[{"delta":{"role":"assistant","content":""}}]})
+        ));
+        assert!(has_model_delta(
+            Protocol::OpenAi,
+            &json!({"choices":[{"delta":{"tool_calls":[{"index":0}]}}]})
+        ));
+        assert!(has_model_delta(
+            Protocol::Anthropic,
+            &json!({"type":"content_block_delta","delta":{"type":"text_delta","text":"x"}})
+        ));
+        assert!(!has_model_delta(
+            Protocol::Anthropic,
+            &json!({"type":"message_start"})
+        ));
+    }
+
+    #[tokio::test]
+    async fn streaming_records_ttft_usage_and_request_include_usage() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let captured = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        let captured_for_server = captured.clone();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 8192];
+            let n = stream.read(&mut buf).unwrap_or(0);
+            *captured_for_server.lock().unwrap() = String::from_utf8_lossy(&buf[..n]).into_owned();
+            let body = concat!(
+                "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\",\"content\":\"Hel\"}}]}\n\n",
+                "data: {\"choices\":[{\"delta\":{\"content\":\"lo\"}}]}\n\n",
+                "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":111,\"completion_tokens\":22,\"total_tokens\":133}}\n\n",
+                "data: [DONE]\n\n"
+            );
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            )
+            .unwrap();
+            stream.flush().unwrap();
+        });
+        let turns = vec![Turn::User("hi".to_owned())];
+        let req = Request {
+            protocol: Protocol::OpenAi,
+            provider_id: "mock",
+            base_url: &format!("http://{addr}/v1"),
+            api_key: "test",
+            model: "mock-model",
+            system: "test",
+            turns: &turns,
+            tools: &[],
+            session_id: "test",
+        };
+        let reply = complete_streaming(&req, |_| {}).await.unwrap();
+        server.join().unwrap();
+        assert!(captured.lock().unwrap().contains("\"include_usage\":true"));
+        assert_eq!(reply.text, "Hello");
+        let usage = reply.usage.unwrap();
+        assert_eq!(usage.prompt_tokens, Some(111));
+        assert_eq!(usage.completion_tokens, Some(22));
+        assert_eq!(usage.total(), Some(133));
+        assert!(reply.ttft_ms.is_some());
+        assert!(reply.elapsed_ms.is_some());
+    }
+
+    #[tokio::test]
+    async fn streaming_retries_without_stream_options_when_rejected() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let bodies = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let bodies_for_server = bodies.clone();
+        let server = std::thread::spawn(move || {
+            for attempt in 0..2 {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut buf = [0u8; 8192];
+                let n = stream.read(&mut buf).unwrap_or(0);
+                let request = String::from_utf8_lossy(&buf[..n]).into_owned();
+                bodies_for_server.lock().unwrap().push(request);
+                if attempt == 0 {
+                    let body = "{\"error\":\"unknown field stream_options\"}";
+                    let _ = write!(
+                        stream,
+                        "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        body.len(),
+                        body
+                    );
+                } else {
+                    let body = concat!(
+                        "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\n",
+                        "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":5,\"completion_tokens\":1,\"total_tokens\":6}}\n\n",
+                        "data: [DONE]\n\n"
+                    );
+                    let _ = write!(
+                        stream,
+                        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        body.len(),
+                        body
+                    );
+                }
+                let _ = stream.flush();
+            }
+        });
+        let turns = vec![Turn::User("hi".to_owned())];
+        let req = Request {
+            protocol: Protocol::OpenAi,
+            provider_id: "mock",
+            base_url: &format!("http://{addr}/v1"),
+            api_key: "test",
+            model: "mock-model",
+            system: "test",
+            turns: &turns,
+            tools: &[],
+            session_id: "test",
+        };
+        let reply = complete_streaming(&req, |_| {}).await.unwrap();
+        server.join().unwrap();
+        let bodies = bodies.lock().unwrap();
+        assert_eq!(bodies.len(), 2);
+        assert!(bodies[0].contains("stream_options"));
+        assert!(!bodies[1].contains("stream_options"));
+        assert_eq!(reply.text, "ok");
+        assert_eq!(reply.usage.unwrap().total(), Some(6));
     }
 }

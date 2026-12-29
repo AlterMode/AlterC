@@ -174,6 +174,51 @@ impl WorkflowRegistry {
         }
     }
 
+    /// Resolve an explicit LLM IR/slot response against the registry.
+    /// Rejects unknown/disabled workflows, unknown or invalid slots, and
+    /// confirmation-gated workflows.
+    pub fn resolve_ir(
+        &self,
+        ir: &crate::intent::WorkflowIrResponse,
+    ) -> Result<(Workflow, std::collections::BTreeMap<String, String>), String> {
+        let workflow = self
+            .find(&ir.workflow)
+            .or_else(|| {
+                self.workflows.iter().find(|w| {
+                    w.enabled
+                        && w.triggers
+                            .iter()
+                            .any(|t| normalize_text(t) == normalize_text(&ir.workflow))
+                })
+            })
+            .ok_or_else(|| format!("no registered workflow matches `{}`", ir.workflow))?;
+        if !workflow.enabled {
+            return Err(format!("workflow `{}` is disabled", workflow.id));
+        }
+        if workflow.policy.requires_confirmation {
+            return Err(format!(
+                "workflow `{}` requires explicit confirmation in Settings → Recipes",
+                workflow.id
+            ));
+        }
+        workflow.validate().map_err(|errors| errors.join("; "))?;
+        let supplied = ir.slot_strings();
+        let mut unknown: Vec<&String> = supplied
+            .keys()
+            .filter(|key| !workflow.params.contains_key(*key))
+            .collect();
+        unknown.sort();
+        if !unknown.is_empty() {
+            let expected: Vec<&str> = workflow.params.keys().map(String::as_str).collect();
+            return Err(format!(
+                "unknown slot(s) {:?} for workflow `{}`; expected {:?}",
+                unknown, workflow.id, expected
+            ));
+        }
+        let params = workflow.resolve_params(&supplied)?;
+        Ok((workflow.clone(), params))
+    }
+
     pub fn save_dir(&self, dir: &Path) -> Result<(), String> {
         fs::create_dir_all(dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
         for workflow in self
@@ -305,5 +350,35 @@ mod tests {
         assert!(item.enabled && !item.policy.requires_confirmation);
         assert_eq!(item.status.as_deref(), Some("confirmed"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn explicit_ir_slot_fill_resolves_and_rejects_unknown_slots() {
+        use crate::intent::{SlotValue, WorkflowIrResponse};
+        let registry = WorkflowRegistry::builtin();
+        let mut ir = WorkflowIrResponse {
+            workflow: "open-appearance-settings".into(),
+            slots: Default::default(),
+            confidence: 0.95,
+        };
+        let (wf, params) = registry.resolve_ir(&ir).unwrap();
+        assert_eq!(wf.id, "open-appearance-settings");
+        assert!(params.is_empty());
+        // Trigger phrase also resolves.
+        ir.workflow = "open appearance settings".into();
+        assert_eq!(
+            registry.resolve_ir(&ir).unwrap().0.id,
+            "open-appearance-settings"
+        );
+        // Unknown slot is rejected instead of silently ignored.
+        ir.workflow = "open-appearance-settings".into();
+        ir.slots
+            .insert("pane".into(), SlotValue::Text("appearance".into()));
+        let err = registry.resolve_ir(&ir).unwrap_err();
+        assert!(err.contains("unknown slot"), "{err}");
+        // Unknown workflow is rejected.
+        ir.slots.clear();
+        ir.workflow = "no-such-workflow".into();
+        assert!(registry.resolve_ir(&ir).is_err());
     }
 }

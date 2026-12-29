@@ -48,6 +48,9 @@ fn main() {
     if args.iter().any(|arg| arg == "--bench-docs") {
         std::process::exit(bench::run_bench(&args));
     }
+    if args.iter().any(|arg| arg == "--bench-t2") {
+        std::process::exit(bench::run_bench_t2(&args));
+    }
     if let Some(index) = args.iter().position(|arg| arg == "--t0") {
         let prompt = args.get(index + 1).cloned().unwrap_or_default();
         std::process::exit(bench::run_t0(&prompt));

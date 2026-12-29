@@ -2,9 +2,15 @@
 //! by MCP. Bench runs never touch the user's config, history or recipes
 //! directory: reports go to a temp directory and are removed by the caller.
 
+use std::io::{Read, Write};
+use std::net::TcpListener;
 use std::time::Instant;
 
-use alterc_core::{OutcomeStatus, Tier, Workflow, WorkflowRegistry, run_workflow};
+use alterc_core::{
+    OutcomeStatus, RecipeSource, SideEffect, Tier, Workflow, WorkflowBackend, WorkflowIrResponse,
+    WorkflowRegistry, run_workflow,
+};
+use alterc_llm::{Request, TokenUsage, Turn, complete_streaming};
 
 use crate::native::MacBackend;
 use crate::orchestrator::{self, LocalRoute};
@@ -47,11 +53,39 @@ pub fn run_t0(prompt: &str) -> i32 {
 }
 
 fn is_safe_bench(workflow: &Workflow) -> bool {
-    (workflow.source == alterc_core::RecipeSource::Builtin
+    let pane = workflow.source == RecipeSource::Builtin
         && workflow.id.starts_with("open-")
-        && workflow.id.ends_with("-settings"))
-        || (workflow.source == alterc_core::RecipeSource::DocsPack
-            && workflow.policy.side_effect == alterc_core::SideEffect::ReadOnly)
+        && workflow.id.ends_with("-settings");
+    // Built-in appearance toggles are allowed because the bench snapshots and
+    // restores the original appearance after every row.
+    let appearance = workflow.source == RecipeSource::Builtin
+        && matches!(
+            workflow.id.as_str(),
+            "set-appearance-dark" | "set-appearance-light"
+        )
+        && workflow.policy.snapshot
+        && workflow.steps.iter().all(|step| {
+            step.uses == "native.set_appearance" || step.uses == "native.open_settings"
+        });
+    let docs_read_only = workflow.source == RecipeSource::DocsPack
+        && workflow.policy.side_effect == SideEffect::ReadOnly;
+    let docs_ui = workflow.source == RecipeSource::DocsPack
+        && workflow.policy.side_effect == SideEffect::Ui
+        && !workflow.policy.requires_confirmation
+        && workflow.steps.iter().all(|step| {
+            matches!(
+                step.uses.as_str(),
+                "native.open_settings"
+                    | "native.open_app"
+                    | "native.relocalize_click"
+                    | "native.wait_text"
+                    | "native.click_text"
+                    | "native.inspect"
+            ) && (step.uses != "native.open_app"
+                || step.args.get("app").and_then(serde_json::Value::as_str)
+                    == Some("System Settings"))
+        });
+    pane || appearance || docs_read_only || docs_ui
 }
 
 /// `--bench-docs [--run]`: dry-run validates every registry entry; `--run`
@@ -59,6 +93,15 @@ fn is_safe_bench(workflow: &Workflow) -> bool {
 /// snapshot/restore, prints a table and writes it to a temp file only.
 pub fn run_bench(args: &[String]) -> i32 {
     let execute = args.iter().any(|a| a == "--run");
+    // Isolated bench state: registry, recipes and selector memory live in a
+    // temporary directory; the user's Application Support data is untouched.
+    let state_dir = std::env::temp_dir().join(format!("alterc-bench-state-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&state_dir);
+    let _ = std::fs::create_dir_all(&state_dir);
+    // SAFETY: bench runs single-threaded before any worker threads are started.
+    unsafe {
+        std::env::set_var("ALTERC_DATA_DIR", &state_dir);
+    }
     let (registry, load_errors) = orchestrator::load_registry();
     for err in &load_errors {
         eprintln!("registry error: {err}");
@@ -91,6 +134,15 @@ pub fn run_bench(args: &[String]) -> i32 {
             ));
             continue;
         }
+        let appearance_before = if workflow
+            .steps
+            .iter()
+            .any(|step| step.uses == "native.set_appearance")
+        {
+            crate::native::get_appearance().ok()
+        } else {
+            None
+        };
         let mut backend = MacBackend;
         let mut events = Vec::new();
         let outcome = run_workflow(
@@ -101,7 +153,34 @@ pub fn run_bench(args: &[String]) -> i32 {
             &mut events,
             Instant::now(),
         );
-        if outcome.status == OutcomeStatus::VerifiedSuccess {
+        let mut restore_note = String::new();
+        let mut restore_failed = false;
+        if let Some(before) = appearance_before {
+            // Appearance-mutating rows always restore the pre-bench appearance,
+            // including on verified success (the runner restores only failures).
+            let snapshot = serde_json::json!({ "appearance": before });
+            match backend.restore(&snapshot) {
+                Ok(()) => match crate::native::get_appearance() {
+                    Ok(after) if after.eq_ignore_ascii_case(&before) => {
+                        restore_note = format!(" bench_restore={before}");
+                    }
+                    Ok(after) => {
+                        restore_failed = true;
+                        restore_note =
+                            format!(" bench_restore_mismatch expected={before} got={after}");
+                    }
+                    Err(err) => {
+                        restore_failed = true;
+                        restore_note = format!(" bench_restore_read_failed={err}");
+                    }
+                },
+                Err(err) => {
+                    restore_failed = true;
+                    restore_note = format!(" bench_restore_failed={err}");
+                }
+            }
+        }
+        if outcome.status == OutcomeStatus::VerifiedSuccess && !restore_failed {
             verified += 1;
         } else {
             failed += 1;
@@ -113,8 +192,8 @@ pub fn run_bench(args: &[String]) -> i32 {
             .collect::<Vec<_>>()
             .join(" | ");
         rows.push(format!(
-            "{:<34} {:?} {:>5}ms tier={:?} evidence=[{}]",
-            workflow.id, outcome.status, outcome.duration_ms, outcome.tier, evidence
+            "{:<38} {:?} {:>5}ms tier={:?} evidence=[{}]{}",
+            workflow.id, outcome.status, outcome.duration_ms, outcome.tier, evidence, restore_note
         ));
     }
     if execute && !settings_was_running {
@@ -138,6 +217,7 @@ pub fn run_bench(args: &[String]) -> i32 {
     let report_path = std::env::temp_dir().join(format!("alterc-bench-{}.txt", std::process::id()));
     let _ = std::fs::write(&report_path, &report);
     eprintln!("bench report (temp only): {}", report_path.display());
+    let _ = std::fs::remove_dir_all(&state_dir);
     if failed > 0 || load_errors.len() > 0 {
         1
     } else {
@@ -145,23 +225,527 @@ pub fn run_bench(args: &[String]) -> i32 {
     }
 }
 
+struct BenchT2Row {
+    label: String,
+    status: String,
+    tool_count: usize,
+    tool_bytes: usize,
+    request_bytes: usize,
+    ttft_ms: Option<u64>,
+    elapsed_ms: Option<u64>,
+    usage: Option<TokenUsage>,
+    tool_calls: usize,
+    ir: Option<String>,
+    note: String,
+}
+
+impl BenchT2Row {
+    fn render(&self) -> String {
+        let usage = match &self.usage {
+            Some(u) => format!(
+                "prompt={} completion={} total={}",
+                u.prompt_tokens
+                    .map(|v| v.to_string())
+                    .unwrap_or_else(|| "?".to_owned()),
+                u.completion_tokens
+                    .map(|v| v.to_string())
+                    .unwrap_or_else(|| "?".to_owned()),
+                u.total()
+                    .map(|v| v.to_string())
+                    .unwrap_or_else(|| "?".to_owned()),
+            ),
+            None => "not reported".to_owned(),
+        };
+        format!(
+            "{}:\n  status: {}\n  tools: {} ({} bytes) request_json_bytes={}\n  ttft_ms: {} elapsed_ms: {}\n  usage: {}\n  tool_calls: {}\n  ir: {}\n  note: {}",
+            self.label,
+            self.status,
+            self.tool_count,
+            self.tool_bytes,
+            self.request_bytes,
+            self.ttft_ms
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "n/a".to_owned()),
+            self.elapsed_ms
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "n/a".to_owned()),
+            usage,
+            self.tool_calls,
+            self.ir.as_deref().unwrap_or("none"),
+            self.note
+        )
+    }
+}
+
+fn read_http_request(stream: &mut std::net::TcpStream) -> String {
+    let mut data = Vec::new();
+    let mut buf = [0u8; 4096];
+    let mut expected_total: Option<usize> = None;
+    loop {
+        let n = stream.read(&mut buf).unwrap_or(0);
+        if n == 0 {
+            break;
+        }
+        data.extend_from_slice(&buf[..n]);
+        if expected_total.is_none()
+            && let Some(pos) = data.windows(4).position(|w| w == b"\r\n\r\n")
+        {
+            let headers = String::from_utf8_lossy(&data[..pos]);
+            let len: usize = headers
+                .lines()
+                .find_map(|line| {
+                    let lower = line.to_ascii_lowercase();
+                    lower
+                        .strip_prefix("content-length:")
+                        .and_then(|v| v.trim().parse::<usize>().ok())
+                })
+                .unwrap_or(0);
+            expected_total = Some(pos + 4 + len);
+        }
+        if let Some(total) = expected_total
+            && data.len() >= total
+        {
+            break;
+        }
+    }
+    String::from_utf8_lossy(&data).into_owned()
+}
+
+fn validate_ir_tool_call(text: &str) -> (usize, Option<String>, String) {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
+        return (0, None, "assistant returned no tool_calls".to_owned());
+    };
+    let Some(calls) = value.as_array() else {
+        return (
+            0,
+            None,
+            "assistant returned a non-array tool_calls field".to_owned(),
+        );
+    };
+    let count = calls.len();
+    for call in calls {
+        if call.get("name").and_then(serde_json::Value::as_str) == Some("workflow_ir") {
+            let raw_args = call
+                .get("arguments")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("{}");
+            return match WorkflowIrResponse::from_json(raw_args) {
+                Ok(ir) => match orchestrator::resolve_ir(&ir) {
+                    Ok((wf, params)) => (
+                        count,
+                        Some(format!(
+                            "workflow={} slots={:?} confidence={:.2}",
+                            wf.id, params, ir.confidence
+                        )),
+                        "explicit IR parsed and resolved against the registry (not executed)"
+                            .to_owned(),
+                    ),
+                    Err(err) => (count, None, format!("IR did not resolve: {err}")),
+                },
+                Err(err) => (count, None, format!("workflow_ir args invalid: {err}")),
+            };
+        }
+    }
+    let names: Vec<String> = calls
+        .iter()
+        .filter_map(|call| call.get("name").and_then(serde_json::Value::as_str))
+        .map(ToOwned::to_owned)
+        .collect();
+    (
+        count,
+        None,
+        format!("no workflow_ir call (tools: {:?})", names),
+    )
+}
+
+async fn mock_t2_row() -> Result<BenchT2Row, String> {
+    let prompt = "please switch my desktop to dark appearance";
+    let system = crate::agent::system_prompt();
+    let tools = crate::agent::tool_specs_for_prompt(prompt, None);
+    let tool_bytes: usize = tools
+        .iter()
+        .map(|tool| serde_json::to_string(tool).map(|s| s.len()).unwrap_or(0))
+        .sum();
+    let turns = vec![Turn::User(prompt.to_owned())];
+    let request_bytes = serde_json::to_string(&alterc_llm::openai_payload(
+        "mock-t2", &system, &turns, &tools,
+    ))
+    .map(|s| s.len())
+    .unwrap_or(0);
+    let listener = TcpListener::bind("127.0.0.1:0").map_err(|err| err.to_string())?;
+    let addr = listener.local_addr().map_err(|err| err.to_string())?;
+    let server = std::thread::spawn(move || {
+        if let Ok((mut stream, _)) = listener.accept() {
+            let _ = read_http_request(&mut stream);
+            let args = serde_json::json!({
+                "workflow": "open-appearance-settings",
+                "slots": {},
+                "confidence": 0.92
+            })
+            .to_string();
+            let tool_chunk = serde_json::json!({
+                "choices": [{"delta": {"role": "assistant", "tool_calls": [{
+                    "index": 0,
+                    "id": "call_ir",
+                    "type": "function",
+                    "function": {"name": "workflow_ir", "arguments": args}
+                }]}}]
+            });
+            let finish_chunk = serde_json::json!({
+                "choices": [{"delta": {}, "finish_reason": "tool_calls"}],
+                "usage": {"prompt_tokens": 1234, "completion_tokens": 56, "total_tokens": 1290}
+            });
+            let body = format!("data: {tool_chunk}\n\ndata: {finish_chunk}\n\ndata: [DONE]\n\n");
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = stream.flush();
+        }
+    });
+    let req = Request {
+        protocol: alterc_core::Protocol::OpenAi,
+        provider_id: "mock",
+        base_url: &format!("http://{addr}/v1"),
+        api_key: "",
+        model: "mock-t2",
+        system: &system,
+        turns: &turns,
+        tools: &tools,
+        session_id: "alterc-bench-t2-mock",
+    };
+    let reply = complete_streaming(&req, |_| {}).await?;
+    let _ = server.join();
+    let calls_json = serde_json::to_string(
+        &reply
+            .tool_calls
+            .iter()
+            .map(|call| {
+                serde_json::json!({
+                    "name": call.name,
+                    "arguments": call.arguments
+                })
+            })
+            .collect::<Vec<_>>(),
+    )
+    .unwrap_or_else(|_| "[]".to_owned());
+    let (tool_calls, ir, note) = validate_ir_tool_call(&calls_json);
+    let status = if ir.is_some() {
+        "verified"
+    } else {
+        "measured_no_ir"
+    };
+    Ok(BenchT2Row {
+        label: "mock: explicit workflow_ir SSE".to_owned(),
+        status: status.to_owned(),
+        tool_count: tools.len(),
+        tool_bytes,
+        request_bytes,
+        ttft_ms: reply.ttft_ms,
+        elapsed_ms: reply.elapsed_ms,
+        usage: reply.usage,
+        tool_calls,
+        ir,
+        note: format!("{note}; mock server (synthetic latency, not a provider measurement)"),
+    })
+}
+
+async fn real_t2_row() -> BenchT2Row {
+    let base = |status: &str, note: String| BenchT2Row {
+        label: "real provider: explicit workflow_ir".to_owned(),
+        status: status.to_owned(),
+        tool_count: 0,
+        tool_bytes: 0,
+        request_bytes: 0,
+        ttft_ms: None,
+        elapsed_ms: None,
+        usage: None,
+        tool_calls: 0,
+        ir: None,
+        note,
+    };
+    let config = crate::config_store::load_config();
+    let Some(target) = config.planner_target() else {
+        return base(
+            "skipped",
+            "no active planner configured with a selected key".to_owned(),
+        );
+    };
+    let api_key = if target.provider.local {
+        String::new()
+    } else {
+        match target.key.as_ref() {
+            Some(key) => {
+                match crate::config_store::keychain_get_for(&target.provider.id, &key.id) {
+                    Ok(Some(secret)) => secret,
+                    Ok(None) => {
+                        return base(
+                            "skipped",
+                            "active provider key not found in Keychain".to_owned(),
+                        );
+                    }
+                    Err(err) => return base("failed", format!("Keychain: {err}")),
+                }
+            }
+            None => return base("skipped", "no active key selected".to_owned()),
+        }
+    };
+    let prompt = "please switch my desktop to dark appearance";
+    let system = crate::agent::system_prompt();
+    let tools = crate::agent::tool_specs_for_prompt(prompt, None);
+    let tool_bytes: usize = tools
+        .iter()
+        .map(|tool| serde_json::to_string(tool).map(|s| s.len()).unwrap_or(0))
+        .sum();
+    let turns = vec![Turn::User(prompt.to_owned())];
+    let request_bytes = serde_json::to_string(&alterc_llm::openai_payload(
+        &target.model,
+        &system,
+        &turns,
+        &tools,
+    ))
+    .map(|s| s.len())
+    .unwrap_or(0);
+    let req = Request {
+        protocol: target.provider.protocol,
+        provider_id: &target.provider.id,
+        base_url: &target.base_url,
+        api_key: &api_key,
+        model: &target.model,
+        system: &system,
+        turns: &turns,
+        tools: &tools,
+        session_id: "alterc-bench-t2-real",
+    };
+    match complete_streaming(&req, |_| {}).await {
+        Ok(reply) => {
+            let calls_json = serde_json::to_string(
+                &reply
+                    .tool_calls
+                    .iter()
+                    .map(|call| {
+                        serde_json::json!({
+                            "name": call.name,
+                            "arguments": call.arguments
+                        })
+                    })
+                    .collect::<Vec<_>>(),
+            )
+            .unwrap_or_else(|_| "[]".to_owned());
+            let (tool_calls, ir, note) = validate_ir_tool_call(&calls_json);
+            let status = if ir.is_some() {
+                "verified"
+            } else {
+                "measured_no_ir"
+            };
+            BenchT2Row {
+                label: "real provider: explicit workflow_ir".to_owned(),
+                status: status.to_owned(),
+                tool_count: tools.len(),
+                tool_bytes,
+                request_bytes,
+                ttft_ms: reply.ttft_ms,
+                elapsed_ms: reply.elapsed_ms,
+                usage: reply.usage,
+                tool_calls,
+                ir,
+                note: format!(
+                    "provider={} model={} protocol={:?}; {note}",
+                    target.provider.id, target.model, target.provider.protocol
+                ),
+            }
+        }
+        Err(err) => {
+            let provider = format!(
+                "provider={} model={} protocol={:?}",
+                target.provider.id, target.model, target.provider.protocol
+            );
+            BenchT2Row {
+                label: "real provider: explicit workflow_ir".to_owned(),
+                status: "failed".to_owned(),
+                tool_count: tools.len(),
+                tool_bytes,
+                request_bytes,
+                ttft_ms: None,
+                elapsed_ms: None,
+                usage: None,
+                tool_calls: 0,
+                ir: None,
+                note: format!("{provider}; error: {err}"),
+            }
+        }
+    }
+}
+
+/// `--bench-t2 [--mock-only]`: measure explicit T2 Workflow IR/slot-fill
+/// round-trips. The mock row runs against a local SSE server (synthetic
+/// latency). The real row uses the configured provider and Keychain entry only
+/// when `--mock-only` is absent; it never executes the returned workflow and
+/// writes no config, history or recipe files.
+pub async fn run_bench_t2_async(mock_only: bool) -> i32 {
+    let started = Instant::now();
+    let mut rows = Vec::new();
+    let mut failed = 0usize;
+    match mock_t2_row().await {
+        Ok(row) => {
+            if row.status != "verified" {
+                failed += 1;
+            }
+            rows.push(row);
+        }
+        Err(err) => {
+            failed += 1;
+            rows.push(BenchT2Row {
+                label: "mock: explicit workflow_ir SSE".to_owned(),
+                status: "failed".to_owned(),
+                tool_count: 0,
+                tool_bytes: 0,
+                request_bytes: 0,
+                ttft_ms: None,
+                elapsed_ms: None,
+                usage: None,
+                tool_calls: 0,
+                ir: None,
+                note: err,
+            });
+        }
+    }
+    if !mock_only {
+        let row = real_t2_row().await;
+        if row.status == "failed" {
+            failed += 1;
+        }
+        rows.push(row);
+    }
+    let body = rows
+        .iter()
+        .map(BenchT2Row::render)
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let report = format!(
+        "AlterC T2 explicit IR/slot-fill benchmark\nmode: {}\nelapsed_ms: {}\nfailed: {}\n\n{}\n\nNotes: mock latency is a local synthetic server, not a provider measurement. Real-provider latency and usage are whatever the configured endpoint reported; tokens are omitted as `?` when the provider does not send usage.\n",
+        if mock_only {
+            "--bench-t2 --mock-only"
+        } else {
+            "--bench-t2"
+        },
+        started.elapsed().as_millis(),
+        failed,
+        body
+    );
+    print!("{report}");
+    let report_path =
+        std::env::temp_dir().join(format!("alterc-t2-bench-{}.txt", std::process::id()));
+    let _ = std::fs::write(&report_path, &report);
+    eprintln!("t2 bench report (temp only): {}", report_path.display());
+    if failed > 0 { 1 } else { 0 }
+}
+
+pub fn run_bench_t2(args: &[String]) -> i32 {
+    let mock_only = args.iter().any(|arg| arg == "--mock-only");
+    let runtime = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(err) => {
+            eprintln!("could not start tokio runtime: {err}");
+            return 1;
+        }
+    };
+    runtime.block_on(run_bench_t2_async(mock_only))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn bench_allow_list_excludes_appearance_mutations_and_unknown() {
+    fn bench_allow_list_covers_panes_appearance_with_restore_and_safe_docs_tasks() {
         let registry = WorkflowRegistry::builtin();
         for wf in &registry.workflows {
-            let pane = wf.id.starts_with("open-") && wf.id.ends_with("-settings");
-            let read_only_docs = wf.source == alterc_core::RecipeSource::DocsPack
-                && wf.policy.side_effect == alterc_core::SideEffect::ReadOnly;
-            assert_eq!(is_safe_bench(wf), pane || read_only_docs, "{}", wf.id);
+            let pane = wf.source == RecipeSource::Builtin
+                && wf.id.starts_with("open-")
+                && wf.id.ends_with("-settings");
+            let appearance = wf.source == RecipeSource::Builtin
+                && matches!(
+                    wf.id.as_str(),
+                    "set-appearance-dark" | "set-appearance-light"
+                )
+                && wf.policy.snapshot;
+            let docs_readonly = wf.source == RecipeSource::DocsPack
+                && wf.policy.side_effect == SideEffect::ReadOnly;
+            let docs_ui = wf.source == RecipeSource::DocsPack
+                && wf.policy.side_effect == SideEffect::Ui
+                && !wf.policy.requires_confirmation;
+            assert_eq!(
+                is_safe_bench(wf),
+                pane || appearance || docs_readonly || docs_ui,
+                "{}",
+                wf.id
+            );
         }
+        // A destructive or confirmation-gated Docs Pack task is never bench-safe.
+        let mut bad = registry.find("docs-check-app-app-store").unwrap().clone();
+        bad.policy.side_effect = SideEffect::Destructive;
+        assert!(!is_safe_bench(&bad));
+        bad.policy.side_effect = SideEffect::Ui;
+        bad.policy.requires_confirmation = true;
+        assert!(!is_safe_bench(&bad));
+        // A Docs Pack UI task that opens a different app is not on the allow-list.
+        bad.policy.requires_confirmation = false;
+        bad.steps[0].uses = "native.open_app".to_owned();
+        bad.steps[0]
+            .args
+            .insert("app".to_owned(), serde_json::json!("Calculator"));
+        bad.policy.tools = vec!["native.open_app".to_owned()];
+        assert!(!is_safe_bench(&bad));
     }
 
     #[test]
     fn bench_notes_and_tier_are_serializable() {
         assert_eq!(Tier::T0, Tier::T0);
+    }
+
+    #[test]
+    fn bench_t2_validates_explicit_ir_tool_calls_without_execution() {
+        let valid = serde_json::json!([{
+            "name": "workflow_ir",
+            "arguments": "{\"workflow\":\"open-appearance-settings\",\"slots\":{},\"confidence\":0.9}"
+        }])
+        .to_string();
+        let (count, ir, note) = validate_ir_tool_call(&valid);
+        assert_eq!(count, 1);
+        assert!(ir.unwrap().contains("open-appearance-settings"));
+        assert!(note.contains("not executed"));
+        let invalid =
+            serde_json::json!([{"name": "workflow_ir", "arguments": "{\"slots\":{}}"}]).to_string();
+        let (count, ir, note) = validate_ir_tool_call(&invalid);
+        assert_eq!(count, 1);
+        assert!(ir.is_none());
+        assert!(note.contains("requires a non-empty"));
+        let other = serde_json::json!([{"name": "scan_window", "arguments": "{}"}]).to_string();
+        let (count, ir, note) = validate_ir_tool_call(&other);
+        assert_eq!(count, 1);
+        assert!(ir.is_none());
+        assert!(note.contains("no workflow_ir call"));
+    }
+
+    #[test]
+    fn bench_t2_mock_round_trip_measures_usage_and_ir() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let row = runtime.block_on(mock_t2_row()).unwrap();
+        assert_eq!(row.status, "verified", "{}", row.note);
+        assert_eq!(row.tool_calls, 1);
+        assert!(row.ir.unwrap().contains("open-appearance-settings"));
+        assert_eq!(row.usage.unwrap().total(), Some(1290));
+        assert!(row.ttft_ms.is_some());
+        assert!(row.elapsed_ms.is_some());
+        assert!(row.tool_bytes > 0 && row.request_bytes > row.tool_bytes);
     }
 }

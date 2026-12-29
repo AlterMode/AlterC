@@ -6718,5 +6718,184 @@
     "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
     "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
     "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-focus-system-settings",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "focus System Settings window",
+      "bring System Settings to the front",
+      "فوکوس پنجره تنظیمات سیستم",
+      "إحضار إعدادات النظام إلى الأمام",
+      "将系统设置窗口置于前台"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "appearance"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "frontmost",
+        "uses": "native.open_app",
+        "args": {
+          "app": "System Settings"
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.systempreferences"
+      },
+      {
+        "predicate": "app_frontmost",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [],
+      "timeout_ms": 15000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.open_app"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "System Settings is running and frontmost (verified).",
+      "fa": "تنظیمات سیستم در حال اجرا و در پیشانی پنجره‌هاست (بررسی شد).",
+      "ar": "إعدادات النظام قيد التشغيل وفي المقدمة (تم التحقق).",
+      "zh": "系统设置正在运行并位于前台（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-battery-pane-by-click",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "click Battery in System Settings sidebar",
+      "open Battery pane by clicking in System Settings",
+      "کلیک روی Battery در نوار کناری تنظیمات سیستم",
+      "انقر على Battery في الشريط الجانبي لإعدادات النظام",
+      "在系统设置边栏点击 Battery"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-appearance",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "appearance"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "click-battery",
+        "uses": "native.relocalize_click",
+        "args": {
+          "app": "System Settings",
+          "text": "Battery",
+          "exact": true
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-battery",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Low Power Mode",
+          "timeout": 4
+        },
+        "expect": [
+          {
+            "predicate": "text_present",
+            "text": "Low Power Mode",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "text_present",
+        "text": "Low Power Mode",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 45000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.relocalize_click",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Clicked Battery in the System Settings sidebar (AX/OCR relocalization) and verified the Battery pane.",
+      "fa": "روی Battery در نوار کناری تنظیمات سیستم کلیک شد (relocalize با AX/OCR) و پنل Battery بررسی شد.",
+      "ar": "تم النقر على Battery في الشريط الجانبي لإعدادات النظام (إعادة تحديد AX/OCR) والتحقق من لوحة البطارية.",
+      "zh": "通过 AX/OCR 重定位点击了系统设置边栏中的 Battery，并验证了电池面板。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
   }
 ]

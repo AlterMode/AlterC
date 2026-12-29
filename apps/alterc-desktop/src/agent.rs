@@ -125,6 +125,15 @@ pub fn tool_specs() -> Vec<ToolSpec> {
             parameters: obj(json!({"mode": {"type":"string","enum":["light","dark"]}}), vec!["mode"]),
         },
         ToolSpec {
+            name: "workflow_ir".to_owned(),
+            description: "Resolve the request to an explicit AlterC Workflow IR response: a registered workflow id (or trigger phrase) plus filled slot values. The deterministic local runner executes and verifies the workflow. Prefer this over generic UI tools when the request matches a registered workflow; only use it when confident.".to_owned(),
+            parameters: obj(json!({
+                "workflow": {"type":"string","description":"Registered workflow id or trigger phrase, e.g. set-appearance-dark or open appearance settings"},
+                "slots": {"type":"object","additionalProperties":{"type":["string","number","boolean"]},"description":"Slot values keyed by the workflow's parameter names"},
+                "confidence": {"type":"number","minimum":0.0,"maximum":1.0,"description":"Confidence that the workflow and slots are correct; below 0.5 refuse and use UI tools"}
+            }), vec!["workflow"]),
+        },
+        ToolSpec {
             name: "list_recipes".to_owned(),
             description: "List the built-in AlterC recipes and their steps. Use this if the user asks about recipes.".to_owned(),
             parameters: obj(json!({}), vec![]),
@@ -161,7 +170,12 @@ pub fn tool_specs_for_prompt(prompt: &str, context: Option<&str>) -> Vec<ToolSpe
         "深色",
         "浅色",
     ]) {
-        &["open_settings", "set_appearance", "list_recipes"]
+        &[
+            "open_settings",
+            "set_appearance",
+            "list_recipes",
+            "workflow_ir",
+        ]
     } else if has(&[
         "scan",
         "ocr",
@@ -289,6 +303,29 @@ fn dispatch_tool(name: &str, args: &Value) -> Result<String, String> {
             sidecars::set_appearance(&mode)?;
             Ok(format!("macOS appearance set to {mode}."))
         }
+        "workflow_ir" => {
+            let ir = alterc_core::WorkflowIrResponse::from_value(args)?;
+            let (workflow, params) = crate::orchestrator::resolve_ir(&ir)?;
+            let (outcome, _events) =
+                crate::orchestrator::run_local(&workflow, &params, "en", alterc_core::Tier::T2);
+            let payload = json!({
+                "workflow_id": outcome.workflow_id,
+                "status": outcome.status,
+                "report": outcome.report,
+                "evidence": outcome.evidence,
+                "duration_ms": outcome.duration_ms,
+                "slots": params,
+                "confidence": ir.confidence,
+            });
+            if outcome.is_success() {
+                Ok(payload.to_string())
+            } else {
+                Err(format!(
+                    "workflow `{}` did not verify: {}",
+                    outcome.workflow_id, outcome.report
+                ))
+            }
+        }
         "list_recipes" => {
             let mut lines = alterc_core::recipe_list_lines();
             for name in ["scan-front-window", "publish-draft", "open-altermode"] {
@@ -331,6 +368,7 @@ Do not narrate each step to the user; only the final reply is shown as the repor
 Prefer scan_window before acting on a window so you can see its elements; the scan header contains `id=<number>` which you can pass as window_id to click_text, type_text, press_key or wait_text. \
 Batch independent read-only checks in one reply. Do not call scan_window twice in a row for the same app unless a UI action happened. \
 For System Settings use open_settings (never open_url with x-apple links); to switch macOS light/dark try set_appearance first and fall back to open_settings pane=appearance if it is not permitted. \
+When the request matches a registered AlterC workflow, call workflow_ir with its id or trigger and filled slots instead of replaying the UI steps yourself; the deterministic runner executes and verifies it. 
 When the task is done, reply with a short summary of what happened (in the user's language). \
 If a tool fails (for example missing permissions), stop and explain clearly what failed and how to fix it. Do not retry the same failing UI tool. Keep replies concise."
         .to_owned()
@@ -748,11 +786,29 @@ pub async fn run_task<F: FnMut(AgentEvent)>(
                 ok,
                 result: sidecars::truncate(content.trim(), 2200),
             });
+            let ir_report = if call.name == "workflow_ir" && ok {
+                serde_json::from_str::<Value>(&content)
+                    .ok()
+                    .and_then(|value| {
+                        value
+                            .get("report")
+                            .and_then(Value::as_str)
+                            .map(str::to_owned)
+                    })
+                    .or_else(|| Some(content.clone()))
+            } else {
+                None
+            };
             turns.push(Turn::ToolResult {
                 tool_call_id: call.id,
                 name: call.name,
                 content,
             });
+            if let Some(report) = ir_report {
+                emit(AgentEvent::Progress(String::new()));
+                emit(AgentEvent::Finished(report));
+                return;
+            }
         }
     }
 
@@ -908,14 +964,19 @@ mod tests {
         let names: Vec<&str> = settings.iter().map(|t| t.name.as_str()).collect();
         assert_eq!(
             names,
-            vec!["open_settings", "set_appearance", "list_recipes"]
+            vec![
+                "open_settings",
+                "set_appearance",
+                "workflow_ir",
+                "list_recipes"
+            ]
         );
         let settings_bytes: usize = settings
             .iter()
             .map(|t| serde_json::to_string(t).unwrap().len())
             .sum();
         assert!(
-            settings_bytes * 100 < full_bytes * 40,
+            settings_bytes * 100 < full_bytes * 50,
             "{settings_bytes} vs {full_bytes}"
         );
         println!(
@@ -947,5 +1008,59 @@ mod tests {
         assert_eq!(repairs, 1);
         assert!(repair_hint("exit 2", &mut repairs).is_none());
         assert_eq!(repairs, 1);
+    }
+
+    #[tokio::test]
+    async fn explicit_workflow_ir_tool_runs_deterministic_runner_in_one_round_trip() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let requests = Arc::new(Mutex::new(Vec::<String>::new()));
+        let requests_for_server = requests.clone();
+        let args =
+            json!({"workflow":"docs-check-app-app-store","slots":{},"confidence":0.9}).to_string();
+        let chunk = json!({"choices":[{"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"call_ir","type":"function","function":{"name":"workflow_ir","arguments":args}}]}}]});
+        let body = format!(
+            "data: {chunk}\n\ndata: {{\"choices\":[{{\"delta\":{{}},\"finish_reason\":\"tool_calls\"}}],\"usage\":{{\"prompt_tokens\":123,\"completion_tokens\":17,\"total_tokens\":140}}}}\n\ndata: [DONE]\n\n"
+        );
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let req = read_request(&mut stream);
+            requests_for_server.lock().unwrap().push(req);
+            respond_sse(&mut stream, &body);
+        });
+        let runtime = ProviderRuntime {
+            provider: ProviderConfig {
+                id: "mock".to_owned(),
+                label: "Mock".to_owned(),
+                protocol: Protocol::OpenAi,
+                base_url: format!("http://{addr}/v1"),
+                model: "mock-model".to_owned(),
+                keys: Vec::new(),
+                local: true,
+            },
+            api_key: String::new(),
+        };
+        let events = Arc::new(Mutex::new(Vec::<AgentEvent>::new()));
+        let sink = events.clone();
+        run_task(
+            &runtime,
+            "check this Mac's environment",
+            None,
+            Arc::new(AtomicBool::new(false)),
+            move |event| sink.lock().unwrap().push(event),
+        )
+        .await;
+        server.join().unwrap();
+        let requests = requests.lock().unwrap();
+        assert_eq!(
+            requests.len(),
+            1,
+            "explicit IR must finish in one planner round-trip"
+        );
+        assert!(requests[0].contains("\"workflow_ir\""));
+        drop(requests);
+        let events = events.lock().unwrap().clone();
+        assert!(events.iter().any(|event| matches!(event, AgentEvent::ToolFinished { name, ok: true, result } if name == "workflow_ir" && result.contains("docs-check-app-app-store"))));
+        assert!(events.iter().any(|event| matches!(event, AgentEvent::Finished(report) if report.contains("App Store is present"))));
     }
 }

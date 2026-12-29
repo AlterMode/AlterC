@@ -61,15 +61,37 @@ impl LocalizedText {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "predicate", rename_all = "snake_case")]
 pub enum Predicate {
-    AppExists { bundle_id: String },
-    AppRunning { bundle_id: String },
-    AppFrontmost { app: String },
-    WindowTitleContains { text: String },
-    TextPresent { text: String },
-    SettingEquals { key: String, value: String },
-    FileExists { path: String },
-    ShortcutResult { name: String, value: String },
-    ToolInstalled { name: String },
+    AppExists {
+        bundle_id: String,
+    },
+    AppRunning {
+        bundle_id: String,
+    },
+    AppFrontmost {
+        app: String,
+    },
+    WindowTitleContains {
+        text: String,
+    },
+    TextPresent {
+        text: String,
+        #[serde(default)]
+        app: Option<String>,
+    },
+    SettingEquals {
+        key: String,
+        value: String,
+    },
+    FileExists {
+        path: String,
+    },
+    ShortcutResult {
+        name: String,
+        value: String,
+    },
+    ToolInstalled {
+        name: String,
+    },
     Always,
 }
 
@@ -193,10 +215,16 @@ impl Workflow {
         {
             errors.push("destructive workflow must require confirmation".to_owned());
         }
+        // Curated Docs Pack tasks only become runnable without a per-run
+        // confirmation when they are marked verified with a verification date.
+        let verified_docs_pack = self.source == RecipeSource::DocsPack
+            && self.status.as_deref() == Some("verified")
+            && self.verified_on.is_some();
         if matches!(self.source, RecipeSource::Learned | RecipeSource::DocsPack)
             && self.policy.side_effect != SideEffect::ReadOnly
             && !self.policy.requires_confirmation
             && self.status.as_deref() != Some("confirmed")
+            && !verified_docs_pack
         {
             errors.push(
                 "learned/docs_pack workflow with side effects must require confirmation".to_owned(),
@@ -430,5 +458,27 @@ mod tests {
         assert!(wf.replace_params(bad).is_err());
         assert!(wf.params.contains_key("mode"));
         assert!(!wf.params["mode"].required);
+    }
+
+    #[test]
+    fn docs_pack_ui_task_needs_verified_status_to_skip_confirmation() {
+        let mut wf = base();
+        wf.source = RecipeSource::DocsPack;
+        wf.policy.side_effect = SideEffect::Ui;
+        wf.status = Some("draft".into());
+        wf.verified_on = None;
+        let errors = wf.validate().unwrap_err();
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("must require confirmation")),
+            "{errors:?}"
+        );
+        wf.status = Some("verified".into());
+        wf.verified_on = Some("2026-12-30".into());
+        wf.validate().unwrap();
+        // Learned recipes are never exempted by verified docs fields.
+        wf.source = RecipeSource::Learned;
+        assert!(wf.validate().is_err());
     }
 }

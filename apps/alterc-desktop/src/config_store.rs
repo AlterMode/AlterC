@@ -24,6 +24,14 @@ fn home_dir() -> PathBuf {
 }
 
 pub fn data_dir() -> PathBuf {
+    // Bench and test modes point this at a temporary directory so they never
+    // read or write the user's recipes, history or selector memory.
+    if let Some(dir) = std::env::var_os("ALTERC_DATA_DIR") {
+        let path = PathBuf::from(dir);
+        if !path.as_os_str().is_empty() {
+            return path;
+        }
+    }
     home_dir()
         .join("Library")
         .join("Application Support")

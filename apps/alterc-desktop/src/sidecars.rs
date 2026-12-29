@@ -110,14 +110,21 @@ fn run_output(cmd: &mut Command, what: &str) -> Result<String, String> {
 
 /// Read a window using the bundled `ui-scan` helper and return compact lines.
 pub fn scan_app(app: &str) -> Result<ScanOutcome, String> {
+    scan_app_with_limit(app, 16)
+}
+
+/// Same as `scan_app` with an explicit element limit. Relocalization uses a
+/// larger limit because long sidebars push target rows past the first 16 lines.
+pub fn scan_app_with_limit(app: &str, limit: usize) -> Result<ScanOutcome, String> {
     let Some(bin) = sidecar_path("ui-scan") else {
         return Err(
             "ui-scan was not found in the app bundle or ~/.local/bin.\nRun `./scripts/install.sh` (or rebuild the bundle) so the sidecars are available."
                 .to_owned(),
         );
     };
+    let keep = limit.saturating_add(2);
     let mut cmd = Command::new(&bin);
-    cmd.args(["--app", app, "--compact", "--limit", "16"]);
+    cmd.args(["--app", app, "--compact", "--limit", &limit.to_string()]);
     if let Some(model) = bundled_model() {
         cmd.env("LOCAL_EYES_MODEL", model);
     }
@@ -138,7 +145,7 @@ pub fn scan_app(app: &str) -> Result<ScanOutcome, String> {
     let mut lines: Vec<String> = stdout
         .lines()
         .filter(|line| !line.trim().is_empty())
-        .take(18)
+        .take(keep)
         .map(|line| truncate(line.trim(), 140))
         .collect();
     if lines.is_empty() {

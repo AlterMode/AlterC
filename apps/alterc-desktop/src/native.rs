@@ -202,6 +202,45 @@ pub fn selector_strategy(ax_text: &str, ocr_text: &str, needle: &str) -> Option<
 /// Real backend used by local T0 workflows.
 pub struct MacBackend;
 
+impl MacBackend {
+    /// AX-first click relocalization with OCR fallback and persisted strategy
+    /// memory. Returns which strategy matched, or None when neither saw the text.
+    fn relocalize_click(
+        &mut self,
+        app: &str,
+        text: &str,
+        exact: bool,
+    ) -> Result<Option<&'static str>, String> {
+        let mut store = SelectorStore::load(&SelectorStore::path());
+        let remembered = store.get(app, text).map(str::to_owned);
+        let order: [&str; 2] = if remembered.as_deref() == Some("ocr") {
+            ["ocr", "ax"]
+        } else {
+            ["ax", "ocr"]
+        };
+        for strategy in order {
+            if strategy == "ax" {
+                let ax = sidecars::ax_windows(app).unwrap_or_default();
+                if selector_strategy(&ax, "", text) == Some("ax") {
+                    sidecars::act_click_text(None, Some(app), text, exact, 1.0)?;
+                    store.insert(app, text, "ax")?;
+                    return Ok(Some("ax"));
+                }
+            } else {
+                let ocr = sidecars::scan_app_with_limit(app, 64)
+                    .map(|outcome| outcome.lines.join("\n"))
+                    .unwrap_or_default();
+                if selector_strategy("", &ocr, text) == Some("ocr") {
+                    sidecars::act_click_text(None, Some(app), text, exact, 2.0)?;
+                    store.insert(app, text, "ocr")?;
+                    return Ok(Some("ocr"));
+                }
+            }
+        }
+        Ok(None)
+    }
+}
+
 impl WorkflowBackend for MacBackend {
     fn check_predicate(&mut self, predicate: &Predicate) -> Result<bool, String> {
         match predicate {
@@ -217,10 +256,36 @@ impl WorkflowBackend for MacBackend {
             }
             Predicate::FileExists { path } => Ok(std::path::Path::new(path).exists()),
             Predicate::ToolInstalled { name } => Ok(tool_installed(name)),
-            Predicate::WindowTitleContains { .. }
-            | Predicate::TextPresent { .. }
-            | Predicate::SettingEquals { .. }
-            | Predicate::ShortcutResult { .. } => Err(format!(
+            Predicate::WindowTitleContains { text } => {
+                let app = frontmost_app()?;
+                let ax = sidecars::ax_windows(&app).unwrap_or_default();
+                let needle = text.to_lowercase();
+                Ok(ax.lines().any(|line| {
+                    let line = line.to_lowercase();
+                    line.contains("title=") && line.contains(&needle)
+                }))
+            }
+            Predicate::TextPresent { text, app } => {
+                // AX first, then local Vision OCR through ui-scan.
+                let app = match app {
+                    Some(app) => app.clone(),
+                    None => frontmost_app()?,
+                };
+                let needle = text.to_lowercase();
+                if let Ok(ax) = sidecars::ax_windows(&app)
+                    && ax.to_lowercase().contains(&needle)
+                {
+                    return Ok(true);
+                }
+                if let Ok(outcome) = sidecars::scan_app(&app)
+                    && outcome.ok
+                    && outcome.lines.join("\n").to_lowercase().contains(&needle)
+                {
+                    return Ok(true);
+                }
+                Ok(false)
+            }
+            Predicate::SettingEquals { .. } | Predicate::ShortcutResult { .. } => Err(format!(
                 "This deterministic verifier is not implemented for {predicate:?}."
             )),
         }
@@ -269,36 +334,15 @@ impl WorkflowBackend for MacBackend {
     fn relocalize(&mut self, step: &alterc_core::Step) -> Result<bool, String> {
         let app = step.args.get("app").and_then(serde_json::Value::as_str);
         let text = step.args.get("text").and_then(serde_json::Value::as_str);
+        let exact = step
+            .args
+            .get("exact")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
         let (Some(app), Some(text)) = (app, text) else {
             return Ok(false);
         };
-        let mut store = SelectorStore::load(&SelectorStore::path());
-        let remembered = store.get(app, text).map(str::to_owned);
-        let order: [&str; 2] = if remembered.as_deref() == Some("ocr") {
-            ["ocr", "ax"]
-        } else {
-            ["ax", "ocr"]
-        };
-        for strategy in order {
-            if strategy == "ax" {
-                let ax = sidecars::ax_windows(app).unwrap_or_default();
-                if selector_strategy(&ax, "", text) == Some("ax") {
-                    sidecars::act_click_text(None, Some(app), text, false, 1.0)?;
-                    store.insert(app, text, "ax")?;
-                    return Ok(true);
-                }
-            } else {
-                let ocr = sidecars::scan_app(app)
-                    .map(|outcome| outcome.lines.join("\n"))
-                    .unwrap_or_default();
-                if selector_strategy("", &ocr, text) == Some("ocr") {
-                    sidecars::act_click_text(None, Some(app), text, false, 2.0)?;
-                    store.insert(app, text, "ocr")?;
-                    return Ok(true);
-                }
-            }
-        }
-        Ok(false)
+        Ok(self.relocalize_click(app, text, exact)?.is_some())
     }
 
     fn snapshot(&mut self) -> Result<Option<serde_json::Value>, String> {
@@ -405,6 +449,49 @@ impl WorkflowBackend for MacBackend {
                         check: "native.click_text".to_owned(),
                         ok: true,
                         detail: format!("app={app} text={text}"),
+                    }],
+                    changes: Vec::new(),
+                })
+            }
+            "native.relocalize_click" => {
+                let app = str_arg("app").ok_or("native.relocalize_click requires app.")?;
+                let text = str_arg("text").ok_or("native.relocalize_click requires text.")?;
+                let exact = args
+                    .get("exact")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false);
+                match self.relocalize_click(&app, &text, exact)? {
+                    Some(strategy) => Ok(StepResult {
+                        evidence: vec![Evidence {
+                            check: "native.relocalize_click".to_owned(),
+                            ok: true,
+                            detail: format!(
+                                "app={app} text={text} exact={exact} strategy={strategy}"
+                            ),
+                        }],
+                        changes: Vec::new(),
+                    }),
+                    None => Err(format!(
+                        "relocalize could not find `{text}` in {app} via AX or OCR"
+                    )),
+                }
+            }
+            "native.wait_text" => {
+                let app = str_arg("app").ok_or("native.wait_text requires app.")?;
+                let text = str_arg("text").ok_or("native.wait_text requires text.")?;
+                let timeout = args
+                    .get("timeout")
+                    .and_then(serde_json::Value::as_f64)
+                    .unwrap_or(3.0) as f32;
+                let out = sidecars::act_wait_text(None, Some(&app), &text, timeout)?;
+                Ok(StepResult {
+                    evidence: vec![Evidence {
+                        check: "native.wait_text".to_owned(),
+                        ok: true,
+                        detail: format!(
+                            "app={app} text={text} {}",
+                            out.lines().next().unwrap_or("")
+                        ),
                     }],
                     changes: Vec::new(),
                 })
