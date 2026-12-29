@@ -1,6 +1,6 @@
 # Third-party Rust dependencies (generated from Cargo.lock)
 
-Generated from `cargo metadata --locked` on 2026-12-30. This is the dependency/license inventory; upstream license texts must be collected before a public binary release. `cargo-audit` and `cargo-deny` are not installed on this build Mac, so no vulnerability/advisory scan has been run yet.
+Generated from `cargo metadata --locked` on 2026-12-30. This is the dependency/license inventory; upstream license texts must be collected before a public binary release. `cargo-deny 0.22.3 check licenses/bans/sources` passes with `deny.toml`; `check advisories` reports RUSTSEC-2026-0740 (zbus 5.19.1) and RUSTSEC-2026-0741 (zvariant 5.15.1), both absent from the `aarch64-apple-darwin` target dependency tree (Linux/accesskit transitive path) but still present in `Cargo.lock`. `cargo-audit` binary was not available for this run. Upstream license texts still need collecting.
 
 | Crate | Version | Declared license | Repository |
 |---|---|---|---|

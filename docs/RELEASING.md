@@ -27,13 +27,13 @@ Keep the app at one fixed path (for example `/Applications/AlterC.app`); moving 
 
 ## 2. Audit, licenses and bundle size
 
-`cargo-audit` and `cargo-deny` are not installed on the current build Mac. Install them once and keep the reports local:
+`cargo-audit` is not installed on this build Mac (no prebuilt macOS asset for the latest release); `cargo-deny 0.22.3` was run from its official aarch64-apple-darwin GitHub release. Results on 2026-12-30 with the committed `deny.toml`:
 
-```bash
-cargo install cargo-audit cargo-deny --locked
-cargo audit
-cargo deny check licenses bans advisories
-```
+- `cargo-deny check licenses`: **ok** (workspace crates are `publish = false` + private ignore; `model2vec-rs` exception MIT per upstream repo; NCSA added for libfuzzer-sys; ACRCL workspace license recorded via `LicenseRef-ACRCL-1.0`).
+- `cargo-deny check bans sources`: **ok** (duplicate version warnings only from Freya dependency graph).
+- `cargo-deny check advisories`: **FAILED** with two target-specific advisories: `zbus 5.19.1` RUSTSEC-2026-0740 and `zvariant 5.15.1` RUSTSEC-2026-0741. `cargo tree -p alterc-desktop --target aarch64-apple-darwin -i zbus` and `-i zvariant` print nothing, so they are not in the macOS dependency tree (Linux/accesskit path via Freya). Before any non-macOS release, upgrade/replace those crates and rerun; do not ignore the advisories.
+
+Keep running `cargo audit` too on a machine where it installs, and keep reports local.
 
 A crate/license inventory is generated in `docs/THIRD_PARTY_LICENSES.md` from `cargo metadata --locked`; full upstream license texts still need collecting and `cargo audit` / `cargo deny` still need running. Do not describe the license bundle as complete yet.
 
