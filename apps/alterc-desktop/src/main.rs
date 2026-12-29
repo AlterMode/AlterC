@@ -940,6 +940,14 @@ fn keychain_get_cached(account: &str) -> Result<Option<String>, String> {
     Ok(value)
 }
 
+#[derive(Clone, Default)]
+struct TraceCapture {
+    pending: Vec<(String, std::collections::BTreeMap<String, Value>)>,
+    steps: Vec<alterc_core::TraceStep>,
+    success: bool,
+    summary: String,
+}
+
 fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConfig, lang: Lang) {
     let prompt = raw.trim().to_owned();
     if prompt.is_empty() || *handles.running.read() {
@@ -1159,6 +1167,8 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
     let tts_model = config.voice.tts_model.trim().to_owned();
     let prompt_for_task = prompt.clone();
     let task_started = now;
+    let trace_capture = Arc::new(Mutex::new(TraceCapture::default()));
+    let trace_events = trace_capture.clone();
 
     spawn_in_window(async move {
         agent::run_task(
@@ -1208,6 +1218,12 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     }
                 }
                 AgentEvent::ToolStarted { name, args } => {
+                    let parsed = serde_json::from_str::<Value>(&args)
+                        .ok()
+                        .and_then(|v| v.as_object().cloned())
+                        .map(|map| map.into_iter().collect())
+                        .unwrap_or_default();
+                    trace_events.lock().unwrap().pending.push((name.clone(), parsed));
                     entries.write().push(LogEntry::Tool {
                         name,
                         args,
@@ -1217,6 +1233,21 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     });
                 }
                 AgentEvent::ToolFinished { name, ok, result } => {
+                    let captured_args = {
+                        let mut trace = trace_events.lock().unwrap();
+                        trace
+                            .pending
+                            .iter()
+                            .rposition(|(pending_name, _)| pending_name == &name)
+                            .map(|index| trace.pending.remove(index).1)
+                            .unwrap_or_default()
+                    };
+                    if ok {
+                        trace_events.lock().unwrap().steps.push(alterc_core::TraceStep {
+                            uses: name.clone(),
+                            args: captured_args,
+                        });
+                    }
                     let lines = tool_lines(&result);
                     let mut list = entries.write();
                     let target = list.iter_mut().rev().find(|entry| {
@@ -1242,6 +1273,11 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     }
                 }
                 AgentEvent::Finished(summary) => {
+                    {
+                        let mut trace = trace_events.lock().unwrap();
+                        trace.success = true;
+                        trace.summary = summary.clone();
+                    }
                     let last_same = matches!(entries.read().last(), Some(LogEntry::Assistant(text)) if text.trim() == summary.trim());
                     if !last_same && !summary.trim().is_empty() {
                         entries.write().push(LogEntry::Assistant(summary.clone()));
@@ -1281,6 +1317,7 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     }
                 }
                 AgentEvent::Stopped => {
+                    trace_events.lock().unwrap().success = false;
                     let now = Instant::now();
                     let from = needle_angle(*needle_state.read(), now, reduce_motion());
                     needle_state.set(Needle::Tween {
@@ -1309,6 +1346,7 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     kick_state.read().notify_one();
                 }
                 AgentEvent::Failed(error) => {
+                    trace_events.lock().unwrap().success = false;
                     let now = Instant::now();
                     let from = needle_angle(*needle_state.read(), now, reduce_motion());
                     needle_state.set(Needle::Tween {
@@ -1349,6 +1387,25 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
         )
         .await;
         progress_state.set(None);
+        let captured = trace_capture.lock().unwrap().clone();
+        if captured.success && !captured.steps.is_empty() {
+            match orchestrator::learn_from_trace(
+                &prompt_for_task,
+                captured.steps,
+                &captured.summary,
+            ) {
+                Ok(Some(workflow)) => {
+                    entries.write().push(LogEntry::Workflow(format!(
+                        "LEARNED pending {} — confirm in Settings → Recipes",
+                        workflow.id
+                    )));
+                }
+                Ok(None) => {}
+                Err(err) => {
+                    eprintln!("learned recipe skipped: {err}");
+                }
+            }
+        }
         if *running.read() {
             let now = Instant::now();
             let from = needle_angle(*needle_state.read(), now, reduce_motion());

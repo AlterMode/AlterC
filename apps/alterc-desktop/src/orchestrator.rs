@@ -281,6 +281,49 @@ pub fn run_local(
     (outcome, events)
 }
 
+/// Compile a successful T2 trace into a pending learned workflow and save it
+/// atomically under Application Support/AlterC/recipes. It is disabled and
+/// requires explicit confirmation in Settings → Recipes. Returns None when the
+/// trace has no verifiable predicate (never save an unverifiable workflow).
+pub fn learn_from_trace(
+    prompt: &str,
+    steps: Vec<alterc_core::TraceStep>,
+    summary: &str,
+) -> Result<Option<Workflow>, String> {
+    let mut verify = Vec::new();
+    for step in &steps {
+        if step.uses == "native.set_appearance" {
+            if let Some(mode) = step.args.get("mode").and_then(serde_json::Value::as_str) {
+                verify.push(Predicate::SettingEquals {
+                    key: "appearance".to_owned(),
+                    value: mode.to_owned(),
+                });
+            }
+        }
+    }
+    if verify.is_empty() {
+        return Ok(None);
+    }
+    let trace = alterc_core::SuccessfulTrace {
+        prompt: prompt.to_owned(),
+        steps,
+        verify,
+        summary: summary.to_owned(),
+    };
+    let (mut registry, _) = load_registry();
+    let ordinal = registry
+        .workflows
+        .iter()
+        .filter(|wf| wf.source == RecipeSource::Learned)
+        .count()
+        + 1;
+    let workflow = alterc_core::compile_learned(&trace, ordinal)?;
+    workflow.validate().map_err(|errors| errors.join("; "))?;
+    registry.insert(workflow.clone());
+    save_registry(&registry)?;
+    Ok(Some(workflow))
+}
+
 /// For tests and Settings: a path display helper.
 pub fn recipe_file_name(id: &str) -> String {
     format!("{id}.json")

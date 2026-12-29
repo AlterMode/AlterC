@@ -4051,6 +4051,7 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                             reg.workflows.iter_mut().find(|item| item.id == confirm_id)
                         {
                             item.policy.requires_confirmation = false;
+                            item.enabled = true;
                             item.status = Some("confirmed".to_owned());
                             let saved = orchestrator::save_registry(&reg);
                             confirm_notice.set(Some(match saved {

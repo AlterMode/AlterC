@@ -196,6 +196,7 @@ impl Workflow {
         if matches!(self.source, RecipeSource::Learned | RecipeSource::DocsPack)
             && self.policy.side_effect != SideEffect::ReadOnly
             && !self.policy.requires_confirmation
+            && self.status.as_deref() != Some("confirmed")
         {
             errors.push(
                 "learned/docs_pack workflow with side effects must require confirmation".to_owned(),

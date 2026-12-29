@@ -262,4 +262,48 @@ mod tests {
             other => panic!("expected ambiguity, got {other:?}"),
         }
     }
+
+    #[test]
+    fn learned_compile_save_reload_confirm_path() {
+        use crate::learned::{SuccessfulTrace, TraceStep, compile_learned};
+        let dir = std::env::temp_dir().join(format!("alterc-learned-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let trace = SuccessfulTrace {
+            prompt: "dark appearance".into(),
+            steps: vec![TraceStep {
+                uses: "native.set_appearance".into(),
+                args: [("mode".to_owned(), serde_json::json!("dark"))]
+                    .into_iter()
+                    .collect(),
+            }],
+            verify: vec![crate::Predicate::SettingEquals {
+                key: "appearance".into(),
+                value: "dark".into(),
+            }],
+            summary: "done".into(),
+        };
+        let wf = compile_learned(&trace, 7).unwrap();
+        let mut registry = WorkflowRegistry {
+            workflows: vec![wf],
+        };
+        registry.save_dir(&dir).unwrap();
+        let file = dir.join("learned-dark-appearance-7.json");
+        assert!(file.is_file());
+        let (mut loaded, errors) = WorkflowRegistry::load_dir(&dir).unwrap();
+        assert!(errors.is_empty());
+        let item = loaded.find("learned-dark-appearance-7").unwrap();
+        assert!(!item.enabled && item.policy.requires_confirmation);
+        let mut confirmed = item.clone();
+        confirmed.policy.requires_confirmation = false;
+        confirmed.enabled = true;
+        confirmed.status = Some("confirmed".into());
+        confirmed.validate().unwrap();
+        loaded.insert(confirmed);
+        loaded.save_dir(&dir).unwrap();
+        let (reloaded, _) = WorkflowRegistry::load_dir(&dir).unwrap();
+        let item = reloaded.find("learned-dark-appearance-7").unwrap();
+        assert!(item.enabled && !item.policy.requires_confirmation);
+        assert_eq!(item.status.as_deref(), Some("confirmed"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
