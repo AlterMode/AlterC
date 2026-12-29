@@ -4,6 +4,7 @@ This build starts the local-first workflow runtime refactor on top of 0.2.7. It 
 
 ## What is in this draft
 
+- Read-only parallel DAG (`Step.parallel` + `execute_parallel`; consecutive steps run as one batch, verified by mock batch count) and AX-first/OCR-fallback relocalization helper in `native.rs` (`selector_strategy` unit-tested; real relocalization uses `ax_windows` then `scan_app` + `ui-act`).
 - Appearance snapshot/restore: workflows with `policy.snapshot` capture appearance before steps and restore it when a step or verify fails; a restore failure is a hard failure with an explicit report line and evidence.
 - Workflow IR and validation in `crates/core` (`workflow.rs`, `policy.rs`, `intent.rs`, `slot.rs`), deterministic runner (`runner.rs`) with bounded retries, fallback, structured `TaskOutcome` and explicit verifier predicates. `TaskOutcome` can be `verified_success`, `partial`, `failed`, `cancelled` or `needs_confirmation`; no success is shown when verification fails.
 - File-backed recipe registry with ten built-in workflows (appearance, privacy, microphone, accessibility, network, sound, keyboard, display settings panes; light and dark appearance). T0 routing is normalized for Persian/Arabic/Persian digits and runs before any provider/Keychain/network call even when a cloud planner is configured. Local reports stay on the dock path and show only the verified template or real error.

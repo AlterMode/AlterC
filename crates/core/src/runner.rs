@@ -28,6 +28,18 @@ pub trait WorkflowBackend {
         Ok(false)
     }
 
+    /// Run consecutive read-only steps as one batch. The default keeps order
+    /// and runs sequentially; OS backends can fan out inside threads.
+    fn execute_parallel(
+        &mut self,
+        steps: Vec<(String, BTreeMap<String, Value>)>,
+    ) -> Vec<Result<StepResult, String>> {
+        steps
+            .into_iter()
+            .map(|(uses, args)| self.execute(&uses, &args))
+            .collect()
+    }
+
     /// Capture reversible state before execution when `policy.snapshot` is on.
     fn snapshot(&mut self) -> Result<Option<Value>, String> {
         Ok(None)
@@ -258,7 +270,117 @@ fn run_workflow_inner(
     }
 
     let total = workflow.steps.len();
-    for (index, step) in workflow.steps.iter().enumerate() {
+    let mut index = 0usize;
+    while index < total {
+        let step = &workflow.steps[index];
+        // Read-only DAG: consecutive `parallel` steps execute as one batch.
+        if step.parallel {
+            let mut indices = vec![index];
+            while index + indices.len() < total
+                && indices.len() < 8
+                && workflow.steps[index + indices.len()].parallel
+            {
+                indices.push(index + indices.len());
+            }
+            if indices.len() > 1 {
+                let mut calls = Vec::new();
+                for &i in &indices {
+                    let st = &workflow.steps[i];
+                    emit(
+                        emitter,
+                        RunEvent::StepStarted {
+                            step: i + 1,
+                            total,
+                            id: st.id.clone(),
+                            uses: st.uses.clone(),
+                        },
+                    );
+                    calls.push((st.uses.clone(), render_args(&st.args, params)));
+                }
+                let results = backend.execute_parallel(calls);
+                for (pos, &i) in indices.iter().enumerate() {
+                    let st = &workflow.steps[i];
+                    let res = match results
+                        .get(pos)
+                        .cloned()
+                        .unwrap_or_else(|| Err("parallel result missing".to_owned()))
+                    {
+                        Ok(res) => {
+                            let mut ok = true;
+                            let mut ev = Vec::new();
+                            for pred in &st.expect {
+                                match backend.check_predicate(pred) {
+                                    Ok(true) => ev.push(Evidence {
+                                        check: predicate_name(pred),
+                                        ok: true,
+                                        detail: String::new(),
+                                    }),
+                                    Ok(false) => {
+                                        ok = false;
+                                        ev.push(Evidence {
+                                            check: predicate_name(pred),
+                                            ok: false,
+                                            detail: "expected state not observed".to_owned(),
+                                        });
+                                    }
+                                    Err(err) => {
+                                        ok = false;
+                                        ev.push(Evidence {
+                                            check: predicate_name(pred),
+                                            ok: false,
+                                            detail: err,
+                                        });
+                                    }
+                                }
+                            }
+                            if ok {
+                                Ok((res, ev))
+                            } else {
+                                Err(format!("parallel step `{}` expectation failed", st.id))
+                            }
+                        }
+                        Err(err) => Err(err),
+                    };
+                    match res {
+                        Ok((step_res, ev)) => {
+                            evidence.extend(ev);
+                            evidence.extend(step_res.evidence);
+                            changes.extend(step_res.changes);
+                            emit(
+                                emitter,
+                                RunEvent::StepFinished {
+                                    step: i + 1,
+                                    id: st.id.clone(),
+                                    ok: true,
+                                    detail: "parallel batch".to_owned(),
+                                },
+                            );
+                        }
+                        Err(err) => {
+                            emit(
+                                emitter,
+                                RunEvent::StepFinished {
+                                    step: i + 1,
+                                    id: st.id.clone(),
+                                    ok: false,
+                                    detail: err.clone(),
+                                },
+                            );
+                            return fail_early(
+                                OutcomeStatus::Failed,
+                                err,
+                                evidence,
+                                changes,
+                                retries,
+                                fallbacks,
+                            );
+                        }
+                    }
+                }
+                index += indices.len();
+                continue;
+            }
+        }
         if started.elapsed().as_millis() as u64 > workflow.policy.timeout_ms {
             return fail_early(
                 OutcomeStatus::Failed,
@@ -479,6 +601,7 @@ fn run_workflow_inner(
                 detail: uses,
             },
         );
+        index += 1;
     }
 
     // Final verification from real state, never from the fact that steps ran.
@@ -566,8 +689,19 @@ mod tests {
         snapshots: usize,
         restores: usize,
         fail_restore: bool,
+        batches: usize,
     }
     impl WorkflowBackend for Mock {
+        fn execute_parallel(
+            &mut self,
+            steps: Vec<(String, BTreeMap<String, Value>)>,
+        ) -> Vec<Result<StepResult, String>> {
+            self.batches += 1;
+            steps
+                .into_iter()
+                .map(|(uses, args)| self.execute(&uses, &args))
+                .collect()
+        }
         fn check_predicate(&mut self, predicate: &Predicate) -> Result<bool, String> {
             match predicate {
                 Predicate::Always => Ok(true),
@@ -642,6 +776,7 @@ mod tests {
                     key: "appearance".into(),
                     value: "dark".into(),
                 }],
+                parallel: false,
                 on_fail: vec![FailAction::Fallback {
                     uses: "native.open_settings".into(),
                     args: BTreeMap::new(),
@@ -689,6 +824,7 @@ mod tests {
             snapshots: 0,
             restores: 0,
             fail_restore: false,
+            batches: 0,
         };
         let outcome = run_workflow(
             &mut backend,
@@ -715,6 +851,7 @@ mod tests {
             snapshots: 0,
             restores: 0,
             fail_restore: false,
+            batches: 0,
         };
         let outcome = run_workflow(
             &mut backend,
@@ -744,6 +881,7 @@ mod tests {
             snapshots: 0,
             restores: 0,
             fail_restore: false,
+            batches: 0,
         };
         let outcome = run_workflow(
             &mut backend,
@@ -775,6 +913,7 @@ mod tests {
             snapshots: 0,
             restores: 0,
             fail_restore: false,
+            batches: 0,
         };
         let outcome = run_workflow(
             &mut backend,
@@ -803,6 +942,7 @@ mod tests {
             snapshots: 0,
             restores: 0,
             fail_restore: true,
+            batches: 0,
         };
         let outcome = run_workflow(
             &mut backend,
@@ -832,6 +972,7 @@ mod tests {
             snapshots: 0,
             restores: 0,
             fail_restore: false,
+            batches: 0,
         };
         let mut events = Vec::new();
         let _ = run_workflow(
@@ -855,5 +996,61 @@ mod tests {
                 .iter()
                 .any(|e| matches!(e, RunEvent::Verify { ok: true, .. }))
         );
+    }
+
+    #[test]
+    fn parallel_readonly_steps_run_as_one_batch_and_verify() {
+        let mut wf = wf();
+        wf.steps = vec![
+            Step {
+                id: "a".into(),
+                uses: "native.set_appearance".into(),
+                args: [("mode".to_owned(), json!("dark"))].into_iter().collect(),
+                expect: vec![],
+                on_fail: vec![],
+                parallel: true,
+            },
+            Step {
+                id: "b".into(),
+                uses: "native.set_appearance".into(),
+                args: [("mode".to_owned(), json!("dark"))].into_iter().collect(),
+                expect: vec![],
+                on_fail: vec![],
+                parallel: true,
+            },
+        ];
+        wf.policy.tools = vec!["native.set_appearance".into()];
+        wf.policy.max_retries = 0;
+        let mut backend = Mock {
+            fail_first: false,
+            state: "dark".into(),
+            executed: vec![],
+            predicate_ok: true,
+            calls: 0,
+            snapshots: 0,
+            restores: 0,
+            fail_restore: false,
+            batches: 0,
+        };
+        let mut events = Vec::new();
+        let outcome = run_workflow(
+            &mut backend,
+            &wf,
+            &BTreeMap::new(),
+            "en",
+            &mut events,
+            Instant::now(),
+        );
+        assert_eq!(
+            outcome.status,
+            OutcomeStatus::VerifiedSuccess,
+            "{:?}",
+            outcome.report
+        );
+        assert_eq!(backend.batches, 1);
+        assert_eq!(backend.calls, 2);
+        assert!(events.iter().any(
+            |e| matches!(e, RunEvent::StepFinished { detail, .. } if detail == "parallel batch")
+        ));
     }
 }

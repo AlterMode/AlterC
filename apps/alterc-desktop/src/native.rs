@@ -113,6 +113,22 @@ pub fn tool_installed(name: &str) -> bool {
     .any(|dir| std::path::Path::new(dir).join(name).is_file())
 }
 
+/// AX-first selector strategy with OCR fallback. Pure so it is unit-testable;
+/// actual clicking happens in `MacBackend::relocalize`.
+pub fn selector_strategy(ax_text: &str, ocr_text: &str, needle: &str) -> Option<&'static str> {
+    let needle = needle.trim().to_lowercase();
+    if needle.is_empty() {
+        return None;
+    }
+    if ax_text.to_lowercase().contains(&needle) {
+        Some("ax")
+    } else if ocr_text.to_lowercase().contains(&needle) {
+        Some("ocr")
+    } else {
+        None
+    }
+}
+
 /// Real backend used by local T0 workflows.
 pub struct MacBackend;
 
@@ -138,6 +154,29 @@ impl WorkflowBackend for MacBackend {
                 "This deterministic verifier is not implemented for {predicate:?}."
             )),
         }
+    }
+
+    fn relocalize(&mut self, step: &alterc_core::Step) -> Result<bool, String> {
+        let app = step.args.get("app").and_then(serde_json::Value::as_str);
+        let text = step.args.get("text").and_then(serde_json::Value::as_str);
+        let (Some(app), Some(text)) = (app, text) else {
+            return Ok(false);
+        };
+        // 1) AX tree / native windows first (cheap, no screenshot).
+        let ax = sidecars::ax_windows(app).unwrap_or_default();
+        if selector_strategy(&ax, "", text) == Some("ax") {
+            sidecars::act_click_text(None, Some(app), text, false, 1.0)?;
+            return Ok(true);
+        }
+        // 2) OCR + Core ML detector fallback for AX-poor windows.
+        let ocr = sidecars::scan_app(app)
+            .map(|outcome| outcome.lines.join("\n"))
+            .unwrap_or_default();
+        if selector_strategy("", &ocr, text) == Some("ocr") {
+            sidecars::act_click_text(None, Some(app), text, false, 2.0)?;
+            return Ok(true);
+        }
+        Ok(false)
     }
 
     fn snapshot(&mut self) -> Result<Option<serde_json::Value>, String> {
@@ -235,6 +274,19 @@ impl WorkflowBackend for MacBackend {
                     }],
                 })
             }
+            "native.click_text" => {
+                let app = str_arg("app").ok_or("native.click_text requires app.")?;
+                let text = str_arg("text").ok_or("native.click_text requires text.")?;
+                sidecars::act_click_text(None, Some(&app), &text, false, 2.0)?;
+                Ok(StepResult {
+                    evidence: vec![Evidence {
+                        check: "native.click_text".to_owned(),
+                        ok: true,
+                        detail: format!("app={app} text={text}"),
+                    }],
+                    changes: Vec::new(),
+                })
+            }
             "native.inspect" => Ok(StepResult {
                 evidence: vec![Evidence {
                     check: "native.inspect".to_owned(),
@@ -263,5 +315,22 @@ mod tests {
     #[test]
     fn settings_bundle_exists_on_macos() {
         assert_eq!(app_exists("com.apple.systempreferences"), Ok(true));
+    }
+
+    #[test]
+    fn ax_first_then_ocr_selector_strategy() {
+        assert_eq!(
+            selector_strategy("  AXButton \"Save\"", "", "save"),
+            Some("ax")
+        );
+        assert_eq!(
+            selector_strategy("AXWindow", "OCR text Save button", "save"),
+            Some("ocr")
+        );
+        assert_eq!(
+            selector_strategy("AXWindow", "OCR text Cancel", "save"),
+            None
+        );
+        assert_eq!(selector_strategy("anything", "anything", "   "), None);
     }
 }

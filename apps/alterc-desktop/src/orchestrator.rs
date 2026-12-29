@@ -111,6 +111,7 @@ fn open_app_workflow(app: &str) -> Workflow {
                 .collect(),
             expect: vec![verify.clone()],
             on_fail: vec![],
+            parallel: false,
         }],
         verify: vec![verify],
         policy: Policy {

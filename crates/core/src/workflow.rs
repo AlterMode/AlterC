@@ -107,6 +107,9 @@ pub struct Step {
     pub expect: Vec<Predicate>,
     #[serde(default)]
     pub on_fail: Vec<FailAction>,
+    /// Read-only steps marked parallel can run in one batch when consecutive.
+    #[serde(default)]
+    pub parallel: bool,
 }
 
 impl Step {
