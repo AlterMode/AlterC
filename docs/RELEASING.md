@@ -31,11 +31,11 @@ Keep the app at one fixed path (for example `/Applications/AlterC.app`); moving 
 
 - `cargo-deny check licenses`: **ok** (workspace crates are `publish = false` + private ignore; `model2vec-rs` exception MIT per upstream repo; NCSA added for libfuzzer-sys; ACRCL workspace license recorded via `LicenseRef-ACRCL-1.0`).
 - `cargo-deny check bans sources`: **ok** (duplicate version warnings only from Freya dependency graph).
-- `cargo-deny check advisories`: **FAILED** with two target-specific advisories: `zbus 5.19.1` RUSTSEC-2026-0740 and `zvariant 5.15.1` RUSTSEC-2026-0741. `cargo tree -p alterc-desktop --target aarch64-apple-darwin -i zbus` and `-i zvariant` print nothing, so they are not in the macOS dependency tree (Linux/accesskit path via Freya). Before any non-macOS release, upgrade/replace those crates and rerun; do not ignore the advisories.
+- `cargo-deny check advisories`: initially failed on `zbus 5.19.1` (RUSTSEC-2026-0740) and `zvariant 5.15.1` (RUSTSEC-2026-0741), both Linux-target-only in the macOS tree. Fixed by `cargo update -p zbus -p zvariant` (zbus 5.19.2, zbus_macros 5.19.2, zvariant 5.15.2, zvariant_utils 4.2.1); all four checks now pass (`advisories ok, bans ok, licenses ok, sources ok`). Do not add ignores.
 
 Keep running `cargo audit` too on a machine where it installs, and keep reports local.
 
-A crate/license inventory is generated in `docs/THIRD_PARTY_LICENSES.md` from `cargo metadata --locked`; full upstream license texts still need collecting and `cargo audit` / `cargo deny` still need running. Do not describe the license bundle as complete yet.
+`apps/alterc-desktop/scripts/collect_third_party_licenses.py` regenerates `docs/THIRD_PARTY_LICENSES.md`, `docs/THIRD_PARTY_LICENSE_GAPS.md` and `docs/third-party-license-texts.tar.gz` (566/566 crates, 1046 license files, 0 gaps; supplements and provenance in `apps/alterc-desktop/licenses-upstream/README.md`). `cargo-deny 0.22.3 check advisories licenses bans sources` passes; `cargo-audit` was not installed on this Mac, so run it too on a machine where it installs.
 
 Check that no new model weight entered the app:
 
