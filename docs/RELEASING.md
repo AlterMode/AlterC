@@ -59,7 +59,16 @@ codesign -d -r- dist/AlterC.app
 
 Run two builds in a row and compare the designated requirement. The local certificate must not be exported to another Mac; public distribution still needs `ALTERC_SIGN_IDENTITY` and `ALTERC_NOTARY_PROFILE`.
 
-## 4. Functional checks before publishing
+## 4. Docs Pack bench
+
+```bash
+cargo run -p alterc-desktop --bin alterc-desktop -- --bench-docs          # dry-run validation
+cargo run -p alterc-desktop --bin alterc-desktop -- --bench-docs --run    # safe Settings-pane allow-list
+```
+
+The bench is isolated: no config/history/recipe writes, reports go to a temp file, appearance mutations are skipped, and System Settings is closed only when the bench opened it. On 2026-12-30 this reported 8 verified pane workflows out of 10 built-ins; the 100–200 task Apple-guide Docs Pack is still not authored or verified.
+
+## 5. Functional checks before publishing
 
 - T0 without a provider: `open appearance settings`, `dark mode`, `light mode`, `open privacy settings`, and app open/focus commands should finish from the dock with the report above it and no network or Keychain call.
 - T0 with a real provider configured still runs those commands locally; unmatched text still goes through the existing BYOK planner.
@@ -67,7 +76,7 @@ Run two builds in a row and compare the designated requirement. The local certif
 - Voice with `--levels`, optional model install/remove, TCC regrant after installing, and the real provider task from `docs/CHECKLIST-v0.2.md`.
 - `Settings → Recipes` shows 08 in the sidebar, loads built-ins, validates a workflow with Test, and writes user recipes under `Application Support/AlterC/recipes` only when changed.
 
-## 5. Publish
+## 6. Publish
 
 ```bash
 RELEASE_NOTES="$(cat docs/RELEASE-v0.2.8.md)" apps/alterc-desktop/scripts/release_github.sh

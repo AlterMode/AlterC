@@ -2,6 +2,7 @@
 //! peek, live panel and report share one ink window and one state machine.
 
 mod agent;
+mod bench;
 mod config_store;
 mod host;
 mod i18n;
@@ -43,6 +44,14 @@ use palette::{Palette, alpha, palette};
 use serde_json::Value;
 
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|arg| arg == "--bench-docs") {
+        std::process::exit(bench::run_bench(&args));
+    }
+    if let Some(index) = args.iter().position(|arg| arg == "--t0") {
+        let prompt = args.get(index + 1).cloned().unwrap_or_default();
+        std::process::exit(bench::run_t0(&prompt));
+    }
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()

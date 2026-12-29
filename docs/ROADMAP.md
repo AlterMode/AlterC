@@ -16,8 +16,8 @@ The workflow runtime refactor started on 2026-12-30: Workflow IR, policy/outcome
 - Provider/voice injection safety review and secret-redaction tests in workflow logs/reports.
 
 ### Docs-derived Recipe Pack
-- Author and verify 100–200 distinct safe tasks from Apple Support / macOS User Guide as original paraphrased IR (never copy guide text or screenshots). Store only `source_url`, our summary, preconditions, verify, policy, status.
-- Run each on the build Mac with snapshot/restore and test-only data in a separate bench/profile mode; record duration, tier, verifier result, evidence, macOS/app version. Blocked right now by missing dedicated verification time, a working snapshot/restore layer for non-appearance settings, and local cert trust prompt. Current registry has 10 built-in workflows only; do not count them as the Docs Pack.
+- Dedicated bench mode now exists: `alterc-desktop --bench-docs` dry-runs validation of the registry; `--run` executes only the safe visible Settings-pane allow-list, writes reports only to a temp file, skips appearance mutations and closes System Settings only if the bench opened it. Measured 2026-12-30 on macOS 27.3 (M1): 8/8 pane workflows `verified_success` (209–872 ms each, total 3071 ms, tier T0), 2 appearance workflows skipped by the allow-list; 0 failed. `--t0 <prompt>` provides the same headless orchestrator entry for MCP, and `alterc-mcp` now exposes `run_local_workflow` plus routes `app_launch` through it first; sidecars remain for OCR/click/type/key steps.
+- Still missing: author and verify 100–200 distinct safe tasks from Apple Support / macOS User Guide as original paraphrased IR (never copy guide text or screenshots) with `source_url`, summary, preconditions, verify, policy, status. Current verified Docs Pack count is 8 settings-pane tasks (10 built-in workflows total); do not count this as the Docs Pack. Blocked by missing dedicated verification time, snapshot/restore beyond appearance and local cert trust prompt for TCC-heavy checks.
 - Calibrate T1 prototypes/confidence and regression suite from verified tasks.
 
 ### Local signing / release ops

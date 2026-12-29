@@ -126,6 +126,11 @@ fn tool_list() -> Value {
             "name": "list_recipes",
             "description": "List the built-in AlterC recipes and their steps.",
             "inputSchema": {"type":"object","properties":{}}
+        },
+        {
+            "name": "run_local_workflow",
+            "description": "Run a deterministic T0/T1 AlterC workflow through the same orchestrator, policy, runner and verifier as the dock. No provider or key is used.",
+            "inputSchema": {"type":"object","properties":{"prompt":{"type":"string","description":"Local command or workflow request, e.g. open appearance settings"}},"required":["prompt"]}
         }
     ])
 }
@@ -148,6 +153,41 @@ fn arg_f32(args: &Value, key: &str, default: f32) -> f32 {
         .unwrap_or(default as f64) as f32
 }
 
+/// Run the desktop binary's headless `--t0 <prompt>` entry so MCP uses the
+/// same Workflow IR registry, policy allow-list, runner and verifier as the
+/// dock. No UI, config write, history or Keychain is touched by that path.
+fn run_orchestrator(prompt: &str) -> Result<(bool, String), String> {
+    let exe = std::env::current_exe().map_err(|err| err.to_string())?;
+    let dir = exe.parent().ok_or("executable has no parent directory")?;
+    let candidates = [dir.join("AlterC"), dir.join("alterc-desktop")];
+    let bin = candidates
+        .iter()
+        .find(|path| path.is_file())
+        .ok_or("AlterC desktop executable not found next to alterc-mcp")?;
+    let output = std::process::Command::new(bin)
+        .args(["--t0", prompt])
+        .output()
+        .map_err(|err| format!("could not run local orchestrator: {err}"))?;
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    let parsed: Value =
+        serde_json::from_str(stdout.lines().last().unwrap_or("")).map_err(|_| {
+            format!(
+                "orchestrator returned no JSON (exit {:?})",
+                output.status.code()
+            )
+        })?;
+    if parsed.get("status").and_then(Value::as_str) == Some("verified_success") {
+        let report = parsed
+            .get("report")
+            .and_then(Value::as_str)
+            .unwrap_or("done")
+            .to_owned();
+        Ok((true, report))
+    } else {
+        Ok((false, stdout))
+    }
+}
+
 fn call_tool(name: &str, args: &Value) -> Result<String, String> {
     match name {
         "scan_window" => {
@@ -162,7 +202,21 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
         }
         "app_launch" => {
             let path = arg_str(args, "path").ok_or("app_launch requires `path`.")?;
+            let stem = std::path::Path::new(&path)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("");
+            if !stem.is_empty() {
+                if let Ok((true, report)) = run_orchestrator(&format!("open {stem}")) {
+                    return Ok(report);
+                }
+            }
             sidecars::app_launch(&path)
+        }
+        "run_local_workflow" => {
+            let prompt = arg_str(args, "prompt").ok_or("run_local_workflow requires `prompt`.")?;
+            let (ok, text) = run_orchestrator(&prompt)?;
+            if ok { Ok(text) } else { Err(text) }
         }
         "click_text" => {
             let text = arg_str(args, "text").ok_or("click_text requires `text`.")?;

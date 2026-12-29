@@ -126,7 +126,7 @@ In Permissions, **Grant Screen Recording** and **Grant Accessibility** call the 
 
 ### Agents & MCP
 
-`alterc-mcp` is a stdio JSON-RPC server at `AlterC.app/Contents/MacOS/alterc-mcp`. It refuses requests until **Enable MCP server** is turned on in Settings → Agents & MCP. Tools mirror the sidecar actions plus `open_settings` and `set_appearance`. Settings shows a copyable `mcpServers` JSON snippet. No network port is opened.
+`alterc-mcp` is a stdio JSON-RPC server at `AlterC.app/Contents/MacOS/alterc-mcp`. It refuses requests until **Enable MCP server** is turned on in Settings → Agents & MCP. Tools mirror the sidecar actions; `run_local_workflow` and the first attempt of `app_launch` go through the desktop `--t0` orchestrator (Workflow IR, policy allow-list, runner, verifier), while OCR/click/type/key tools keep using the sidecars. Bench/profile mode: `alterc-desktop --bench-docs [--run]` (temp reports only; safe Settings-pane allow-list). Settings shows a copyable `mcpServers` JSON snippet. No network port is opened.
 
 ## macOS sidecars (from local-eyes 1.2.0)
 
