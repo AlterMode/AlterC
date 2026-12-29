@@ -243,6 +243,41 @@ impl Workflow {
         }
     }
 
+    /// Edit triggers with validation; nothing is mutated when invalid.
+    pub fn replace_triggers(&mut self, triggers: Vec<String>) -> Result<(), Vec<String>> {
+        let cleaned: Vec<String> = triggers
+            .into_iter()
+            .map(|t| t.trim().to_owned())
+            .filter(|t| !t.is_empty())
+            .collect();
+        if cleaned.is_empty() {
+            return Err(vec!["triggers is empty".to_owned()]);
+        }
+        let old = std::mem::replace(&mut self.triggers, cleaned);
+        match self.validate() {
+            Ok(()) => Ok(()),
+            Err(errors) => {
+                self.triggers = old;
+                Err(errors)
+            }
+        }
+    }
+
+    /// Edit parameters with validation; rollback when invalid.
+    pub fn replace_params(
+        &mut self,
+        params: BTreeMap<String, ParamSpec>,
+    ) -> Result<(), Vec<String>> {
+        let old = std::mem::replace(&mut self.params, params);
+        match self.validate() {
+            Ok(()) => Ok(()),
+            Err(errors) => {
+                self.params = old;
+                Err(errors)
+            }
+        }
+    }
+
     pub fn allows(&self, uses: &str) -> bool {
         self.policy.tools.iter().any(|tool| tool == uses)
     }
@@ -369,5 +404,30 @@ mod tests {
         let rendered = render_args(&args, &params);
         assert_eq!(rendered["mode"], "dark");
         assert_eq!(rendered["n"], 2);
+    }
+
+    #[test]
+    fn edit_triggers_and_params_validate_and_roll_back() {
+        let mut wf = base();
+        wf.replace_triggers(vec!["  dark appearance  ".into(), " ".into()])
+            .unwrap();
+        assert_eq!(wf.triggers, vec!["dark appearance"]);
+        let before = wf.triggers.clone();
+        assert!(wf.replace_triggers(vec![" ".into()]).is_err());
+        assert_eq!(wf.triggers, before);
+        let mut params = wf.params.clone();
+        params.get_mut("mode").unwrap().required = false;
+        wf.replace_params(params).unwrap();
+        let bad = BTreeMap::from([(
+            "mode".to_owned(),
+            ParamSpec {
+                kind: ParamKind::Enum { values: vec![] },
+                from: None,
+                required: false,
+            },
+        )]);
+        assert!(wf.replace_params(bad).is_err());
+        assert!(wf.params.contains_key("mode"));
+        assert!(!wf.params["mode"].required);
     }
 }

@@ -7,6 +7,7 @@
 pub mod config;
 pub mod direction;
 pub mod intent;
+pub mod learned;
 pub mod policy;
 pub mod recipe;
 pub mod runner;
@@ -20,6 +21,7 @@ pub use config::{
 };
 pub use direction::{TextDirection, detect_direction, estimate_lines, summarize};
 pub use intent::{ContextPack, InputEnvelope, InputSource, IntentFrame, SlotValue};
+pub use learned::{SuccessfulTrace, TraceStep, compile_learned};
 pub use policy::{
     Change, Evidence, OutcomeStatus, PermissionScope, Policy, SideEffect, TaskOutcome, Tier,
 };

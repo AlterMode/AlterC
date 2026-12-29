@@ -4,6 +4,7 @@ This build starts the local-first workflow runtime refactor on top of 0.2.7. It 
 
 ## What is in this draft
 
+- Settings → Recipes inline trigger/params editing for user/learned workflows (validate + atomic save + rollback on invalid params/triggers), and local learned-recipe compiler core with redaction/confirmation gate and unit tests (live T2 trace capture still open).
 - Read-only parallel DAG (`Step.parallel` + `execute_parallel`; consecutive steps run as one batch, verified by mock batch count) and AX-first/OCR-fallback relocalization helper in `native.rs` (`selector_strategy` unit-tested; real relocalization uses `ax_windows` then `scan_app` + `ui-act`).
 - Appearance snapshot/restore: workflows with `policy.snapshot` capture appearance before steps and restore it when a step or verify fails; a restore failure is a hard failure with an explicit report line and evidence.
 - Workflow IR and validation in `crates/core` (`workflow.rs`, `policy.rs`, `intent.rs`, `slot.rs`), deterministic runner (`runner.rs`) with bounded retries, fallback, structured `TaskOutcome` and explicit verifier predicates. `TaskOutcome` can be `verified_success`, `partial`, `failed`, `cancelled` or `needs_confirmation`; no success is shown when verification fails.

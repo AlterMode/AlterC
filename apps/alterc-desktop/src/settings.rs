@@ -3899,6 +3899,9 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
     let _rev = *revision.read();
     let mut notice = use_state(|| None::<(bool, String)>);
     let mut notice_set = notice;
+    let mut edit_id = use_state(|| None::<String>);
+    let mut edit_triggers = use_state(String::new);
+    let mut edit_params = use_state(String::new);
     let (registry, load_errors) = orchestrator::load_registry();
 
     let mut list = rect().width(Size::fill()).spacing(0.);
@@ -3989,6 +3992,23 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
         );
         let mut actions: Vec<Button> = vec![test];
         if wf.source != RecipeSource::Builtin {
+            let mut edit_id_state = edit_id;
+            let mut edit_triggers_state = edit_triggers;
+            let mut edit_params_state = edit_params;
+            let edit_trigger_text = wf.triggers.join(", ");
+            let edit_param_text =
+                serde_json::to_string_pretty(&wf.params).unwrap_or_else(|_| "{}".to_owned());
+            let edit_ref = wf.id.clone();
+            actions.push(action_button(
+                tr(lang, "Edit", "ویرایش", "تعديل", "编辑"),
+                false,
+                p,
+                move |_| {
+                    edit_id_state.set(Some(edit_ref.clone()));
+                    edit_triggers_state.set(edit_trigger_text.clone());
+                    edit_params_state.set(edit_param_text.clone());
+                },
+            ));
             let toggle_id = wf.id.clone();
             let mut rev = revision;
             let mut toggle_notice = notice_set;
@@ -4092,6 +4112,118 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                 action_row(rtl, 6., actions).into_element(),
             ));
         list = list.child(row);
+        if edit_id.read().as_deref() == Some(wf.id.as_str()) {
+            let save_id = wf.id.clone();
+            let mut rev = revision;
+            let mut save_notice = notice_set;
+            let mut close_edit = edit_id;
+            let triggers_state = edit_triggers;
+            let params_state = edit_params;
+            let save = move |_: Event<PressEventData>| {
+                let raw_triggers = triggers_state.read().clone();
+                let triggers: Vec<String> = raw_triggers
+                    .split([',', '\n'])
+                    .map(|part| part.trim().to_owned())
+                    .filter(|part| !part.is_empty())
+                    .collect();
+                let raw_params = params_state.read().clone();
+                let parsed_params: Result<
+                    std::collections::BTreeMap<String, alterc_core::ParamSpec>,
+                    _,
+                > = if raw_params.trim().is_empty() {
+                    Ok(std::collections::BTreeMap::new())
+                } else {
+                    serde_json::from_str(&raw_params)
+                };
+                let result: Result<String, String> = (|| {
+                    let params = parsed_params.map_err(|err| format!("params JSON: {err}"))?;
+                    let (mut reg, _) = orchestrator::load_registry();
+                    let item = reg
+                        .workflows
+                        .iter_mut()
+                        .find(|item| item.id == save_id)
+                        .ok_or("workflow not found")?;
+                    if item.source == RecipeSource::Builtin {
+                        return Err("built-in workflows are read-only".to_owned());
+                    }
+                    item.replace_triggers(triggers).map_err(|e| e.join("; "))?;
+                    item.replace_params(params).map_err(|e| e.join("; "))?;
+                    item.validate().map_err(|e| e.join("; "))?;
+                    orchestrator::save_registry(&reg)?;
+                    let next = rev.read().wrapping_add(1);
+                    rev.set(next);
+                    Ok(format!(
+                        "{}: {}",
+                        tr(lang, "Saved", "ذخیره شد", "تم الحفظ", "已保存"),
+                        save_id
+                    ))
+                })();
+                match result {
+                    Ok(msg) => {
+                        save_notice.set(Some((true, msg)));
+                        close_edit.set(None);
+                    }
+                    Err(err) => save_notice.set(Some((false, err))),
+                }
+            };
+            let mut cancel_edit = edit_id;
+            let cancel = move |_: Event<PressEventData>| cancel_edit.set(None);
+            let mut form = rect()
+                .width(Size::fill())
+                .padding(Gaps::new(8., 0., 12., 0.))
+                .spacing(6.)
+                .child(
+                    label()
+                        .text(tr(
+                            lang,
+                            "Triggers (comma separated)",
+                            "triggerها (با ویرگول جدا کن)",
+                            "المحفزات (مفصولة بفواصل)",
+                            "触发词（逗号分隔）",
+                        ))
+                        .font_size(12.)
+                        .line_height(18.0 / 12.0)
+                        .color(p.muted)
+                        .text_align(align)
+                        .width(Size::fill()),
+                )
+                .child(settings_input(
+                    edit_triggers,
+                    "trigger 1, trigger 2",
+                    p,
+                    lang,
+                ))
+                .child(
+                    label()
+                        .text(tr(
+                            lang,
+                            "Params JSON",
+                            "پارامترها به‌صورت JSON",
+                            "المعاملات JSON",
+                            "参数 JSON",
+                        ))
+                        .font_size(12.)
+                        .line_height(18.0 / 12.0)
+                        .color(p.muted)
+                        .text_align(align)
+                        .width(Size::fill()),
+                )
+                .child(settings_input(edit_params, "{}", p, lang).text_align(TextAlign::Left))
+                .child(action_row(
+                    rtl,
+                    6.,
+                    vec![
+                        action_button(
+                            tr(lang, "Cancel", "انصراف", "إلغاء", "取消"),
+                            false,
+                            p,
+                            cancel,
+                        ),
+                        action_button(tr(lang, "Save", "ذخیره", "حفظ", "保存"), true, p, save),
+                    ],
+                ));
+            list = list.child(form);
+        }
     }
 
     let mut view = rect().spacing(8.).child(section_header(
