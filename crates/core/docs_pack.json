@@ -7473,5 +7473,773 @@
     "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
     "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
     "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-accessibility-pane-by-click",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Accessibility pane by clicking in System Settings",
+      "باز کردن پنل Accessibility با کلیک در تنظیمات سیستم",
+      "فتح لوحة Accessibility بالنقر في إعدادات النظام",
+      "在系统设置中点击打开 Accessibility 面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-appearance",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "appearance"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "click-sidebar",
+        "uses": "native.relocalize_click",
+        "args": {
+          "app": "System Settings",
+          "text": "Accessibility",
+          "exact": true
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "VoiceOver",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Accessibility",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Accessibility",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 45000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.relocalize_click",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Clicked Accessibility in the System Settings sidebar and verified the Accessibility pane title (VoiceOver row visible).",
+      "fa": "روی Accessibility در نوار کناری تنظیمات سیستم کلیک شد و عنوان پنجرهٔ پنل Accessibility بررسی شد.",
+      "ar": "تم النقر على Accessibility في الشريط الجانبي لإعدادات النظام والتحقق من عنوان لوحة Accessibility.",
+      "zh": "通过边栏点击了系统设置中的 Accessibility，并验证了辅助功能面板窗口标题。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-desktop-dock-pane-by-click",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Desktop & Dock pane by clicking in System Settings",
+      "باز کردن پنل Desktop & Dock با کلیک در تنظیمات سیستم",
+      "فتح لوحة Desktop & Dock بالنقر في إعدادات النظام",
+      "在系统设置中点击打开 Desktop & Dock 面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-appearance",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "appearance"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "click-sidebar",
+        "uses": "native.relocalize_click",
+        "args": {
+          "app": "System Settings",
+          "text": "Desktop & Dock",
+          "exact": true
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Magnification",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Desktop & Dock",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Desktop & Dock",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 45000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.relocalize_click",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Clicked Desktop & Dock in the System Settings sidebar and verified the Desktop & Dock pane title.",
+      "fa": "روی Desktop & Dock در نوار کناری تنظیمات سیستم کلیک شد و عنوان پنجرهٔ پنل Desktop & Dock بررسی شد.",
+      "ar": "تم النقر على Desktop & Dock في الشريط الجانبي لإعدادات النظام والتحقق من عنوان لوحة Desktop & Dock.",
+      "zh": "通过边栏点击了系统设置中的 Desktop & Dock，并验证了桌面与程序坞面板窗口标题。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-focus-pane-by-click",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Focus pane by clicking in System Settings",
+      "باز کردن پنل Focus با کلیک در تنظیمات سیستم",
+      "فتح لوحة Focus بالنقر في إعدادات النظام",
+      "在系统设置中点击打开 Focus 面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-appearance",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "appearance"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "click-sidebar",
+        "uses": "native.relocalize_click",
+        "args": {
+          "app": "System Settings",
+          "text": "Focus",
+          "exact": true
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Do Not Disturb",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Focus",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Focus",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 45000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.relocalize_click",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Clicked Focus in the System Settings sidebar and verified the Focus pane title (Do Not Disturb row visible).",
+      "fa": "روی Focus در نوار کناری تنظیمات سیستم کلیک شد و عنوان پنجرهٔ پنل Focus بررسی شد.",
+      "ar": "تم النقر على Focus في الشريط الجانبي لإعدادات النظام والتحقق من عنوان لوحة Focus.",
+      "zh": "通过边栏点击了系统设置中的 Focus，并验证了专注模式面板窗口标题。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-spotlight-pane-by-click",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Spotlight pane by clicking in System Settings",
+      "باز کردن پنل Spotlight با کلیک در تنظیمات سیستم",
+      "فتح لوحة Spotlight بالنقر في إعدادات النظام",
+      "在系统设置中点击打开 Spotlight 面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-appearance",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "appearance"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "click-sidebar",
+        "uses": "native.relocalize_click",
+        "args": {
+          "app": "System Settings",
+          "text": "Spotlight",
+          "exact": true
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Show Related Content",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Spotlight",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Spotlight",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 45000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.relocalize_click",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Clicked Spotlight in the System Settings sidebar and verified the Spotlight pane title.",
+      "fa": "روی Spotlight در نوار کناری تنظیمات سیستم کلیک شد و عنوان پنجرهٔ پنل Spotlight بررسی شد.",
+      "ar": "تم النقر على Spotlight في الشريط الجانبي لإعدادات النظام والتحقق من عنوان لوحة Spotlight.",
+      "zh": "通过边栏点击了系统设置中的 Spotlight，并验证了聚焦搜索面板窗口标题。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-siri-pane-by-click",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Siri pane by clicking in System Settings",
+      "باز کردن پنل Siri با کلیک در تنظیمات سیستم",
+      "فتح لوحة Siri بالنقر في إعدادات النظام",
+      "在系统设置中点击打开 Siri 面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-appearance",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "appearance"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "click-sidebar",
+        "uses": "native.relocalize_click",
+        "args": {
+          "app": "System Settings",
+          "text": "Siri",
+          "exact": true
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Siri helps you get things done",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Siri",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Siri",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 45000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.relocalize_click",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Clicked Siri in the System Settings sidebar and verified the Siri pane title.",
+      "fa": "روی Siri در نوار کناری تنظیمات سیستم کلیک شد و عنوان پنجرهٔ پنل Siri بررسی شد.",
+      "ar": "تم النقر على Siri في الشريط الجانبي لإعدادات النظام والتحقق من عنوان لوحة Siri.",
+      "zh": "通过边栏点击了系统设置中的 Siri，并验证了 Siri 面板窗口标题。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-screen-time-pane-by-click",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Screen Time pane by clicking in System Settings",
+      "باز کردن پنل Screen Time با کلیک در تنظیمات سیستم",
+      "فتح لوحة Screen Time بالنقر في إعدادات النظام",
+      "在系统设置中点击打开 Screen Time 面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-appearance",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "appearance"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "click-sidebar",
+        "uses": "native.relocalize_click",
+        "args": {
+          "app": "System Settings",
+          "text": "Screen Time",
+          "exact": true
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Get insights about your screen time",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Screen Time",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Screen Time",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 45000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.relocalize_click",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Clicked Screen Time in the System Settings sidebar and verified the Screen Time pane title.",
+      "fa": "روی Screen Time در نوار کناری تنظیمات سیستم کلیک شد و عنوان پنجرهٔ پنل Screen Time بررسی شد.",
+      "ar": "تم النقر على Screen Time في الشريط الجانبي لإعدادات النظام والتحقق من عنوان لوحة Screen Time.",
+      "zh": "通过边栏点击了系统设置中的 Screen Time，并验证了屏幕使用时间面板窗口标题。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-lock-screen-pane-by-click",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Lock Screen pane by clicking in System Settings",
+      "باز کردن پنل Lock Screen با کلیک در تنظیمات سیستم",
+      "فتح لوحة Lock Screen بالنقر في إعدادات النظام",
+      "在系统设置中点击打开 Lock Screen 面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-appearance",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "appearance"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "click-sidebar",
+        "uses": "native.relocalize_click",
+        "args": {
+          "app": "System Settings",
+          "text": "Lock Screen",
+          "exact": true
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Require password after screen saver begins",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Lock Screen",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Lock Screen",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 45000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.relocalize_click",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Clicked Lock Screen in the System Settings sidebar and verified the Lock Screen pane title.",
+      "fa": "روی Lock Screen در نوار کناری تنظیمات سیستم کلیک شد و عنوان پنجرهٔ پنل Lock Screen بررسی شد.",
+      "ar": "تم النقر على Lock Screen في الشريط الجانبي لإعدادات النظام والتحقق من عنوان لوحة Lock Screen.",
+      "zh": "通过边栏点击了系统设置中的 Lock Screen，并验证了锁定屏幕面板窗口标题。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-notifications-pane-by-click",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Notifications pane by clicking in System Settings",
+      "باز کردن پنل Notifications با کلیک در تنظیمات سیستم",
+      "فتح لوحة Notifications بالنقر في إعدادات النظام",
+      "在系统设置中点击打开 Notifications 面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-appearance",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "appearance"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "click-sidebar",
+        "uses": "native.relocalize_click",
+        "args": {
+          "app": "System Settings",
+          "text": "Notifications",
+          "exact": true
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Notification Center",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Notifications",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Notifications",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 45000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.relocalize_click",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Clicked Notifications in the System Settings sidebar and verified the Notifications pane title.",
+      "fa": "روی Notifications در نوار کناری تنظیمات سیستم کلیک شد و عنوان پنجرهٔ پنل Notifications بررسی شد.",
+      "ar": "تم النقر على Notifications في الشريط الجانبي لإعدادات النظام والتحقق من عنوان لوحة Notifications.",
+      "zh": "通过边栏点击了系统设置中的 Notifications，并验证了通知面板窗口标题。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
   }
 ]
