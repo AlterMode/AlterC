@@ -35,7 +35,7 @@ cargo audit
 cargo deny check licenses bans advisories
 ```
 
-Generate the third-party license bundle from `Cargo.lock` before any public binary release and update `THIRD_PARTY_NOTICES.md`. The current file still calls this a TODO; do not describe it as complete.
+A crate/license inventory is generated in `docs/THIRD_PARTY_LICENSES.md` from `cargo metadata --locked`; full upstream license texts still need collecting and `cargo audit` / `cargo deny` still need running. Do not describe the license bundle as complete yet.
 
 Check that no new model weight entered the app:
 

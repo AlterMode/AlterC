@@ -2,11 +2,16 @@
 //! backend. No AppleScript is run for verification except the existing
 //! appearance setter; reads use lsappinfo/pgrep/mdfind/defaults.
 
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
+
 use alterc_core::{Change, Evidence, Predicate, StepResult, WorkflowBackend};
 
+use crate::config_store;
 use crate::sidecars;
 
 /// Current macOS appearance from `defaults read -g AppleInterfaceStyle`.
@@ -113,6 +118,71 @@ pub fn tool_installed(name: &str) -> bool {
     .any(|dir| std::path::Path::new(dir).join(name).is_file())
 }
 
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SelectorStore {
+    #[serde(default)]
+    pub selectors: BTreeMap<String, String>,
+}
+impl SelectorStore {
+    pub fn path() -> PathBuf {
+        config_store::data_dir().join("selectors.json")
+    }
+    pub fn load(path: &Path) -> Self {
+        std::fs::read_to_string(path)
+            .ok()
+            .and_then(|raw| serde_json::from_str(&raw).ok())
+            .unwrap_or_default()
+    }
+    pub fn save(&self, path: &Path) -> Result<(), String> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(
+            &tmp,
+            serde_json::to_string_pretty(self).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+    }
+    fn key(app: &str, text: &str) -> String {
+        format!(
+            "{}::{}",
+            app.trim().to_lowercase(),
+            text.trim().to_lowercase()
+        )
+    }
+    pub fn get(&self, app: &str, text: &str) -> Option<&str> {
+        self.selectors
+            .get(&Self::key(app, text))
+            .map(String::as_str)
+    }
+    pub fn insert(&mut self, app: &str, text: &str, strategy: &str) -> Result<(), String> {
+        self.selectors
+            .insert(Self::key(app, text), strategy.to_owned());
+        self.save(&Self::path())
+    }
+}
+fn read_check(args: &BTreeMap<String, serde_json::Value>) -> Result<StepResult, String> {
+    let detail = if let Some(path) = args.get("path").and_then(serde_json::Value::as_str) {
+        format!("file {path} exists={}", Path::new(path).exists())
+    } else if let Some(tool) = args.get("tool").and_then(serde_json::Value::as_str) {
+        format!("tool {tool} installed={}", tool_installed(tool))
+    } else if let Some(app) = args.get("app").and_then(serde_json::Value::as_str) {
+        format!("app {app} exists={}", app_exists(app).unwrap_or(false))
+    } else {
+        "read-only environment check".to_owned()
+    };
+    Ok(StepResult {
+        evidence: vec![Evidence {
+            check: "native.inspect".to_owned(),
+            ok: true,
+            detail: format!("{detail} [worker {:?}]", std::thread::current().id()),
+        }],
+        changes: Vec::new(),
+    })
+}
+
 /// AX-first selector strategy with OCR fallback. Pure so it is unit-testable;
 /// actual clicking happens in `MacBackend::relocalize`.
 pub fn selector_strategy(ax_text: &str, ocr_text: &str, needle: &str) -> Option<&'static str> {
@@ -156,25 +226,77 @@ impl WorkflowBackend for MacBackend {
         }
     }
 
+    fn execute_parallel(
+        &mut self,
+        steps: Vec<(String, BTreeMap<String, serde_json::Value>)>,
+    ) -> Vec<Result<StepResult, String>> {
+        let mut results: Vec<Option<Result<StepResult, String>>> =
+            (0..steps.len()).map(|_| None).collect();
+        let parallel_indices: Vec<usize> = steps
+            .iter()
+            .enumerate()
+            .filter_map(|(i, (uses, _))| (uses == "native.inspect").then_some(i))
+            .collect();
+        let parallel_results: Vec<(usize, Result<StepResult, String>)> =
+            if parallel_indices.len() > 1 {
+                std::thread::scope(|scope| {
+                    let handles: Vec<_> = parallel_indices
+                        .iter()
+                        .map(|&index| {
+                            let args = steps[index].1.clone();
+                            scope.spawn(move || (index, read_check(&args)))
+                        })
+                        .collect();
+                    handles.into_iter().filter_map(|h| h.join().ok()).collect()
+                })
+            } else {
+                Vec::new()
+            };
+        for (index, result) in parallel_results {
+            results[index] = Some(result);
+        }
+        for (index, (uses, args)) in steps.into_iter().enumerate() {
+            if results[index].is_none() {
+                results[index] = Some(self.execute(&uses, &args));
+            }
+        }
+        results
+            .into_iter()
+            .map(|r| r.unwrap_or_else(|| Err("parallel result missing".to_owned())))
+            .collect()
+    }
+
     fn relocalize(&mut self, step: &alterc_core::Step) -> Result<bool, String> {
         let app = step.args.get("app").and_then(serde_json::Value::as_str);
         let text = step.args.get("text").and_then(serde_json::Value::as_str);
         let (Some(app), Some(text)) = (app, text) else {
             return Ok(false);
         };
-        // 1) AX tree / native windows first (cheap, no screenshot).
-        let ax = sidecars::ax_windows(app).unwrap_or_default();
-        if selector_strategy(&ax, "", text) == Some("ax") {
-            sidecars::act_click_text(None, Some(app), text, false, 1.0)?;
-            return Ok(true);
-        }
-        // 2) OCR + Core ML detector fallback for AX-poor windows.
-        let ocr = sidecars::scan_app(app)
-            .map(|outcome| outcome.lines.join("\n"))
-            .unwrap_or_default();
-        if selector_strategy("", &ocr, text) == Some("ocr") {
-            sidecars::act_click_text(None, Some(app), text, false, 2.0)?;
-            return Ok(true);
+        let mut store = SelectorStore::load(&SelectorStore::path());
+        let remembered = store.get(app, text).map(str::to_owned);
+        let order: [&str; 2] = if remembered.as_deref() == Some("ocr") {
+            ["ocr", "ax"]
+        } else {
+            ["ax", "ocr"]
+        };
+        for strategy in order {
+            if strategy == "ax" {
+                let ax = sidecars::ax_windows(app).unwrap_or_default();
+                if selector_strategy(&ax, "", text) == Some("ax") {
+                    sidecars::act_click_text(None, Some(app), text, false, 1.0)?;
+                    store.insert(app, text, "ax")?;
+                    return Ok(true);
+                }
+            } else {
+                let ocr = sidecars::scan_app(app)
+                    .map(|outcome| outcome.lines.join("\n"))
+                    .unwrap_or_default();
+                if selector_strategy("", &ocr, text) == Some("ocr") {
+                    sidecars::act_click_text(None, Some(app), text, false, 2.0)?;
+                    store.insert(app, text, "ocr")?;
+                    return Ok(true);
+                }
+            }
         }
         Ok(false)
     }
@@ -287,14 +409,7 @@ impl WorkflowBackend for MacBackend {
                     changes: Vec::new(),
                 })
             }
-            "native.inspect" => Ok(StepResult {
-                evidence: vec![Evidence {
-                    check: "native.inspect".to_owned(),
-                    ok: true,
-                    detail: "read-only environment check".to_owned(),
-                }],
-                changes: Vec::new(),
-            }),
+            "native.inspect" => read_check(args),
             other => Err(format!(
                 "Local workflow tool `{other}` is not allowed in this backend."
             )),
@@ -332,5 +447,44 @@ mod tests {
             None
         );
         assert_eq!(selector_strategy("anything", "anything", "   "), None);
+    }
+
+    #[test]
+    fn selector_store_persists_and_fans_out_workers() {
+        let dir = std::env::temp_dir().join(format!("alterc-selectors-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("selectors.json");
+        let mut store = SelectorStore::default();
+        store
+            .selectors
+            .insert(SelectorStore::key("Notes", "Save"), "ax".into());
+        store.save(&path).unwrap();
+        assert_eq!(SelectorStore::load(&path).get("notes", "save"), Some("ax"));
+        let mut backend = MacBackend;
+        let steps = ["lsappinfo", "defaults", "open", "shasum"]
+            .into_iter()
+            .map(|tool| {
+                (
+                    "native.inspect".to_owned(),
+                    BTreeMap::from([("tool".to_owned(), serde_json::json!(tool))]),
+                )
+            })
+            .collect();
+        let started = std::time::Instant::now();
+        let results = backend.execute_parallel(steps);
+        assert_eq!(results.len(), 4);
+        let main_id = format!("{:?}", std::thread::current().id());
+        for result in results {
+            let detail = result.unwrap().evidence[0].detail.clone();
+            assert!(detail.contains("installed=true"), "{detail}");
+            assert!(detail.contains("[worker "), "{detail}");
+            assert!(!detail.contains(&main_id), "{detail}");
+        }
+        println!(
+            "PARALLEL_FANOUT workers=4 elapsed_ms={}",
+            started.elapsed().as_millis()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
