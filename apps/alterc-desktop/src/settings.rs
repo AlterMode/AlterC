@@ -3902,6 +3902,7 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
     let mut edit_id = use_state(|| None::<String>);
     let mut edit_triggers = use_state(String::new);
     let mut edit_params = use_state(String::new);
+    let import_path = use_state(String::new);
     let (registry, load_errors) = orchestrator::load_registry();
 
     let mut list = rect().width(Size::fill()).spacing(0.);
@@ -4068,6 +4069,26 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                             let next = rev.read().wrapping_add(1);
                             rev.set(next);
                         }
+                    },
+                ));
+            }
+            if matches!(wf.source, RecipeSource::User | RecipeSource::Learned) {
+                let export_wf = wf.clone();
+                let mut export_notice = notice_set;
+                actions.push(action_button(
+                    tr(lang, "Export", "خروجی", "تصدير", "导出"),
+                    false,
+                    p,
+                    move |_| match orchestrator::export_recipe_file(&export_wf) {
+                        Ok(path) => export_notice.set(Some((
+                            true,
+                            format!(
+                                "{}: {}",
+                                tr(lang, "Exported", "خروجی ذخیره شد", "تم التصدير", "已导出"),
+                                path.display()
+                            ),
+                        ))),
+                        Err(err) => export_notice.set(Some((false, err))),
                     },
                 ));
             }
@@ -4373,6 +4394,76 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             router_action.into_element(),
         ));
     view = view.child(router_row);
+    // Import an exported workflow JSON file as a pending learned recipe (local
+    // file only; explicit Import click; confirmation still required).
+    let mut import_path_state = import_path;
+    let mut import_rev = revision;
+    let mut import_notice = notice_set;
+    let import_click = move |_: Event<PressEventData>| {
+        let path = import_path_state.read().clone();
+        match orchestrator::import_recipe_file(&path) {
+            Ok(workflow) => {
+                import_notice.set(Some((
+                    true,
+                    format!(
+                        "{}: {} — {}",
+                        tr(lang, "Imported", "ورود شد", "تم الاستيراد", "已导入"),
+                        workflow.id,
+                        tr(
+                            lang,
+                            "pending confirmation in Recipes",
+                            "در انتظار تأیید در دستورها",
+                            "بانتظار التأكيد في الوصفات",
+                            "等待在配方中确认"
+                        )
+                    ),
+                )));
+                import_path_state.set(String::new());
+                let next = import_rev.read().wrapping_add(1);
+                import_rev.set(next);
+            }
+            Err(err) => import_notice.set(Some((false, err))),
+        }
+    };
+    let import_row = rect()
+        .width(Size::fill())
+        .padding(Gaps::new(10., 0., 10., 0.))
+        .spacing(6.)
+        .child(
+            label()
+                .text(tr(
+                    lang,
+                    "Import recipe JSON (local file path; imported recipes stay disabled until Confirm)",
+                    "ورود JSON دستور (مسیر فایل محلی؛ دستور واردشده تا Confirm غیرفعال می‌ماند)",
+                    "استيراد JSON للوصفة (مسار ملف محلي؛ تبقى الوصفة المستوردة معطّلة حتى التأكيد)",
+                    "导入配方 JSON（本地文件路径；导入后保持停用直到确认）",
+                ))
+                .font_size(12.)
+                .line_height(18.0 / 12.0)
+                .color(p.muted)
+                .text_align(align)
+                .width(Size::fill()),
+        )
+        .child(
+            rect()
+                .horizontal()
+                .width(Size::fill())
+                .spacing(6.)
+                .cross_align(Alignment::Center)
+                .child(settings_input(
+                    import_path,
+                    "~/Downloads/AlterC-recipe-learned-....json",
+                    p,
+                    lang,
+                ))
+                .child(action_button(
+                    tr(lang, "Import", "ورود", "استيراد", "导入"),
+                    false,
+                    p,
+                    import_click,
+                )),
+        );
+    view = view.child(import_row);
     if let Some((ok, text)) = notice.read().clone() {
         view = view.child(
             label()

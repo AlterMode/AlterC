@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use crate::policy::{Policy, SideEffect};
 use crate::slot::normalize_text;
-use crate::workflow::{LocalizedText, Predicate, RecipeSource, Step, Workflow};
+use crate::workflow::{FailAction, LocalizedText, Predicate, RecipeSource, Step, Workflow};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TraceStep {
@@ -72,6 +72,157 @@ fn slug(text: &str) -> String {
     } else {
         trimmed.chars().take(40).collect()
     }
+}
+
+/// Normalize a successful T2 planner trace into deterministic workflow tool
+/// names and derive real verifier predicates from the tools that ran.
+/// Observation-only tools are dropped; traces with action tools the
+/// deterministic Mac backend cannot execute, or without any verifiable final
+/// state, return `None` so they are never stored as runnable recipes.
+pub fn normalize_t2_trace(steps: &[TraceStep]) -> Option<(Vec<TraceStep>, Vec<Predicate>)> {
+    let mut normalized: Vec<TraceStep> = Vec::new();
+    let mut verify: Vec<Predicate> = Vec::new();
+    let push_verify = |verify: &mut Vec<Predicate>, predicate: Predicate| {
+        if !verify.contains(&predicate) {
+            verify.push(predicate);
+        }
+    };
+    for step in steps {
+        let text_arg = |key: &str| {
+            step.args
+                .get(key)
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+                .map(ToOwned::to_owned)
+        };
+        match step.uses.as_str() {
+            // Observation-only planner tools are not needed in a deterministic
+            // recipe; the workflow verifier checks the resulting state instead.
+            "scan_window" | "ax_windows" | "list_recipes" => {}
+            "set_appearance" | "native.set_appearance" => {
+                let mode = text_arg("mode")?.to_lowercase();
+                if mode != "dark" && mode != "light" {
+                    return None;
+                }
+                normalized.push(TraceStep {
+                    uses: "native.set_appearance".to_owned(),
+                    args: BTreeMap::from([("mode".to_owned(), Value::String(mode.clone()))]),
+                });
+                verify.retain(|predicate| {
+                    !matches!(predicate, Predicate::SettingEquals { key, .. } if key == "appearance")
+                });
+                push_verify(
+                    &mut verify,
+                    Predicate::SettingEquals {
+                        key: "appearance".to_owned(),
+                        value: mode,
+                    },
+                );
+            }
+            "open_settings" | "native.open_settings" => {
+                let pane = text_arg("pane")
+                    .unwrap_or_else(|| "appearance".to_owned())
+                    .to_lowercase();
+                normalized.push(TraceStep {
+                    uses: "native.open_settings".to_owned(),
+                    args: BTreeMap::from([("pane".to_owned(), Value::String(pane))]),
+                });
+                push_verify(
+                    &mut verify,
+                    Predicate::AppRunning {
+                        bundle_id: "com.apple.systempreferences".to_owned(),
+                    },
+                );
+            }
+            "click_text" | "native.click_text" => {
+                let target = text_arg("text")?;
+                let mut args = BTreeMap::new();
+                if let Some(app) = text_arg("app") {
+                    args.insert("app".to_owned(), Value::String(app));
+                }
+                args.insert("text".to_owned(), Value::String(target));
+                if step.args.get("exact").and_then(Value::as_bool) == Some(true) {
+                    args.insert("exact".to_owned(), Value::Bool(true));
+                }
+                normalized.push(TraceStep {
+                    uses: "native.click_text".to_owned(),
+                    args,
+                });
+            }
+            "wait_text" | "native.wait_text" => {
+                let expected = text_arg("text")?;
+                let app = text_arg("app");
+                let mut args = BTreeMap::new();
+                if let Some(app) = &app {
+                    args.insert("app".to_owned(), Value::String(app.clone()));
+                }
+                args.insert("text".to_owned(), Value::String(expected.clone()));
+                if let Some(timeout) = step.args.get("timeout").and_then(Value::as_f64) {
+                    args.insert("timeout".to_owned(), serde_json::json!(timeout));
+                }
+                normalized.push(TraceStep {
+                    uses: "native.wait_text".to_owned(),
+                    args,
+                });
+                push_verify(
+                    &mut verify,
+                    Predicate::TextPresent {
+                        text: expected,
+                        app,
+                    },
+                );
+            }
+            // type_text/press_key/open_url/app_launch (and unknown tools) have
+            // no deterministic Mac workflow backend, so the trace is skipped.
+            _ => return None,
+        }
+    }
+    if normalized.is_empty() || verify.is_empty() {
+        return None;
+    }
+    Some((normalized, verify))
+}
+
+/// Export a user/learned workflow as pretty JSON with secret-like arguments
+/// redacted. Built-in and Docs Pack workflows are not exportable.
+pub fn export_workflow_json(workflow: &Workflow) -> Result<String, String> {
+    if !matches!(workflow.source, RecipeSource::User | RecipeSource::Learned) {
+        return Err("only user or learned workflows can be exported".to_owned());
+    }
+    workflow.validate().map_err(|errors| errors.join("; "))?;
+    let mut copy = workflow.clone();
+    for step in &mut copy.steps {
+        step.args = redact_args(&step.args);
+        for action in &mut step.on_fail {
+            if let FailAction::Fallback { args, .. } = action {
+                *args = redact_args(args);
+            }
+        }
+    }
+    serde_json::to_string_pretty(&copy).map_err(|err| err.to_string())
+}
+
+/// Import a workflow JSON document. Imported recipes are always disabled,
+/// converted to `Learned`, and gated behind explicit confirmation in
+/// Settings → Recipes; built-in/Docs Pack sources and unverifiable workflows
+/// are rejected.
+pub fn import_workflow_json(raw: &str) -> Result<Workflow, String> {
+    let mut workflow: Workflow =
+        serde_json::from_str(raw).map_err(|err| format!("invalid workflow JSON: {err}"))?;
+    if matches!(
+        workflow.source,
+        RecipeSource::Builtin | RecipeSource::DocsPack
+    ) {
+        return Err("built-in and Docs Pack workflows cannot be imported".to_owned());
+    }
+    workflow.source = RecipeSource::Learned;
+    workflow.enabled = false;
+    workflow.policy.requires_confirmation = true;
+    workflow.status = Some("pending-confirmation".to_owned());
+    workflow.verified_on = None;
+    workflow.validate().map_err(|errors| errors.join("; "))?;
+    Ok(workflow)
 }
 
 /// Compile a trace into a disabled, confirmation-gated learned workflow.
@@ -207,5 +358,159 @@ mod tests {
         let mut empty = trace();
         empty.prompt = "  ".into();
         assert!(compile_learned(&empty, 4).is_err());
+    }
+
+    #[test]
+    fn normalizes_non_appearance_t2_traces_and_derives_verifiers() {
+        use serde_json::json;
+        let trace = SuccessfulTrace {
+            prompt: "open battery pane".into(),
+            steps: vec![
+                TraceStep {
+                    uses: "scan_window".into(),
+                    args: BTreeMap::from([("app".into(), json!("System Settings"))]),
+                },
+                TraceStep {
+                    uses: "open_settings".into(),
+                    args: BTreeMap::from([("pane".into(), json!("appearance"))]),
+                },
+                TraceStep {
+                    uses: "click_text".into(),
+                    args: BTreeMap::from([
+                        ("app".into(), json!("System Settings")),
+                        ("text".into(), json!("Battery")),
+                        ("exact".into(), json!(true)),
+                    ]),
+                },
+                TraceStep {
+                    uses: "wait_text".into(),
+                    args: BTreeMap::from([
+                        ("app".into(), json!("System Settings")),
+                        ("text".into(), json!("Low Power Mode")),
+                        ("timeout".into(), json!(4)),
+                    ]),
+                },
+            ],
+            verify: Vec::new(),
+            summary: "done".into(),
+        };
+        let (steps, verify) = normalize_t2_trace(&trace.steps).unwrap();
+        let names: Vec<&str> = steps.iter().map(|step| step.uses.as_str()).collect();
+        assert_eq!(
+            names,
+            vec![
+                "native.open_settings",
+                "native.click_text",
+                "native.wait_text"
+            ]
+        );
+        assert_eq!(steps[1].args.get("exact"), Some(&json!(true)));
+        assert!(verify.contains(&Predicate::AppRunning {
+            bundle_id: "com.apple.systempreferences".into()
+        }));
+        assert!(verify.contains(&Predicate::TextPresent {
+            text: "Low Power Mode".into(),
+            app: Some("System Settings".into())
+        }));
+        let compiled = compile_learned(
+            &SuccessfulTrace {
+                steps,
+                verify,
+                ..trace.clone()
+            },
+            9,
+        )
+        .unwrap();
+        compiled.validate().unwrap();
+        assert_eq!(compiled.source, RecipeSource::Learned);
+        assert!(!compiled.enabled && compiled.policy.requires_confirmation);
+        assert!(
+            compiled
+                .policy
+                .tools
+                .contains(&"native.click_text".to_owned())
+        );
+        assert_eq!(compiled.policy.side_effect, SideEffect::Ui);
+    }
+
+    #[test]
+    fn normalize_t2_trace_handles_appearance_and_rejects_unrunnable_traces() {
+        use serde_json::json;
+        // Two appearance changes: only the final mode is verified.
+        let steps = vec![
+            TraceStep {
+                uses: "set_appearance".into(),
+                args: BTreeMap::from([("mode".into(), json!("light"))]),
+            },
+            TraceStep {
+                uses: "set_appearance".into(),
+                args: BTreeMap::from([("mode".into(), json!("dark"))]),
+            },
+        ];
+        let (normalized, verify) = normalize_t2_trace(&steps).unwrap();
+        assert_eq!(normalized.len(), 2);
+        assert_eq!(normalized[0].uses, "native.set_appearance");
+        let appearance: Vec<&Predicate> = verify
+            .iter()
+            .filter(|p| matches!(p, Predicate::SettingEquals { key, .. } if key == "appearance"))
+            .collect();
+        assert_eq!(appearance.len(), 1);
+        assert!(matches!(appearance[0], Predicate::SettingEquals { value, .. } if value == "dark"));
+        // Action tools outside the deterministic backend skip the trace.
+        assert!(
+            normalize_t2_trace(&[TraceStep {
+                uses: "type_text".into(),
+                args: BTreeMap::from([("text".into(), json!("hello"))])
+            }])
+            .is_none()
+        );
+        assert!(
+            normalize_t2_trace(&[TraceStep {
+                uses: "scan_window".into(),
+                args: BTreeMap::new()
+            }])
+            .is_none()
+        );
+        assert!(
+            normalize_t2_trace(&[TraceStep {
+                uses: "set_appearance".into(),
+                args: BTreeMap::from([("mode".into(), json!("blue"))])
+            }])
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn export_redacts_secrets_and_import_forces_pending_learned() {
+        let mut wf = compile_learned(&trace(), 5).unwrap();
+        wf.steps[0]
+            .args
+            .insert("mode".into(), serde_json::json!("dark"));
+        wf.status = Some("confirmed".into());
+        wf.enabled = true;
+        wf.policy.requires_confirmation = false;
+        let exported = export_workflow_json(&wf).unwrap();
+        assert!(!exported.contains("super-secret"));
+        assert!(exported.contains("[redacted]"));
+        let imported = import_workflow_json(&exported).unwrap();
+        assert_eq!(imported.source, RecipeSource::Learned);
+        assert!(!imported.enabled);
+        assert!(imported.policy.requires_confirmation);
+        assert_eq!(imported.status.as_deref(), Some("pending-confirmation"));
+        imported.validate().unwrap();
+        // Built-in / Docs Pack sources cannot be imported, and invalid IR fails.
+        let mut builtin = wf.clone();
+        builtin.source = RecipeSource::Builtin;
+        let raw = serde_json::to_string(&builtin).unwrap();
+        assert!(import_workflow_json(&raw).is_err());
+        let mut docs = wf.clone();
+        docs.source = RecipeSource::DocsPack;
+        docs.status = Some("verified".into());
+        docs.verified_on = Some("2026-12-30".into());
+        assert!(import_workflow_json(&serde_json::to_string(&docs).unwrap()).is_err());
+        assert!(import_workflow_json("{not json").is_err());
+        let mut bad = wf.clone();
+        bad.steps.clear();
+        assert!(import_workflow_json(&serde_json::to_string(&bad).unwrap()).is_err());
     }
 }

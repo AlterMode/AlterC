@@ -2,83 +2,86 @@
 
 Command: `alterc-desktop --bench-docs --run` on macOS 27.3 (26C62), Apple M1, 2026-12-30.
 
-Scope: 122 Docs Pack workflows plus the 8 built-in Settings-pane workflows and the 2 built-in appearance toggles.
+Scope: 128 Docs Pack workflows plus the 8 built-in Settings-pane workflows and the 2 built-in appearance toggles.
 - 120 read-only inventory checks (50 installed app bundle ids, 35 tools, 35 files).
-- 2 UI-action tasks: `docs-ui-focus-system-settings` (open Appearance pane, activate System Settings, verify `app_running` + `app_frontmost`) and `docs-ui-open-battery-pane-by-click` (open Appearance, AX-then-OCR relocalize click on `Battery` with exact match, `native.wait_text` for `Low Power Mode`, verify `text_present`).
+- 8 UI-action tasks, all driven by real UI events and verified from resulting state:
+  - `docs-ui-focus-system-settings` (open Appearance, activate System Settings, verify `app_running` + `app_frontmost`).
+  - `docs-ui-open-battery-pane-by-click` (open Appearance, AX-then-OCR relocalize click on `Battery` exact, `native.wait_text` for `Low Power Mode`, verify `text_present`).
+  - `docs-ui-open-general-pane-by-click`, `docs-ui-open-wifi-pane-by-click`, `docs-ui-open-bluetooth-pane-by-click`, `docs-ui-open-network-pane-by-click`, `docs-ui-open-displays-pane-by-click`, `docs-ui-open-sound-pane-by-click`: open Appearance, OCR relocalize click on the sidebar item after AX returned no match, `native.wait_text` for a pane-specific label, then verify `text_present` (General/Wi-Fi) or `window_title_contains` (Bluetooth/Network/Displays/Sound, using AX title then the ui-scan window header fallback).
 - `set-appearance-dark` / `set-appearance-light`: run and verified, then the bench restores the pre-bench appearance (`dark`) after each row (`bench_restore=dark`).
 
-The bench runs with `ALTERC_DATA_DIR` pointed at a temporary directory, so user recipes, history, config and selector memory are neither read nor written; the temp state directory is removed at exit. System Settings is closed only if the bench opened it. This is still a small UI-action set (two Docs Pack UI tasks plus pane opens), not 100–200 verified Apple-guide UI tasks.
+The bench runs with `ALTERC_DATA_DIR` pointed at a temporary directory, so user recipes, history, config and selector memory are neither read nor written; the temp state directory is removed at exit. System Settings is closed only if the bench opened it. This is still a small UI-action set (8 Docs Pack UI tasks plus 8 pane opens and 2 appearance toggles), not the 100–200 verified Apple-guide UI task target.
 
 ```text
 AlterC Docs Pack bench
 mode: run (safe allow-list only)
-workflows: 132
-verified: 132
+workflows: 138
+verified: 138
 failed: 0
 skipped: 0
-elapsed_ms: 14015
+elapsed_ms: 42640
 
-open-appearance-settings               VerifiedSuccess   222ms tier=T0 evidence=[precondition:app_exists=true  | app_running=true  | native.open_settings=true pane=appearance | app_running=true ]
-open-privacy-settings                  VerifiedSuccess   174ms tier=T0 evidence=[precondition:app_exists=true  | app_running=true  | native.open_settings=true pane=privacy | app_running=true ]
-open-microphone-settings               VerifiedSuccess   182ms tier=T0 evidence=[precondition:app_exists=true  | app_running=true  | native.open_settings=true pane=microphone | app_running=true ]
-open-accessibility-settings            VerifiedSuccess   174ms tier=T0 evidence=[precondition:app_exists=true  | app_running=true  | native.open_settings=true pane=accessibility | app_running=true ]
-open-network-settings                  VerifiedSuccess   176ms tier=T0 evidence=[precondition:app_exists=true  | app_running=true  | native.open_settings=true pane=network | app_running=true ]
+open-appearance-settings               VerifiedSuccess   227ms tier=T0 evidence=[precondition:app_exists=true  | app_running=true  | native.open_settings=true pane=appearance | app_running=true ]
+open-privacy-settings                  VerifiedSuccess   187ms tier=T0 evidence=[precondition:app_exists=true  | app_running=true  | native.open_settings=true pane=privacy | app_running=true ]
+open-microphone-settings               VerifiedSuccess   296ms tier=T0 evidence=[precondition:app_exists=true  | app_running=true  | native.open_settings=true pane=microphone | app_running=true ]
+open-accessibility-settings            VerifiedSuccess   258ms tier=T0 evidence=[precondition:app_exists=true  | app_running=true  | native.open_settings=true pane=accessibility | app_running=true ]
+open-network-settings                  VerifiedSuccess   277ms tier=T0 evidence=[precondition:app_exists=true  | app_running=true  | native.open_settings=true pane=network | app_running=true ]
 open-sound-settings                    VerifiedSuccess   280ms tier=T0 evidence=[precondition:app_exists=true  | app_running=true  | native.open_settings=true pane=sound | app_running=true ]
-open-keyboard-settings                 VerifiedSuccess   196ms tier=T0 evidence=[precondition:app_exists=true  | app_running=true  | native.open_settings=true pane=keyboard | app_running=true ]
-open-display-settings                  VerifiedSuccess   247ms tier=T0 evidence=[precondition:app_exists=true  | app_running=true  | native.open_settings=true pane=displays | app_running=true ]
-set-appearance-dark                    VerifiedSuccess   582ms tier=T0 evidence=[precondition:app_exists=true  | setting_equals=true  | native.set_appearance=true requested dark; observed dark | setting_equals=true ] bench_restore=dark
-set-appearance-light                   VerifiedSuccess   491ms tier=T0 evidence=[precondition:app_exists=true  | setting_equals=true  | native.set_appearance=true requested light; observed light | setting_equals=true ] bench_restore=dark
-docs-check-app-app-store               VerifiedSuccess   188ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-automator               VerifiedSuccess   106ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-books                   VerifiedSuccess   124ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-calculator              VerifiedSuccess   152ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-calendar                VerifiedSuccess   123ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-chess                   VerifiedSuccess   110ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-clock                   VerifiedSuccess   117ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-contacts                VerifiedSuccess   105ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-dictionary              VerifiedSuccess   112ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-facetime                VerifiedSuccess    98ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-font-book               VerifiedSuccess   102ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-freeform                VerifiedSuccess   108ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-home                    VerifiedSuccess    96ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-image-capture           VerifiedSuccess    95ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-journal                 VerifiedSuccess   111ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-mail                    VerifiedSuccess    95ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-maps                    VerifiedSuccess    96ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-messages                VerifiedSuccess    97ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-mission-control         VerifiedSuccess    94ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-music                   VerifiedSuccess    94ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-news                    VerifiedSuccess    93ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-notes                   VerifiedSuccess    94ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-passwords               VerifiedSuccess    95ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-phone                   VerifiedSuccess    94ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+open-keyboard-settings                 VerifiedSuccess   207ms tier=T0 evidence=[precondition:app_exists=true  | app_running=true  | native.open_settings=true pane=keyboard | app_running=true ]
+open-display-settings                  VerifiedSuccess   319ms tier=T0 evidence=[precondition:app_exists=true  | app_running=true  | native.open_settings=true pane=displays | app_running=true ]
+set-appearance-dark                    VerifiedSuccess   801ms tier=T0 evidence=[precondition:app_exists=true  | setting_equals=true  | native.set_appearance=true requested dark; observed dark | setting_equals=true ] bench_restore=dark
+set-appearance-light                   VerifiedSuccess   595ms tier=T0 evidence=[precondition:app_exists=true  | setting_equals=true  | native.set_appearance=true requested light; observed light | setting_equals=true ] bench_restore=dark
+docs-check-app-app-store               VerifiedSuccess   246ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-automator               VerifiedSuccess   144ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-books                   VerifiedSuccess   137ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-calculator              VerifiedSuccess   124ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-calendar                VerifiedSuccess   164ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-chess                   VerifiedSuccess   201ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-clock                   VerifiedSuccess   138ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-contacts                VerifiedSuccess   175ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-dictionary              VerifiedSuccess   180ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-facetime                VerifiedSuccess   195ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-font-book               VerifiedSuccess   147ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-freeform                VerifiedSuccess   210ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-home                    VerifiedSuccess   169ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-image-capture           VerifiedSuccess   169ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-journal                 VerifiedSuccess   183ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-mail                    VerifiedSuccess   133ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-maps                    VerifiedSuccess   123ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-messages                VerifiedSuccess   122ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-mission-control         VerifiedSuccess   108ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-music                   VerifiedSuccess   116ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-news                    VerifiedSuccess    98ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-notes                   VerifiedSuccess    96ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-passwords               VerifiedSuccess   144ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-phone                   VerifiedSuccess    97ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
 docs-check-app-photo-booth             VerifiedSuccess    96ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
 docs-check-app-photos                  VerifiedSuccess    96ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-podcasts                VerifiedSuccess   111ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-podcasts                VerifiedSuccess    96ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
 docs-check-app-preview                 VerifiedSuccess    97ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-quicktime-player        VerifiedSuccess   104ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-reminders               VerifiedSuccess   112ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-shortcuts               VerifiedSuccess   100ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-stickies                VerifiedSuccess   107ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-quicktime-player        VerifiedSuccess   110ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-reminders               VerifiedSuccess    96ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-shortcuts               VerifiedSuccess    96ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-stickies                VerifiedSuccess   109ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
 docs-check-app-system-settings         VerifiedSuccess     0ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-tv                      VerifiedSuccess    97ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-textedit                VerifiedSuccess   103ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-time-machine            VerifiedSuccess   107ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-tips                    VerifiedSuccess    97ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-weather                 VerifiedSuccess    98ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-activity-monitor        VerifiedSuccess    98ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-console                 VerifiedSuccess   102ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-disk-utility            VerifiedSuccess    97ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-system-information      VerifiedSuccess    98ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-terminal                VerifiedSuccess    97ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-keynote                 VerifiedSuccess   100ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-numbers                 VerifiedSuccess    96ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-pages                   VerifiedSuccess    97ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-safari                  VerifiedSuccess   104ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-apps                    VerifiedSuccess   106ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-app-findmy                  VerifiedSuccess   113ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-tv                      VerifiedSuccess   100ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-textedit                VerifiedSuccess   102ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-time-machine            VerifiedSuccess   112ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-tips                    VerifiedSuccess   105ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-weather                 VerifiedSuccess    96ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-activity-monitor        VerifiedSuccess    96ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-console                 VerifiedSuccess    97ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-disk-utility            VerifiedSuccess    96ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-system-information      VerifiedSuccess    96ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-terminal                VerifiedSuccess    96ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-keynote                 VerifiedSuccess   106ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-numbers                 VerifiedSuccess   101ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-pages                   VerifiedSuccess   104ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-safari                  VerifiedSuccess    96ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-apps                    VerifiedSuccess    97ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
+docs-check-app-findmy                  VerifiedSuccess    96ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
 docs-check-app-games                   VerifiedSuccess    96ms tier=T0 evidence=[app_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | app_exists=true ]
-docs-check-tool-lsappinfo              VerifiedSuccess     2ms tier=T0 evidence=[tool_installed=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | tool_installed=true ]
+docs-check-tool-lsappinfo              VerifiedSuccess     1ms tier=T0 evidence=[tool_installed=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | tool_installed=true ]
 docs-check-tool-defaults               VerifiedSuccess     0ms tier=T0 evidence=[tool_installed=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | tool_installed=true ]
 docs-check-tool-osascript              VerifiedSuccess     0ms tier=T0 evidence=[tool_installed=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | tool_installed=true ]
 docs-check-tool-open                   VerifiedSuccess     0ms tier=T0 evidence=[tool_installed=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | tool_installed=true ]
@@ -148,7 +151,13 @@ docs-check-file-nm                     VerifiedSuccess     0ms tier=T0 evidence=
 docs-check-file-curl                   VerifiedSuccess     0ms tier=T0 evidence=[file_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | file_exists=true ]
 docs-check-file-zip                    VerifiedSuccess     0ms tier=T0 evidence=[file_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | file_exists=true ]
 docs-check-file-unzip                  VerifiedSuccess     0ms tier=T0 evidence=[file_exists=true  | native.inspect=true read-only environment check [worker ThreadId(1)] | file_exists=true ]
-docs-ui-focus-system-settings          VerifiedSuccess   286ms tier=T0 evidence=[precondition:app_exists=true  | app_running=true  | native.open_settings=true pane=appearance | app_frontmost=true  | native.open_app=true System Settings | app_running=true  | app_frontmost=true ]
-docs-ui-open-battery-pane-by-click     VerifiedSuccess  5188ms tier=T0 evidence=[precondition:app_exists=true  | app_running=true  | native.open_settings=true pane=appearance | native.relocalize_click=true app=System Settings text=Battery exact=true strategy=ocr | text_present=true  | native.wait_text=true app=System Settings text=Low Power Mode waitText "Low Power Mode" -> control "Low Power Mode" c=313,83 scans=1 wall=532ms | text_present=true ]
+docs-ui-focus-system-settings          VerifiedSuccess   278ms tier=T0 evidence=[precondition:app_exists=true  | app_running=true  | native.open_settings=true pane=appearance | app_frontmost=true  | native.open_app=true System Settings | app_running=true  | app_frontmost=true ]
+docs-ui-open-battery-pane-by-click     VerifiedSuccess  5280ms tier=T0 evidence=[precondition:app_exists=true  | app_running=true  | native.open_settings=true pane=appearance | native.relocalize_click=true app=System Settings text=Battery exact=true strategy=ocr | text_present=true  | native.wait_text=true app=System Settings text=Low Power Mode waitText "Low Power Mode" -> control "Low Power Mode" c=314,83 scans=1 wall=529ms | text_present=true ]
+docs-ui-open-general-pane-by-click     VerifiedSuccess  4970ms tier=T0 evidence=[precondition:app_exists=true  | app_running=true  | native.open_settings=true pane=appearance | native.relocalize_click=true app=System Settings text=General exact=true strategy=ocr | text_present=true  | native.wait_text=true app=System Settings text=Software Update waitText "Software Update" -> control "Manage your overall setup and preferences for Mac, such as software updates," c=487,189 scans=1 wall=528ms | text_present=true ]
+docs-ui-open-wifi-pane-by-click        VerifiedSuccess  5085ms tier=T0 evidence=[precondition:app_exists=true  | app_running=true  | native.open_settings=true pane=appearance | native.relocalize_click=true app=System Settings text=Wi-Fi exact=true strategy=ocr | text_present=true  | native.wait_text=true app=System Settings text=Set up Wi-Fi waitText "Set up Wi-Fi" -> text "Set up Wi-Fi to wirelessly connect your Mac to the internet. Turn" c=472,104 scans=1 wall=602ms | text_present=true ]
+docs-ui-open-bluetooth-pane-by-click   VerifiedSuccess  4100ms tier=T0 evidence=[precondition:app_exists=true  | app_running=true  | native.open_settings=true pane=appearance | native.relocalize_click=true app=System Settings text=Bluetooth exact=true strategy=ocr | window_title_contains=true  | native.wait_text=true app=System Settings text=Connect to accessories waitText "Connect to accessories" -> text "Connect to accessories you can use for activities such as" c=464,103 scans=1 wall=603ms | window_title_contains=true ]
+docs-ui-open-network-pane-by-click     VerifiedSuccess  4096ms tier=T0 evidence=[precondition:app_exists=true  | app_running=true  | native.open_settings=true pane=appearance | native.relocalize_click=true app=System Settings text=Network exact=true strategy=ocr | window_title_contains=true  | native.wait_text=true app=System Settings text=Firewall waitText "Firewall" -> control "Firewall" c=326,206 scans=1 wall=538ms | window_title_contains=true ]
+docs-ui-open-displays-pane-by-click    VerifiedSuccess  4329ms tier=T0 evidence=[precondition:app_exists=true  | app_running=true  | native.open_settings=true pane=appearance | native.relocalize_click=true app=System Settings text=Displays exact=true strategy=ocr | window_title_contains=true  | native.wait_text=true app=System Settings text=Built-in Display waitText "Built-in Display" -> control "Built-in Display" c=487,187 scans=1 wall=597ms | window_title_contains=true ]
+docs-ui-open-sound-pane-by-click       VerifiedSuccess  4105ms tier=T0 evidence=[precondition:app_exists=true  | app_running=true  | native.open_settings=true pane=appearance | native.relocalize_click=true app=System Settings text=Sound exact=true strategy=ocr | window_title_contains=true  | native.wait_text=true app=System Settings text=Sound Effects waitText "Sound Effects" -> control "Sound Effects" c=307,72 scans=1 wall=589ms | window_title_contains=true ]
 
 ```

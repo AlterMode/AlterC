@@ -291,27 +291,20 @@ pub fn resolve_ir(
 
 /// Compile a successful T2 trace into a pending learned workflow and save it
 /// atomically under Application Support/AlterC/recipes. It is disabled and
-/// requires explicit confirmation in Settings → Recipes. Returns None when the
-/// trace has no verifiable predicate (never save an unverifiable workflow).
+/// requires explicit confirmation in Settings → Recipes. Observation-only
+/// tools are dropped, supported planner tools are normalized to deterministic
+/// workflow tools, and verifiers are derived from appearance, Settings pane
+/// opens, wait_text and click/wait traces. Returns None when the trace has no
+/// runnable steps or no verifiable predicate (never save an unverifiable
+/// workflow).
 pub fn learn_from_trace(
     prompt: &str,
     steps: Vec<alterc_core::TraceStep>,
     summary: &str,
 ) -> Result<Option<Workflow>, String> {
-    let mut verify = Vec::new();
-    for step in &steps {
-        if step.uses == "native.set_appearance" {
-            if let Some(mode) = step.args.get("mode").and_then(serde_json::Value::as_str) {
-                verify.push(Predicate::SettingEquals {
-                    key: "appearance".to_owned(),
-                    value: mode.to_owned(),
-                });
-            }
-        }
-    }
-    if verify.is_empty() {
+    let Some((steps, verify)) = alterc_core::normalize_t2_trace(&steps) else {
         return Ok(None);
-    }
+    };
     let trace = alterc_core::SuccessfulTrace {
         prompt: prompt.to_owned(),
         steps,
@@ -330,6 +323,81 @@ pub fn learn_from_trace(
     registry.insert(workflow.clone());
     save_registry(&registry)?;
     Ok(Some(workflow))
+}
+
+/// Export a user/learned workflow as redacted JSON (local only) into a target
+/// directory; the caller decides the directory (Settings uses Downloads with a
+/// fallback to Application Support/AlterC/exports).
+pub fn write_export_file(workflow: &Workflow, dir: &Path) -> Result<PathBuf, String> {
+    let json = alterc_core::export_workflow_json(workflow)?;
+    std::fs::create_dir_all(dir).map_err(|err| format!("create {}: {err}", dir.display()))?;
+    let safe_id: String = workflow
+        .id
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let path = dir.join(format!("AlterC-recipe-{safe_id}.json"));
+    std::fs::write(&path, json).map_err(|err| format!("write {}: {err}", path.display()))?;
+    Ok(path)
+}
+
+pub fn export_recipe_file(workflow: &Workflow) -> Result<PathBuf, String> {
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let downloads = home.join("Downloads");
+    let dir = if downloads.is_dir() {
+        downloads
+    } else {
+        config_store::data_dir().join("exports")
+    };
+    write_export_file(workflow, &dir)
+}
+
+/// Import a workflow JSON string as a disabled pending `Learned` recipe. Refuses
+/// to overwrite built-in or Docs Pack ids; saves atomically.
+pub fn import_recipe_json(raw: &str) -> Result<Workflow, String> {
+    let workflow = alterc_core::import_workflow_json(raw)?;
+    let (mut registry, _) = load_registry();
+    if let Some(existing) = registry.find(&workflow.id)
+        && matches!(
+            existing.source,
+            RecipeSource::Builtin | RecipeSource::DocsPack
+        )
+    {
+        return Err(format!(
+            "a built-in or Docs Pack workflow already uses id `{}`",
+            workflow.id
+        ));
+    }
+    registry.insert(workflow.clone());
+    save_registry(&registry)?;
+    Ok(workflow)
+}
+
+/// Import a workflow JSON file from a local path (leading `~/` allowed).
+pub fn import_recipe_file(path: &str) -> Result<Workflow, String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Err("recipe file path is empty".to_owned());
+    }
+    let expanded = if let Some(rest) = trimmed.strip_prefix("~/") {
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."));
+        home.join(rest)
+    } else {
+        PathBuf::from(trimmed)
+    };
+    let raw = std::fs::read_to_string(&expanded)
+        .map_err(|err| format!("read {}: {err}", expanded.display()))?;
+    import_recipe_json(&raw)
 }
 
 /// For tests and Settings: a path display helper.
@@ -396,5 +464,48 @@ mod tests {
                 .iter()
                 .any(|p| matches!(p, Predicate::AppFrontmost { app } if app == "Finder"))
         );
+    }
+
+    #[test]
+    fn export_file_redacts_secrets_and_roundtrips_as_pending() {
+        use alterc_core::{RecipeSource, SuccessfulTrace, TraceStep, compile_learned};
+        let dir = std::env::temp_dir().join(format!("alterc-export-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut trace = SuccessfulTrace {
+            prompt: "dark appearance".into(),
+            steps: vec![TraceStep {
+                uses: "native.set_appearance".into(),
+                args: BTreeMap::from([
+                    ("mode".to_owned(), serde_json::json!("dark")),
+                    ("api_token".to_owned(), serde_json::json!("secret-value")),
+                ]),
+            }],
+            verify: vec![Predicate::SettingEquals {
+                key: "appearance".into(),
+                value: "dark".into(),
+            }],
+            summary: "done".into(),
+        };
+        let mut wf = compile_learned(&trace, 3).unwrap();
+        wf.source = RecipeSource::Learned;
+        let path = write_export_file(&wf, &dir).unwrap();
+        let raw = std::fs::read_to_string(&path).unwrap();
+        assert!(!raw.contains("secret-value"));
+        assert!(raw.contains("[redacted]"));
+        // Core import path (registry write is covered by the core compile-save test).
+        let imported = alterc_core::import_workflow_json(&raw).unwrap();
+        assert!(!imported.enabled && imported.policy.requires_confirmation);
+        assert_eq!(imported.status.as_deref(), Some("pending-confirmation"));
+        // Built-in workflows cannot be exported.
+        let mut builtin = wf.clone();
+        builtin.source = RecipeSource::Builtin;
+        assert!(alterc_core::export_workflow_json(&builtin).is_err());
+        // Unsupported action traces produce no learned recipe.
+        trace.steps = vec![TraceStep {
+            uses: "type_text".into(),
+            args: BTreeMap::new(),
+        }];
+        assert!(alterc_core::normalize_t2_trace(&trace.steps).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

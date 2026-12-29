@@ -23,7 +23,10 @@ pub use direction::{TextDirection, detect_direction, estimate_lines, summarize};
 pub use intent::{
     ContextPack, InputEnvelope, InputSource, IntentFrame, SlotValue, WorkflowIrResponse,
 };
-pub use learned::{SuccessfulTrace, TraceStep, compile_learned};
+pub use learned::{
+    SuccessfulTrace, TraceStep, compile_learned, export_workflow_json, import_workflow_json,
+    normalize_t2_trace,
+};
 pub use policy::{
     Change, Evidence, OutcomeStatus, PermissionScope, Policy, SideEffect, TaskOutcome, Tier,
 };

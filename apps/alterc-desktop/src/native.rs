@@ -256,14 +256,31 @@ impl WorkflowBackend for MacBackend {
             }
             Predicate::FileExists { path } => Ok(std::path::Path::new(path).exists()),
             Predicate::ToolInstalled { name } => Ok(tool_installed(name)),
-            Predicate::WindowTitleContains { text } => {
-                let app = frontmost_app()?;
-                let ax = sidecars::ax_windows(&app).unwrap_or_default();
+            Predicate::WindowTitleContains { text, app } => {
+                let app = match app {
+                    Some(app) => app.clone(),
+                    None => frontmost_app()?,
+                };
                 let needle = text.to_lowercase();
-                Ok(ax.lines().any(|line| {
-                    let line = line.to_lowercase();
-                    line.contains("title=") && line.contains(&needle)
-                }))
+                // AX window titles first, then the ui-scan window header which
+                // also carries the title for AX-poor windows (System Settings).
+                if let Ok(ax) = sidecars::ax_windows(&app)
+                    && ax.lines().any(|line| {
+                        let line = line.to_lowercase();
+                        line.contains("title=") && line.contains(&needle)
+                    })
+                {
+                    return Ok(true);
+                }
+                if let Ok(outcome) = sidecars::scan_app(&app)
+                    && outcome.ok
+                    && outcome.lines.iter().any(|line| {
+                        line.trim_start().starts_with('#') && line.to_lowercase().contains(&needle)
+                    })
+                {
+                    return Ok(true);
+                }
+                Ok(false)
             }
             Predicate::TextPresent { text, app } => {
                 // AX first, then local Vision OCR through ui-scan.

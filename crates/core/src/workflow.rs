@@ -72,6 +72,8 @@ pub enum Predicate {
     },
     WindowTitleContains {
         text: String,
+        #[serde(default)]
+        app: Option<String>,
     },
     TextPresent {
         text: String,

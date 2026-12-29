@@ -381,4 +381,37 @@ mod tests {
         ir.workflow = "no-such-workflow".into();
         assert!(registry.resolve_ir(&ir).is_err());
     }
+
+    #[test]
+    fn docs_pack_ui_task_triggers_match_unambiguously() {
+        use crate::policy::SideEffect;
+        use crate::workflow::RecipeSource;
+        let registry = WorkflowRegistry::builtin();
+        let ui: Vec<_> = registry
+            .workflows
+            .iter()
+            .filter(|wf| {
+                wf.source == RecipeSource::DocsPack && wf.policy.side_effect == SideEffect::Ui
+            })
+            .collect();
+        assert!(
+            ui.len() >= 8,
+            "expected at least 8 Docs Pack UI tasks, got {}",
+            ui.len()
+        );
+        for wf in ui {
+            for trigger in &wf.triggers {
+                match registry.match_t0(trigger) {
+                    T0Match::One { workflow, .. } => {
+                        assert_eq!(
+                            workflow.id, wf.id,
+                            "trigger `{trigger}` matched {}",
+                            workflow.id
+                        )
+                    }
+                    other => panic!("trigger `{trigger}` for {} matched {other:?}", wf.id),
+                }
+            }
+        }
+    }
 }
