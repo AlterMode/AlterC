@@ -550,6 +550,70 @@ pub fn remove_file_quiet(path: &str) {
 
 /// Short actionable hint appended to UI tool failures when macOS permissions are
 /// missing. Cheap enough to call only on failure paths.
+/// Direct, cheap TCC checks used for a per-task UI preflight. Unlike
+/// `system_status` this never spawns the Swift helper.
+#[derive(Clone, Copy, Debug)]
+pub struct UiPermissions {
+    pub screen_recording: bool,
+    pub accessibility: bool,
+}
+
+pub fn ui_permissions() -> UiPermissions {
+    #[cfg(target_os = "macos")]
+    {
+        UiPermissions {
+            screen_recording: direct_tcc::screen_capture(),
+            accessibility: direct_tcc::accessibility(),
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        UiPermissions {
+            screen_recording: true,
+            accessibility: true,
+        }
+    }
+}
+
+/// Which permissions a tool needs before it is worth spawning a sidecar.
+pub fn tool_permission_needs(tool: &str) -> (bool, bool) {
+    match tool {
+        "scan_window" | "wait_text" => (true, false),
+        "click_text" => (true, true),
+        "type_text" | "press_key" => (false, true),
+        "ax_windows" => (false, true),
+        _ => (false, false),
+    }
+}
+
+/// Fail fast with a precise message when macOS permissions are missing.
+/// This avoids a doomed sidecar launch and tells the planner to stop and point
+/// the user at Settings → Permissions instead of retrying different tools.
+pub fn preflight_tool(tool: &str, perms: UiPermissions) -> Result<(), String> {
+    let (needs_screen, needs_ax) = tool_permission_needs(tool);
+    let mut missing = Vec::new();
+    if needs_screen && !perms.screen_recording {
+        missing.push("Screen Recording");
+    }
+    if needs_ax && !perms.accessibility {
+        missing.push("Accessibility");
+    }
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let mut parts = Vec::new();
+    if missing.contains(&"Screen Recording") {
+        parts.push("Screen Recording: open Settings → Permissions → Grant Screen Recording, turn AlterC on in System Settings, then press Relaunch AlterC.");
+    }
+    if missing.contains(&"Accessibility") {
+        parts.push("Accessibility: open Settings → Permissions → Grant Accessibility and turn AlterC on in System Settings.");
+    }
+    Err(format!(
+        "Permission preflight failed for {tool}: {}. Do not retry UI tools until the user grants access in Settings → Permissions.",
+        parts.join(" ")
+    ))
+}
+
 pub fn permission_failure_hint() -> String {
     let status = system_status().unwrap_or_else(|_| serde_json::json!({}));
     let screen = status

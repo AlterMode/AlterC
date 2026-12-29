@@ -2,15 +2,13 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use alterc_core::{
-    AppConfig, MiniCorner, ProviderConfig, ProviderKey, ThemeMode, UiLanguage, VoiceEngine,
-};
+use alterc_core::{AppConfig, MiniCorner, ProviderConfig, ProviderKey, ThemeMode, UiLanguage};
 use freya::prelude::*;
 use freya::sdk::use_track_watcher;
 use serde_json::{Value, json};
 
 use crate::config_store;
-use crate::i18n::{Lang, is_rtl, resolve, tr, ui_font};
+use crate::i18n::{Lang, is_rtl, placeholder_lang, resolve, text_font, tr, ui_font};
 use crate::icons;
 use crate::palette::{Palette, alpha, palette};
 use crate::sidecars;
@@ -54,7 +52,13 @@ impl Section {
                 "الوكلاء و MCP",
                 "代理与 MCP",
             ),
-            Section::Privacy => tr(lang, "Privacy", "حریم خصوصی", "الخصوصية", "隐私"),
+            Section::Privacy => tr(
+                lang,
+                "History & logs",
+                "تاریخچه و لاگ‌ها",
+                "السجل والسجلات",
+                "历史与日志",
+            ),
             Section::About => tr(lang, "About", "درباره", "حول", "关于"),
         }
     }
@@ -140,12 +144,13 @@ fn settings_app() -> impl IntoElement {
     let font = ui_font(lang);
     let rtl = is_rtl(lang);
 
-    let mut section_state = use_state(|| Section::General);
+    let section_state = use_state(|| Section::General);
     let active = *section_state.read();
 
     let sidebar = render_sidebar(active, p, lang, rtl, font, section_state);
     let content = rect().width(Size::flex(1.)).height(Size::fill()).child(
         ScrollView::new()
+            .key(active as usize)
             .width(Size::fill())
             .height(Size::fill())
             .spacing(0.)
@@ -173,7 +178,7 @@ fn settings_app() -> impl IntoElement {
         shell = shell.child(sidebar).child(content);
     }
 
-    let mut root = rect()
+    let root = rect()
         .expanded()
         .background(p.bg)
         .font_family(font)
@@ -198,80 +203,97 @@ fn render_sidebar(
         (243, 238, 228)
     };
     let selected_bg = if p.dark { p.surface_2 } else { p.surface };
+    let align = align_for(lang);
+    let brand = rect()
+        .horizontal()
+        .width(Size::fill())
+        .content(Content::Flex)
+        .cross_align(Alignment::Center)
+        .spacing(7.);
+    let logo = rect()
+        .width(Size::px(20.))
+        .height(Size::px(20.))
+        .corner_radius(6.)
+        .background(p.logo_bg)
+        .center()
+        .child(
+            SvgViewer::new(icons::LOGO_ON_INK)
+                .width(Size::px(15.))
+                .height(Size::px(15.))
+                .show_loader(false),
+        );
+    let wordmark = label()
+        .text("AlterC")
+        .font_family("Instrument Sans")
+        .font_size(14.)
+        .font_weight(FontWeight::BOLD)
+        .color(p.text)
+        .width(Size::flex(1.))
+        .text_align(align);
+    let brand = if rtl {
+        brand.child(wordmark).child(logo)
+    } else {
+        brand.child(logo).child(wordmark)
+    };
+    let header = rect()
+        .width(Size::fill())
+        .padding(Gaps::new(0., 8., 14., 8.))
+        .spacing(2.)
+        .child(brand)
+        .child(
+            label()
+                .text(tr(lang, "Settings", "تنظیمات", "الإعدادات", "设置"))
+                .font_family(font)
+                .font_size(11.)
+                .color(p.faint)
+                .text_align(align)
+                .width(Size::fill()),
+        );
+
     rect()
         .width(Size::px(202.))
         .height(Size::fill())
         .background(side_bg)
         .padding(Gaps::new(22., 14., 0., 14.))
         .spacing(3.)
-        .child(
-            rect()
-                .padding(Gaps::new(0., 8., 14., 8.))
-                .spacing(2.)
-                .child(
-                    rect()
-                        .horizontal()
-                        .cross_align(Alignment::Center)
-                        .spacing(7.)
-                        .child(
-                            rect()
-                                .width(Size::px(20.))
-                                .height(Size::px(20.))
-                                .corner_radius(6.)
-                                .background(p.logo_bg)
-                                .center()
-                                .child(
-                                    SvgViewer::new(icons::LOGO_ON_INK)
-                                        .width(Size::px(15.))
-                                        .height(Size::px(15.))
-                                        .show_loader(false),
-                                ),
-                        )
-                        .child(
-                            label()
-                                .text("AlterC")
-                                .font_family("Instrument Sans")
-                                .font_size(14.)
-                                .font_weight(FontWeight::BOLD)
-                                .color(p.text),
-                        ),
-                )
-                .child(
-                    label()
-                        .text(tr(lang, "Settings", "تنظیمات", "الإعدادات", "设置"))
-                        .font_family(font)
-                        .font_size(11.)
-                        .color(p.faint),
-                ),
-        )
-        .children(Section::ALL.into_iter().map(|item| {
+        .child(header)
+        .children(Section::ALL.into_iter().map(move |item| {
             let selected = item == active;
-            let mut indicator = rect()
+            let bar = rect()
+                .width(Size::px(3.))
+                .height(Size::px(13.))
+                .corner_radius(1.5)
+                .background(p.accent);
+            let text = label()
+                .text(item.label(lang))
+                .font_family(font)
+                .font_size(12.5)
+                .font_weight(if selected {
+                    FontWeight::MEDIUM
+                } else {
+                    FontWeight::NORMAL
+                })
+                .color(if selected { p.text } else { p.muted })
+                .text_align(align)
+                .width(Size::flex(1.));
+            let mut item_row = rect()
                 .horizontal()
                 .width(Size::fill())
+                .content(Content::Flex)
                 .cross_align(Alignment::Center)
                 .spacing(8.);
-            if selected {
-                indicator = indicator.child(
-                    rect()
-                        .width(Size::px(3.))
-                        .height(Size::px(13.))
-                        .corner_radius(1.5)
-                        .background(p.accent),
-                );
+            if rtl {
+                // Label at the right, selection bar hugging the right edge.
+                item_row = item_row.child(text);
+                if selected {
+                    item_row = item_row.child(bar);
+                }
+            } else {
+                if selected {
+                    item_row = item_row.child(bar);
+                }
+                item_row = item_row.child(text);
             }
-            indicator = indicator.child(
-                label()
-                    .text(item.label(lang))
-                    .font_family(font)
-                    .font_size(12.5)
-                    .font_weight(if selected {
-                        FontWeight::MEDIUM
-                    } else {
-                        FontWeight::NORMAL
-                    })
-                    .color(if selected { p.text } else { p.muted }),
-            );
             Button::new()
                 .flat()
                 .background(if selected { selected_bg } else { side_bg })
@@ -286,19 +308,17 @@ fn render_sidebar(
                 .height(Size::px(33.))
                 .padding(Gaps::new(0., 10., 0., 10.))
                 .on_press(move |_| section_state.set(item))
-                .child(indicator)
+                .child(item_row)
         }))
         .child(rect().width(Size::fill()).height(Size::flex(1.)))
         .child(
             label()
-                .text(format!(
-                    "AlterC {}  ·  {}",
-                    env!("CARGO_PKG_VERSION"),
-                    if rtl { "RTL" } else { "LTR" }
-                ))
+                .text(format!("AlterC {}", env!("CARGO_PKG_VERSION")))
                 .font_family("Menlo")
                 .font_size(9.5)
                 .color(p.faint)
+                .text_align(align)
+                .width(Size::fill())
                 .padding(Gaps::new(8., 8., 10., 8.)),
         )
 }
@@ -446,9 +466,19 @@ fn align_for(lang: Lang) -> TextAlign {
     }
 }
 
+/// Paragraph alignment chosen from the text itself, so an English reply in a
+/// Persian interface reads left-to-right instead of being right-aligned.
+fn content_align(text: &str, lang: Lang) -> TextAlign {
+    match placeholder_lang(text) {
+        Lang::En | Lang::Zh => TextAlign::Left,
+        _ => align_for(lang),
+    }
+}
+
 fn section_header(title: &str, subtitle: &str, p: Palette, lang: Lang) -> Rect {
     let align = align_for(lang);
     rect()
+        .width(Size::fill())
         .spacing(4.)
         .child(
             label()
@@ -456,14 +486,16 @@ fn section_header(title: &str, subtitle: &str, p: Palette, lang: Lang) -> Rect {
                 .font_size(22.)
                 .font_weight(FontWeight::BOLD)
                 .color(p.text)
-                .text_align(align),
+                .text_align(align)
+                .width(Size::fill()),
         )
         .child(
             label()
                 .text(subtitle.to_owned())
                 .font_size(12.5)
                 .color(p.muted)
-                .text_align(align),
+                .text_align(align)
+                .width(Size::fill()),
         )
 }
 
@@ -484,12 +516,36 @@ fn list_surface(p: Palette) -> Rect {
         .spacing(0.)
 }
 
-fn card_title(text: &str, p: Palette) -> Label {
+/// A horizontal row with a flexible text/content block and a fixed action.
+/// Mirrors child order for RTL languages so the action sits on the left.
+fn split_row(rtl: bool, spacing: f32, content: Element, action: Element) -> Rect {
+    let content_wrap = rect()
+        .width(Size::flex(1.))
+        .min_width(Size::px(0.))
+        .child(content);
+    let mut row = rect()
+        .horizontal()
+        .width(Size::fill())
+        .content(Content::Flex)
+        .main_align(Alignment::SpaceBetween)
+        .cross_align(Alignment::Center)
+        .spacing(spacing);
+    if rtl {
+        row = row.child(action).child(content_wrap);
+    } else {
+        row = row.child(content_wrap).child(action);
+    }
+    row
+}
+
+fn card_title(text: &str, p: Palette, lang: Lang) -> Label {
     label()
         .text(text.to_owned())
         .font_size(13.5)
         .font_weight(FontWeight::BOLD)
         .color(p.text)
+        .text_align(align_for(lang))
+        .width(Size::fill())
 }
 
 fn card_note(text: &str, p: Palette, lang: Lang) -> Label {
@@ -498,6 +554,7 @@ fn card_note(text: &str, p: Palette, lang: Lang) -> Label {
         .font_size(12.)
         .color(p.muted)
         .text_align(align_for(lang))
+        .width(Size::fill())
 }
 
 fn settings_input(
@@ -522,12 +579,14 @@ fn settings_input(
         .text_align(align_for(lang))
 }
 
-fn field_label(text: &str, p: Palette) -> Label {
+fn field_label(text: &str, p: Palette, lang: Lang) -> Label {
     label()
         .text(text.to_owned())
         .font_size(11.)
         .font_weight(FontWeight::BOLD)
         .color(p.muted)
+        .text_align(align_for(lang))
+        .width(Size::fill())
 }
 
 fn pill_button(
@@ -578,6 +637,43 @@ fn segmented_track(p: Palette) -> Rect {
         .padding(Gaps::new_all(3.))
         .background(p.surface_2)
         .corner_radius(squircle(10., 0.3))
+}
+
+/// Segmented control whose option order is mirrored for RTL languages.
+fn segmented_choice(rtl: bool, p: Palette, buttons: Vec<Button>) -> Rect {
+    let mut track = segmented_track(p);
+    if rtl {
+        for button in buttons.into_iter().rev() {
+            track = track.child(button);
+        }
+    } else {
+        for button in buttons {
+            track = track.child(button);
+        }
+    }
+    track
+}
+
+/// A row of buttons aligned to the trailing edge in reading order. In RTL the
+/// first primary action ends up on the left, matching a right-to-left page.
+fn action_row(rtl: bool, spacing: f32, buttons: Vec<Button>) -> Rect {
+    let mut row = rect()
+        .horizontal()
+        .width(Size::fill())
+        .content(Content::Flex)
+        .main_align(Alignment::End)
+        .cross_align(Alignment::Center)
+        .spacing(spacing);
+    if rtl {
+        for button in buttons.into_iter().rev() {
+            row = row.child(button);
+        }
+    } else {
+        for button in buttons {
+            row = row.child(button);
+        }
+    }
+    row
 }
 
 fn action_button(
@@ -698,12 +794,68 @@ fn theme_label(theme: ThemeMode, lang: Lang) -> &'static str {
 }
 
 fn general_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
+    let rtl = is_rtl(lang);
+    let align = align_for(lang);
     let mut launch_msg = use_state(|| None::<(bool, String)>);
     let current_theme = config.theme;
     let launch_enabled = config.launch_at_login;
     let ui_language = config.language;
     let corner = config.mini.corner;
     let has_drag_pos = config.mini.position.is_some();
+
+    let theme_buttons = ThemeMode::ALL
+        .into_iter()
+        .map(|theme| {
+            let selected = theme == current_theme;
+            pill_button(theme_label(theme, lang), selected, p, move |_| {
+                config_store::update(move |cfg| cfg.theme = theme);
+            })
+        })
+        .collect::<Vec<_>>();
+    let language_buttons = UiLanguage::ALL
+        .into_iter()
+        .map(|choice| {
+            let selected = choice == ui_language;
+            pill_button(choice.label(), selected, p, move |_| {
+                config_store::update(move |cfg| cfg.language = choice);
+            })
+        })
+        .collect::<Vec<_>>();
+    let corner_buttons = MiniCorner::ALL
+        .into_iter()
+        .map(|choice| {
+            let selected = choice == corner;
+            pill_button(corner_label(choice, lang), selected, p, move |_| {
+                config_store::set_mini_corner(choice);
+            })
+        })
+        .collect::<Vec<_>>();
+
+    let launch_content = rect()
+        .spacing(3.)
+        .child(card_title(
+            tr(
+                lang,
+                "Launch at login",
+                "اجرا در شروع ورود",
+                "التشغيل عند تسجيل الدخول",
+                "登录时启动",
+            ),
+            p,
+            lang,
+        ))
+        .child(card_note(
+            tr(
+                lang,
+                "Starts AlterC when you sign in (~/Library/LaunchAgents/xyz.altermode.alterc.plist).",
+                "AlterC را هنگام ورود به حسابت اجرا می‌کند (~/Library/LaunchAgents/xyz.altermode.alterc.plist).",
+                "يشغّل AlterC عند تسجيل الدخول (~/Library/LaunchAgents/xyz.altermode.alterc.plist).",
+                "登录时自动启动 AlterC（~/Library/LaunchAgents/xyz.altermode.alterc.plist）。",
+            ),
+            p,
+            lang,
+        ))
+        .into_element();
 
     rect()
         .spacing(14.)
@@ -721,47 +873,19 @@ fn general_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
         ))
         .child(
             card(p)
-                .child(card_title(tr(lang, "Appearance", "ظاهر", "المظهر", "外观"), p))
-                .child(
-                    segmented_track(p)
-                        .children(ThemeMode::ALL.into_iter().map(|theme| {
-                            let selected = theme == current_theme;
-                            pill_button(theme_label(theme, lang), selected, p, move |_| {
-                                config_store::update(move |cfg| cfg.theme = theme);
-                            })
-                        })),
-                )
-                .child(card_note(
-                    tr(
-                        lang,
-                        "Paper and ink by default; System follows macOS appearance when AlterC starts. Light and dark apply across open windows immediately.",
-                        "کاغذ و جوهر به‌صورت پیش‌فرض؛ حالت سیستم هنگام شروع از macOS پیروی می‌کند. روشن و تیره فوراً روی همهٔ پنجره‌ها اعمال می‌شود.",
-                        "ورق وحبر افتراضيًا؛ يتبع النظام مظهر macOS عند البدء. يُطبَّق الفاتح والداكن فورًا على كل النوافذ.",
-                        "默认使用纸张与墨色；跟随系统会在启动时读取 macOS 外观。浅色和深色会立即应用到已打开的窗口。",
-                    ),
+                .child(card_title(
+                    tr(lang, "Appearance", "ظاهر", "المظهر", "外观"),
                     p,
                     lang,
-                )),
-        )
-        .child(
-            card(p)
-                .child(card_title(tr(lang, "Language", "زبان", "اللغة", "语言"), p))
-                .child(
-                    segmented_track(p)
-                        .children(UiLanguage::ALL.into_iter().map(|choice| {
-                            let selected = choice == ui_language;
-                            pill_button(choice.label(), selected, p, move |_| {
-                                config_store::update(move |cfg| cfg.language = choice);
-                            })
-                        })),
-                )
+                ))
+                .child(segmented_choice(rtl, p, theme_buttons))
                 .child(card_note(
                     tr(
                         lang,
-                        "System rotates composer prompts across Persian, English, Arabic, and Chinese. Picking a language locks the interface and its prompts to that language; the chosen prompt language before you set it is kept even after you start typing.",
-                        "حالت سیستم پیام‌های ورودی را بین فارسی، انگلیسی، عربی و چینی می‌چرخاند. با انتخاب یک زبان، رابط و پیام‌های ورودی به همان زبان قفل می‌شوند و تا وقتی زبان را عوض نکنی همان زبان می‌ماند.",
-                        "النظام يبدّل عبارات الإدخال بين الفارسية والإنجليزية والعربية والصينية. اختيار لغة يثبّت الواجهة وعبارات الإدخال عليها حتى تغيّرها.",
-                        "“跟随系统”会让输入框提示在波斯语、英语、阿拉伯语和中文之间轮换。选定语言后，界面与提示都会固定在该语言，直到你再次更改。",
+                        "System follows the macOS appearance when AlterC starts. Light and dark apply across open windows immediately.",
+                        "حالت سیستم هنگام شروع AlterC از ظاهر macOS پیروی می‌کند. روشن و تیره فوراً روی همهٔ پنجره‌ها اعمال می‌شود.",
+                        "يتبع النظام مظهر macOS عند بدء AlterC. يُطبَّق الفاتح والداكن فورًا على كل النوافذ.",
+                        "跟随系统会在 AlterC 启动时读取 macOS 外观。浅色和深色会立即应用到已打开的窗口。",
                     ),
                     p,
                     lang,
@@ -770,18 +894,37 @@ fn general_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
         .child(
             card(p)
                 .child(card_title(
-                    tr(lang, "Mini mode corner", "گوشهٔ حالت کوچک", "زاوية الوضع المصغّر", "迷你模式角落"),
+                    tr(lang, "Language", "زبان", "اللغة", "语言"),
                     p,
+                    lang,
                 ))
-                .child(
-                    segmented_track(p)
-                        .children(MiniCorner::ALL.into_iter().map(|choice| {
-                            let selected = choice == corner;
-                            pill_button(corner_label(choice, lang), selected, p, move |_| {
-                                config_store::set_mini_corner(choice);
-                            })
-                        })),
-                )
+                .child(segmented_choice(rtl, p, language_buttons))
+                .child(card_note(
+                    tr(
+                        lang,
+                        "System rotates composer prompts across Persian, English, Arabic, and Chinese. Picking a language locks the interface and its prompts to that language.",
+                        "حالت سیستم پیام‌های ورودی را بین فارسی، انگلیسی، عربی و چینی می‌چرخاند. با انتخاب یک زبان، رابط و پیام‌های ورودی به همان زبان قفل می‌شوند.",
+                        "النظام يبدّل عبارات الإدخال بين الفارسية والإنجليزية والعربية والصينية. اختيار لغة يثبّت الواجهة وعبارات الإدخال عليها.",
+                        "“跟随系统”会让输入框提示在波斯语、英语、阿拉伯语和中文之间轮换。选定语言后，界面与提示都会固定在该语言。",
+                    ),
+                    p,
+                    lang,
+                )),
+        )
+        .child(
+            card(p)
+                .child(card_title(
+                    tr(
+                        lang,
+                        "Mini mode corner",
+                        "گوشهٔ حالت کوچک",
+                        "زاوية الوضع المصغّر",
+                        "迷你模式角落",
+                    ),
+                    p,
+                    lang,
+                ))
+                .child(segmented_choice(rtl, p, corner_buttons))
                 .child(card_note(
                     tr(
                         lang,
@@ -794,80 +937,79 @@ fn general_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                     lang,
                 ))
                 .maybe(has_drag_pos, |el| {
-                    el.child(label().text(tr(
-                        lang,
-                        "Using your dragged position instead of the corner preset.",
-                        "در حال استفاده از موقعیت کشیده‌شدهٔ تو به‌جای گوشهٔ پیش‌فرض.",
-                        "يُستخدم الموضع الذي سحبته بدلًا من الزاوية المحددة.",
-                        "当前使用你拖动保存的位置，而不是角落预设。",
-                    )).font_size(11.5).color(p.accent_text))
+                    el.child(
+                        label()
+                            .text(tr(
+                                lang,
+                                "Using your dragged position instead of the corner preset.",
+                                "در حال استفاده از موقعیت کشیده‌شدهٔ تو به‌جای گوشهٔ پیش‌فرض.",
+                                "يُستخدم الموضع الذي سحبته بدلًا من الزاوية المحددة.",
+                                "当前使用你拖动保存的位置，而不是角落预设。",
+                            ))
+                            .font_size(11.5)
+                            .color(p.accent_text)
+                            .text_align(align)
+                            .width(Size::fill()),
+                    )
                 }),
         )
         .child(
             card(p)
-                .child(
-                    rect()
-                        .horizontal()
-                        .width(Size::fill())
-                        .main_align(Alignment::SpaceBetween)
-                        .cross_align(Alignment::Center)
-                        .child(
-                            rect()
-                                .spacing(3.)
-                                .child(card_title(
-                                    tr(lang, "Launch at login", "اجرا در شروع ورود", "التشغيل عند تسجيل الدخول", "登录时启动"),
-                                    p,
-                                ))
-                                .child(card_note(
-                                    tr(
-                                        lang,
-                                        "Starts AlterC when you sign in (~/Library/LaunchAgents/xyz.altermode.alterc.plist).",
-                                        "AlterC را هنگام ورود به حسابت اجرا می‌کند (~/Library/LaunchAgents/xyz.altermode.alterc.plist).",
-                                        "يشغّل AlterC عند تسجيل الدخول (~/Library/LaunchAgents/xyz.altermode.alterc.plist).",
-                                        "登录时自动启动 AlterC（~/Library/LaunchAgents/xyz.altermode.alterc.plist）。",
-                                    ),
-                                    p,
-                                    lang,
-                                )),
-                        )
-                        .child(pill_button(
-                            if launch_enabled {
-                                tr(lang, "On", "روشن", "مفعّل", "开")
-                            } else {
-                                tr(lang, "Off", "خاموش", "متوقف", "关")
-                            },
-                            launch_enabled,
-                            p,
-                            move |_| {
-                                let enable = !launch_enabled;
-                                match config_store::apply_launch_at_login(enable) {
-                                    Ok(()) => {
-                                        config_store::update(move |cfg| cfg.launch_at_login = enable);
-                                        launch_msg.set(Some((
-                                            true,
-                                            tr(lang, "Saved.", "ذخیره شد.", "تم الحفظ.", "已保存。").to_owned(),
-                                        )));
-                                    }
-                                    Err(err) => launch_msg.set(Some((false, err))),
+                .child(split_row(
+                    rtl,
+                    10.,
+                    launch_content,
+                    pill_button(
+                        if launch_enabled {
+                            tr(lang, "On", "روشن", "مفعّل", "开")
+                        } else {
+                            tr(lang, "Off", "خاموش", "متوقف", "关")
+                        },
+                        launch_enabled,
+                        p,
+                        move |_| {
+                            let enable = !launch_enabled;
+                            match config_store::apply_launch_at_login(enable) {
+                                Ok(()) => {
+                                    config_store::update(move |cfg| cfg.launch_at_login = enable);
+                                    launch_msg.set(Some((
+                                        true,
+                                        tr(lang, "Saved.", "ذخیره شد.", "تم الحفظ.", "已保存。")
+                                            .to_owned(),
+                                    )));
                                 }
-                            },
-                        )),
-                )
+                                Err(err) => launch_msg.set(Some((false, err))),
+                            }
+                        },
+                    )
+                    .into_element(),
+                ))
                 .maybe(launch_msg.read().is_some(), |el| {
                     let msg = launch_msg.read().clone().unwrap_or((true, String::new()));
-                    el.child(label().text(msg.1).font_size(12.).color(if msg.0 { p.success } else { p.danger_text }))
+                    el.child(
+                        label()
+                            .text(msg.1)
+                            .font_size(12.)
+                            .color(if msg.0 { p.success } else { p.danger_text })
+                            .text_align(align)
+                            .width(Size::fill()),
+                    )
                 }),
         )
         .child(
             card(p)
-                .child(card_title(tr(lang, "Composer", "ورودی متن", "مربع الإدخال", "输入框"), p))
+                .child(card_title(
+                    tr(lang, "Composer", "ورودی متن", "مربع الإدخال", "输入框"),
+                    p,
+                    lang,
+                ))
                 .child(card_note(
                     tr(
                         lang,
-                        "The empty composer starts as one compact line and grows line by line into a text area (up to seven visible lines). Enter sends, Shift+Enter adds a line. Persian/Arabic text aligns and orders right-to-left automatically, and the placeholder fades to the next prompt every few seconds.",
-                        "ورودی خالی یک خط کوتاه است و با تایپ خط‌به‌خط به textarea تبدیل می‌شود (حداکثر هفت خط دیده می‌شود). Enter می‌فرستد و Shift+Enter خط جدید می‌زند. متن فارسی/عربی خودکار راست‌چین و راست‌به‌چپ می‌شود و placeholder هر چند ثانیه با محوشدگی به پیام بعدی می‌رود.",
-                        "يبدأ الإدخال الفارغ سطرًا واحدًا قصيرًا ثم يكبر سطرًا بسطر إلى منطقة نص (حتى سبعة أسطر ظاهرة). Enter يرسل و Shift+Enter يضيف سطرًا. النص الفارسي/العربي يُحاذى ويُرتَّب من اليمين لليسار تلقائيًا، وتتلاشى العبارة الإرشادية إلى التالية كل بضع ثوانٍ.",
-                        "空输入框默认只占一行，输入时逐行变高成为多行文本域（最多显示七行）。Enter 发送，Shift+Enter 换行。波斯语/阿拉伯语会自动右对齐并按从右到左排版；占位提示每隔几秒淡入切换。",
+                        "The empty composer starts as one compact line and grows line by line into a text area (up to seven visible lines). Enter sends, Shift+Enter adds a line. Persian/Arabic text aligns and orders right-to-left automatically; prompts rotate every few seconds without animation.",
+                        "ورودی خالی یک خط کوتاه است و با تایپ خط‌به‌خط به textarea تبدیل می‌شود (حداکثر هفت خط دیده می‌شود). Enter می‌فرستد و Shift+Enter خط جدید می‌زند. متن فارسی/عربی خودکار راست‌چین و راست‌به‌چپ می‌شود و پیام‌های ورودی هر چند ثانیه بدون انیمیشن عوض می‌شوند.",
+                        "يبدأ الإدخال الفارغ سطرًا واحدًا قصيرًا ثم يكبر سطرًا بسطر إلى منطقة نص (حتى سبعة أسطر ظاهرة). Enter يرسل و Shift+Enter يضيف سطرًا. النص الفارسي/العربي يُحاذى ويُرتَّب من اليمين لليسار تلقائيًا، وتتبدّل العبارات الإرشادية كل بضع ثوانٍ دون حركة.",
+                        "空输入框默认只占一行，输入时逐行变高成为多行文本域（最多显示七行）。Enter 发送，Shift+Enter 换行。波斯语/阿拉伯语会自动右对齐并按从右到左排版；占位提示每隔几秒切换，不做动画。",
                     ),
                     p,
                     lang,
@@ -878,6 +1020,7 @@ fn general_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
 // --- Providers ----------------------------------------------------------------
 
 fn providers_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
+    let align = align_for(lang);
     let active_line = match config.planner_target() {
         Some(target) if target.provider.local => format!(
             "{} · {} · {}",
@@ -909,24 +1052,23 @@ fn providers_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
         ),
         None => tr(
             lang,
-            "No active planner yet. Pick an Ollama model below or add a cloud key.",
-            "هنوز پلنر فعالی نداری. از پایین یک مدل Ollama انتخاب کن یا کلید ابری اضافه کن.",
-            "لا يوجد مخطط نشط بعد. اختر نموذج Ollama أدناه أو أضف مفتاحًا سحابيًا.",
-            "还没有主力模型。在下面选一个 Ollama 模型，或添加云端密钥。",
+            "No active planner yet. Enable Ollama below and pick a local model, or add a cloud key.",
+            "هنوز پلنر فعالی نداری. Ollama را پایین فعال کن و یک مدل محلی انتخاب کن، یا کلید ابری اضافه کن.",
+            "لا يوجد مخطط نشط بعد. فعّل Ollama أدناه واختر نموذجًا محليًا، أو أضف مفتاحًا سحابيًا.",
+            "还没有主力模型。在下面启用 Ollama 并选择本地模型，或添加云端密钥。",
         )
         .to_owned(),
     };
-    let align = align_for(lang);
     let mut info = rect()
         .spacing(14.)
         .child(section_header(
             tr(lang, "Models", "مدل‌ها", "النماذج", "模型"),
             tr(
                 lang,
-                "Ollama runs local models without an API key. Cloud models need a key: press Add on a provider, paste one key, and choose it with Use.",
-                "Ollama مدل‌های محلی را بدون کلید API اجرا می‌کند. مدل‌های ابری کلید می‌خواهند: روی افزودن یک ارائه‌دهنده بزن، کلید را وارد کن و با Use انتخابش کن.",
-                "يشغّل Ollama النماذج المحلية دون مفتاح API. تحتاج النماذج السحابية مفتاحًا: اضغط إضافة لدى مزوّد وألصق المفتاح ثم اختره بـ Use.",
-                "Ollama 无需 API 密钥即可运行本地模型。云端模型需要密钥：在提供方旁点“添加”，粘贴密钥后用“使用”选中。",
+                "Cloud providers need an API key: press Add, paste one key, and choose it with Use. Ollama is optional and stays off until you enable it.",
+                "ارائه‌دهنده‌های ابری کلید API می‌خواهند: افزودن را بزن، کلید را وارد کن و با استفاده انتخابش کن. Ollama اختیاری است و تا فعالش نکنی خاموش می‌ماند.",
+                "تحتاج المزوّدات السحابية مفتاح API: اضغط إضافة وألصق المفتاح ثم اختره بـ استخدام. Ollama اختياري ويظل متوقفًا حتى تفعّله.",
+                "云端提供方需要 API 密钥：点“添加”，粘贴密钥后用“使用”选中。Ollama 是可选项，未启用前保持关闭。",
             ),
             p,
             lang,
@@ -943,10 +1085,12 @@ fn providers_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                         .font_size(12.5)
                         .font_weight(FontWeight::MEDIUM)
                         .color(p.text)
-                        .text_align(align),
+                        .text_align(align)
+                        .width(Size::fill()),
                 ),
-        )
-        .child(
+        );
+    if config.ollama_enabled {
+        info = info.child(
             OllamaCard {
                 config: config.clone(),
                 p,
@@ -954,6 +1098,9 @@ fn providers_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             }
             .into_element(),
         );
+    } else {
+        info = info.child(OllamaOffCard { p, lang }.into_element());
+    }
     for provider in &config.providers {
         if provider.id == "ollama" {
             continue;
@@ -977,8 +1124,73 @@ fn providers_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
     info
 }
 
-/// Ollama is the one local-LLM path: AlterC talks to its local server and lists
-/// installed models; no API key is involved.
+/// Opt-in card shown while Ollama is off. It never probes the local server and
+/// does not show an address or port until the user turns Ollama on.
+#[derive(PartialEq)]
+struct OllamaOffCard {
+    p: Palette,
+    lang: Lang,
+}
+
+impl Component for OllamaOffCard {
+    fn render(&self) -> impl IntoElement {
+        let p = self.p;
+        let lang = self.lang;
+        let rtl = is_rtl(lang);
+        let align = align_for(lang);
+        let content = rect()
+            .spacing(4.)
+            .child(
+                rect()
+                    .horizontal()
+                    .width(Size::fill())
+                    .content(Content::Flex)
+                    .spacing(7.)
+                    .cross_align(Alignment::Center)
+                    .child(
+                        label()
+                            .text("Ollama (local)")
+                            .font_size(13.5)
+                            .font_weight(FontWeight::BOLD)
+                            .color(p.text)
+                            .text_align(align)
+                            .width(Size::flex(1.)),
+                    )
+                    .child(
+                        label()
+                            .text(tr(lang, "OFF", "خاموش", "متوقف", "关").to_ascii_uppercase())
+                            .font_family("Menlo")
+                            .font_size(9.)
+                            .color(p.faint),
+                    ),
+            )
+            .child(card_note(
+                tr(
+                    lang,
+                    "Optional. Off by default: AlterC does not contact any local Ollama server, and its address and port stay hidden. Turn it on to see the server URL and your installed local models.",
+                    "اختیاری. پیش‌فرض خاموش است: AlterC به هیچ سرور محلی Ollama متصل نمی‌شود و آدرس و پورت آن نمایش داده نمی‌شود. برای دیدن آدرس سرور و مدل‌های محلی نصب‌شده روشنش کن.",
+                    "اختياري. متوقف افتراضيًا: لا يتصل AlterC بأي خادم Ollama محلي ولا يظهر عنوانه ومنفذه. فعّله لرؤية رابط الخادم ونماذجك المحلية المثبّتة.",
+                    "可选，默认关闭：AlterC 不会连接本机 Ollama 服务，也不会显示地址和端口。启用后可查看服务地址和本地已安装模型。",
+                ),
+                p,
+                lang,
+            ))
+            .into_element();
+        let action = pill_button(
+            tr(lang, "Enable", "فعال‌سازی", "تفعيل", "启用"),
+            false,
+            p,
+            move |_| {
+                config_store::update(|cfg| cfg.ollama_enabled = true);
+            },
+        )
+        .into_element();
+        card(p).child(split_row(rtl, 12., content, action))
+    }
+}
+
+/// Ollama is the one local-LLM path: only mounted after the user enables it,
+/// so the server URL and models are never fetched or shown by default.
 #[derive(PartialEq)]
 struct OllamaCard {
     config: AppConfig,
@@ -990,6 +1202,8 @@ impl Component for OllamaCard {
     fn render(&self) -> impl IntoElement {
         let p = self.p;
         let lang = self.lang;
+        let rtl = is_rtl(lang);
+        let align = align_for(lang);
         let provider = self.config.provider("ollama").cloned().unwrap_or_else(|| {
             alterc_core::default_providers()
                 .into_iter()
@@ -999,8 +1213,8 @@ impl Component for OllamaCard {
         let initial_url = provider.base_url.clone();
         let active = self.config.active_provider == "ollama";
         let active_model = provider.model.clone();
-        let mut server_url = use_state(|| initial_url.clone());
-        let mut result = use_state(|| None::<Result<Vec<String>, String>>);
+        let server_url = use_state(|| initial_url.clone());
+        let result = use_state(|| None::<Result<Vec<String>, String>>);
         let mut loading = use_state(|| true);
         let mut result_for_hook = result;
         let mut loading_for_hook = loading;
@@ -1030,122 +1244,147 @@ impl Component for OllamaCard {
         let mut reload_for_button = reload;
         let mut reload_for_save = reload;
         let save_url_state = server_url;
-        let mut url_for_list = server_url;
+        let url_for_list = server_url;
 
+        let content = rect()
+            .spacing(3.)
+            .child(
+                rect()
+                    .horizontal()
+                    .width(Size::fill())
+                    .content(Content::Flex)
+                    .spacing(7.)
+                    .cross_align(Alignment::Center)
+                    .child(
+                        label()
+                            .text("Ollama (local)")
+                            .font_size(13.5)
+                            .font_weight(FontWeight::BOLD)
+                            .color(p.text)
+                            .text_align(align)
+                            .width(Size::flex(1.)),
+                    )
+                    .maybe(active, |el| {
+                        el.child(
+                            label()
+                                .text(
+                                    tr(lang, "ACTIVE", "فعال", "نشط", "当前")
+                                        .to_ascii_uppercase(),
+                                )
+                                .font_family("Menlo")
+                                .font_size(9.)
+                                .color(p.accent_text),
+                        )
+                    }),
+            )
+            .child(card_note(
+                tr(
+                    lang,
+                    "Local text models through Ollama. No API key; models stay on this Mac. Only Ollama exposes a server address in Settings.",
+                    "مدل‌های متنی محلی از طریق Ollama. بدون کلید API؛ مدل‌ها روی همین مک می‌مانند. فقط Ollama در تنظیمات آدرس سرور دارد.",
+                    "نماذج نصية محلية عبر Ollama. بلا مفتاح API؛ تبقى النماذج على هذا الـ Mac. Ollama وحده يعرض عنوان خادم في الإعدادات.",
+                    "通过 Ollama 使用本地文本模型，不需要 API 密钥，模型只在这台 Mac 上。只有 Ollama 会在设置里显示服务地址。",
+                ),
+                p,
+                lang,
+            ))
+            .into_element();
+        let actions = rect()
+            .horizontal()
+            .spacing(6.)
+            .cross_align(Alignment::Center)
+            .child(pill_button(
+                tr(lang, "On", "روشن", "مفعّل", "开"),
+                true,
+                p,
+                move |_| {
+                    config_store::update(|cfg| {
+                        cfg.ollama_enabled = false;
+                        if cfg.active_provider == "ollama" {
+                            cfg.active_provider.clear();
+                            cfg.active_key.clear();
+                        }
+                    });
+                },
+            ))
+            .child(action_button(
+                tr(lang, "Refresh", "به‌روزرسانی", "تحديث", "刷新"),
+                false,
+                p,
+                move |_| {
+                    if !active {
+                        // `active` here means the planner is active; refresh
+                        // runs whenever the card is mounted.
+                    }
+                    reload_for_button();
+                },
+            ))
+            .into_element();
         let mut card_el = rect()
             .width(Size::fill())
             .background(p.surface)
             .corner_radius(squircle(12., 0.3))
             .padding(Gaps::new(14., 16., 14., 16.))
             .spacing(9.)
-            .child(
-                rect()
-                    .horizontal()
-                    .width(Size::fill())
-                    .main_align(Alignment::SpaceBetween)
-                    .cross_align(Alignment::Center)
-                    .child(
-                        rect()
-                            .spacing(3.)
-                            .child(
-                                rect()
-                                    .horizontal()
-                                    .spacing(7.)
-                                    .cross_align(Alignment::Center)
-                                    .child(card_title("Ollama (local)", p))
-                                    .maybe(active, |el| {
-                                        el.child(
-                                            label()
-                                                .text(tr(lang, "ACTIVE", "فعال", "نشط", "当前").to_ascii_uppercase())
-                                                .font_family("Menlo")
-                                                .font_size(9.)
-                                                .color(p.accent_text),
-                                        )
-                                    }),
-                            )
-                            .child(card_note(
-                                tr(
-                                    lang,
-                                    "Local text models through Ollama. No API key; models stay on this Mac.",
-                                    "مدل‌های متنی محلی از طریق Ollama. بدون کلید API؛ مدل‌ها روی همین مک می‌مانند.",
-                                    "نماذج نصية محلية عبر Ollama. بلا مفتاح API؛ تبقى النماذج على هذا الـ Mac.",
-                                    "通过 Ollama 使用本地文本模型，不需要 API 密钥，模型只在这台 Mac 上。",
-                                ),
-                                p,
-                                lang,
-                            )),
-                    )
-                    .child(action_button(
-                        tr(lang, "Refresh", "به‌روزرسانی", "تحديث", "刷新"),
-                        false,
-                        p,
-                        move |_| reload_for_button(),
-                    )),
-            );
+            .child(split_row(rtl, 10., content, actions));
 
-        // Server URL is the only address exposed in Settings, because this is
-        // the local-model case; default stays http://127.0.0.1:11434/v1.
+        let url_input = settings_input(server_url, "http://127.0.0.1:11434/v1", p, lang)
+            .text_align(TextAlign::Left);
         card_el = card_el.child(
             rect()
-                .horizontal()
                 .width(Size::fill())
-                .content(Content::Flex)
-                .spacing(8.)
-                .cross_align(Alignment::Center)
-                .child(
-                    label()
-                        .text(tr(
-                            lang,
-                            "Server URL (local)",
-                            "آدرس سرور (محلی)",
-                            "رابط الخادم (محلي)",
-                            "服务地址（本地）",
-                        ))
-                        .font_family("Menlo")
-                        .font_size(10.)
-                        .color(p.faint)
-                        .width(Size::px(150.)),
-                )
-                .child(rect().width(Size::flex(1.)).child(settings_input(
-                    server_url,
-                    "http://127.0.0.1:11434/v1",
+                .spacing(6.)
+                .child(field_label(
+                    tr(
+                        lang,
+                        "Server URL (local)",
+                        "آدرس سرور (محلی)",
+                        "رابط الخادم (محلي)",
+                        "服务地址（本地）",
+                    ),
                     p,
                     lang,
-                )))
-                .child(action_button(
-                    tr(lang, "Save", "ذخیره", "حفظ", "保存"),
-                    false,
-                    p,
-                    move |_| {
-                        let mut value = save_url_state
-                            .read()
-                            .trim()
-                            .trim_end_matches('/')
-                            .to_owned();
-                        if !value.starts_with("http://") && !value.starts_with("https://") {
-                            value = format!("http://{value}");
-                        }
-                        if !value.ends_with("/v1") {
-                            value.push_str("/v1");
-                        }
-                        config_store::update(move |cfg| {
-                            if let Some(pr) = cfg.provider_mut("ollama") {
-                                pr.base_url = value.clone();
-                                pr.local = true;
-                            } else {
-                                cfg.providers.push(ProviderConfig {
-                                    id: "ollama".to_owned(),
-                                    label: "Ollama (local)".to_owned(),
-                                    protocol: alterc_core::Protocol::OpenAi,
-                                    base_url: value.clone(),
-                                    model: "llama3.2".to_owned(),
-                                    keys: Vec::new(),
-                                    local: true,
-                                });
+                ))
+                .child(split_row(
+                    rtl,
+                    8.,
+                    rect().width(Size::fill()).child(url_input).into_element(),
+                    action_button(
+                        tr(lang, "Save", "ذخیره", "حفظ", "保存"),
+                        false,
+                        p,
+                        move |_| {
+                            let mut value = save_url_state
+                                .read()
+                                .trim()
+                                .trim_end_matches('/')
+                                .to_owned();
+                            if !value.starts_with("http://") && !value.starts_with("https://") {
+                                value = format!("http://{value}");
                             }
-                        });
-                        reload_for_save();
-                    },
+                            if !value.ends_with("/v1") {
+                                value.push_str("/v1");
+                            }
+                            config_store::update(move |cfg| {
+                                if let Some(pr) = cfg.provider_mut("ollama") {
+                                    pr.base_url = value.clone();
+                                    pr.local = true;
+                                } else {
+                                    cfg.providers.push(ProviderConfig {
+                                        id: "ollama".to_owned(),
+                                        label: "Ollama (local)".to_owned(),
+                                        protocol: alterc_core::Protocol::OpenAi,
+                                        base_url: value.clone(),
+                                        model: "llama3.2".to_owned(),
+                                        keys: Vec::new(),
+                                        local: true,
+                                    });
+                                }
+                            });
+                            reload_for_save();
+                        },
+                    )
+                    .into_element(),
                 )),
         );
 
@@ -1162,6 +1401,8 @@ impl Component for OllamaCard {
                 .font_family(ui_font(lang))
                 .font_size(12.)
                 .color(p.muted)
+                .text_align(align)
+                .width(Size::fill())
                 .into_element()
         } else {
             match value {
@@ -1176,6 +1417,8 @@ impl Component for OllamaCard {
                     .font_family(ui_font(lang))
                     .font_size(12.)
                     .color(p.muted)
+                    .text_align(align)
+                    .width(Size::fill())
                     .into_element(),
                 Some(Ok(models)) => {
                     let url_value = url_for_list.read().clone();
@@ -1184,33 +1427,26 @@ impl Component for OllamaCard {
                         let is_active = active && active_model == name;
                         let model_name = name.clone();
                         let model_url = url_value.clone();
-                        let mut row = rect()
-                            .horizontal()
+                        let name_label = label()
+                            .text(name.clone())
+                            .font_family("Menlo")
+                            .font_size(11.5)
+                            .color(p.text)
+                            .text_align(TextAlign::Left)
                             .width(Size::fill())
-                            .content(Content::Flex)
-                            .padding(Gaps::new(8., 10., 8., 10.))
-                            .spacing(8.)
-                            .cross_align(Alignment::Center)
-                            .background(if is_active { p.accent_soft } else { p.surface_2 })
-                            .corner_radius(squircle(8., 0.25))
-                            .child(
-                                label()
-                                    .text(name.clone())
-                                    .font_family("Menlo")
-                                    .font_size(11.5)
-                                    .color(p.text)
-                                    .width(Size::flex(1.)),
-                            );
-                        if is_active {
-                            row = row.child(
-                                label()
-                                    .text(tr(lang, "ACTIVE", "فعال", "نشط", "当前").to_ascii_uppercase())
-                                    .font_family("Menlo")
-                                    .font_size(9.)
-                                    .color(p.accent_text),
-                            );
+                            .into_element();
+                        let action = if is_active {
+                            label()
+                                .text(
+                                    tr(lang, "ACTIVE", "فعال", "نشط", "当前")
+                                        .to_ascii_uppercase(),
+                                )
+                                .font_family("Menlo")
+                                .font_size(9.)
+                                .color(p.accent_text)
+                                .into_element()
                         } else {
-                            row = row.child(action_button(
+                            action_button(
                                 tr(lang, "Use", "استفاده", "استخدام", "使用"),
                                 true,
                                 p,
@@ -1237,13 +1473,19 @@ impl Component for OllamaCard {
                                         cfg.active_key = String::new();
                                     });
                                 },
-                            ));
-                        }
+                            )
+                            .into_element()
+                        };
+                        let row = split_row(rtl, 8., name_label, action)
+                            .background(if is_active { p.accent_soft } else { p.surface_2 })
+                            .corner_radius(squircle(8., 0.25))
+                            .padding(Gaps::new(8., 10., 8., 10.));
                         list = list.child(row);
                     }
                     list.into_element()
                 }
                 Some(Err(_err)) => rect()
+                    .width(Size::fill())
                     .spacing(6.)
                     .child(
                         label()
@@ -1256,7 +1498,9 @@ impl Component for OllamaCard {
                             ))
                             .font_family(ui_font(lang))
                             .font_size(12.)
-                            .color(p.muted),
+                            .color(p.muted)
+                            .text_align(align)
+                            .width(Size::fill()),
                     )
                     .child(
                         rect()
@@ -1278,7 +1522,7 @@ impl Component for OllamaCard {
                             )),
                     )
                     .into_element(),
-                None => rect().into_element(),
+                None => rect().width(Size::fill()).into_element(),
             }
         };
         card_el = card_el.child(body).child(card_note(
@@ -1309,70 +1553,61 @@ impl Component for ProviderCard {
     fn render(&self) -> impl IntoElement {
         let p = self.p;
         let lang = self.lang;
+        let rtl = is_rtl(lang);
+        let align = align_for(lang);
         let provider = self.provider.clone();
         let target = provider.clone();
         let has_keys = !provider.keys.is_empty();
-        let mut head = rect()
-            .horizontal()
+        let content = rect()
             .width(Size::fill())
-            .main_align(Alignment::SpaceBetween)
+            .horizontal()
+            .main_align(if rtl {
+                Alignment::End
+            } else {
+                Alignment::Start
+            })
             .cross_align(Alignment::Center)
             .spacing(8.)
             .child(
-                rect()
-                    .horizontal()
-                    .spacing(8.)
-                    .cross_align(Alignment::Center)
-                    .child(
-                        label()
-                            .text(provider.label.clone())
-                            .font_size(15.5)
-                            .font_weight(FontWeight::BOLD)
-                            .color(p.text),
-                    )
-                    .child(
-                        label()
-                            .text(provider.protocol.label())
-                            .font_family("Menlo")
-                            .font_size(9.5)
-                            .color(p.faint),
-                    )
-                    .maybe(self.active_provider && self.active_key_id.is_some(), |el| {
-                        el.child(
-                            label()
-                                .text(
-                                    tr(lang, "PLANNER", "پلنر", "المخطط", "主力")
-                                        .to_ascii_uppercase(),
-                                )
-                                .font_family("Menlo")
-                                .font_size(9.)
-                                .color(p.accent_text),
-                        )
-                    }),
+                label()
+                    .text(provider.label.clone())
+                    .font_size(15.5)
+                    .font_weight(FontWeight::BOLD)
+                    .color(p.text)
+                    .max_lines(1),
             )
-            .child(icon_text_button(
-                icons::PLUS,
-                tr(lang, "Add", "افزودن", "إضافة", "添加"),
-                false,
-                p,
-                move |_| open_add_key_window(target.clone()),
-            ));
+            .child(
+                label()
+                    .text(provider.protocol.label())
+                    .font_family("Menlo")
+                    .font_size(9.5)
+                    .color(p.faint),
+            )
+            .maybe(self.active_provider && self.active_key_id.is_some(), |el| {
+                el.child(
+                    label()
+                        .text(tr(lang, "PLANNER", "پلنر", "المخطط", "主力").to_ascii_uppercase())
+                        .font_family("Menlo")
+                        .font_size(9.)
+                        .color(p.accent_text),
+                )
+            })
+            .into_element();
+        let add = icon_text_button(
+            icons::PLUS,
+            tr(lang, "Add", "افزودن", "إضافة", "添加"),
+            false,
+            p,
+            move |_| open_add_key_window(target.clone()),
+        )
+        .into_element();
         let mut block = rect()
             .width(Size::fill())
             .background(p.surface)
-            .border(
-                Border::new()
-                    .width(1.)
-                    .fill(if self.active_provider && has_keys {
-                        p.border_strong
-                    } else {
-                        p.border
-                    }),
-            )
             .corner_radius(squircle(12., 0.3))
             .padding(Gaps::new(14., 16., 14., 16.))
             .spacing(8.)
-            .child(head);
+            .child(split_row(rtl, 8., content, add));
         if has_keys {
             for key in &provider.keys {
                 let active =
@@ -1403,7 +1638,8 @@ impl Component for ProviderCard {
                     ))
                     .font_size(12.)
                     .color(p.faint)
-                    .text_align(align_for(lang)),
+                    .text_align(align)
+                    .width(Size::fill()),
             );
         }
         block
@@ -1424,6 +1660,8 @@ impl Component for ProviderKeyRow {
     fn render(&self) -> impl IntoElement {
         let p = self.p;
         let lang = self.lang;
+        let rtl = is_rtl(lang);
+        let align = align_for(lang);
         let key = self.key.clone();
         let provider_id = self.provider_id.clone();
         let protocol = self.protocol;
@@ -1431,13 +1669,10 @@ impl Component for ProviderKeyRow {
 
         let account_remove = config_store::keychain_account(&self.provider_id, &key.id);
         let remove_id = key.id.clone();
-        let remove_title = key.title.clone();
 
-        // Use
         let use_key = key.id.clone();
         let use_provider = provider_id.clone();
 
-        // Test
         let test_provider_id = provider_id.clone();
         let test_account = config_store::keychain_account(&self.provider_id, &key.id);
         let test_base = key.base_url.clone();
@@ -1445,151 +1680,150 @@ impl Component for ProviderKeyRow {
         let mut status_for_test = status;
         let mut status_for_use = status;
 
-        let mut row = rect()
-            .horizontal()
-            .width(Size::fill())
-            .content(Content::Flex)
-            .padding(Gaps::new(10., 10., 10., 10.))
-            .spacing(10.)
-            .cross_align(Alignment::Center)
-            .background(if self.active {
-                p.accent_soft
-            } else {
-                p.surface_2
-            })
-            .border(
-                Border::new()
-                    .width(1.)
-                    .fill(if self.active { p.accent } else { p.border }),
-            )
-            .corner_radius(squircle(9., 0.3))
+        let icon = rect()
+            .width(Size::px(28.))
+            .height(Size::px(28.))
+            .corner_radius(squircle(8., 0.3))
+            .background(if self.active { p.surface } else { p.surface_3 })
+            .center()
+            .child(icons::icon(
+                icons::KEY,
+                13.,
+                if self.active { p.accent_text } else { p.muted },
+            ))
+            .into_element();
+
+        let info = rect()
+            .width(Size::flex(1.))
+            .min_width(Size::px(0.))
+            .spacing(2.)
             .child(
                 rect()
-                    .width(Size::px(28.))
-                    .height(Size::px(28.))
-                    .corner_radius(squircle(8., 0.3))
-                    .background(if self.active { p.surface } else { p.surface_3 })
-                    .center()
-                    .child(icons::icon(
-                        icons::KEY,
-                        13.,
-                        if self.active { p.accent_text } else { p.muted },
-                    )),
-            )
-            .child(
-                rect()
-                    .width(Size::flex(1.))
-                    .min_width(Size::px(0.))
-                    .spacing(2.)
+                    .horizontal()
+                    .width(Size::fill())
+                    .content(Content::Flex)
+                    .spacing(6.)
+                    .cross_align(Alignment::Center)
                     .child(
-                        rect()
-                            .horizontal()
-                            .spacing(6.)
-                            .cross_align(Alignment::Center)
-                            .child(
-                                label()
-                                    .text(key.title.clone())
-                                    .font_size(13.)
-                                    .font_weight(FontWeight::BOLD)
-                                    .color(p.text)
-                                    .max_width(Size::px(250.)),
-                            )
-                            .maybe(self.active, |el| {
-                                el.child(
-                                    label()
-                                        .text(
-                                            tr(lang, "ACTIVE", "فعال", "نشط", "当前")
-                                                .to_ascii_uppercase(),
-                                        )
-                                        .font_family("Menlo")
-                                        .font_size(9.)
-                                        .color(p.accent_text),
+                        label()
+                            .text(key.title.clone())
+                            .font_size(13.)
+                            .font_weight(FontWeight::BOLD)
+                            .color(p.text)
+                            .text_align(align)
+                            .max_lines(1)
+                            .width(Size::flex(1.)),
+                    )
+                    .maybe(self.active, |el| {
+                        el.child(
+                            label()
+                                .text(
+                                    tr(lang, "ACTIVE", "فعال", "نشط", "当前").to_ascii_uppercase(),
                                 )
-                            }),
-                    )
-                    .child(
-                        label()
-                            .text(format!(
-                                "{}  ·  {}",
-                                key.masked_label(),
-                                sidecars::truncate(&key.model, 22)
-                            ))
-                            .font_family("Menlo")
-                            .font_size(10.)
-                            .color(p.muted)
-                            .max_width(Size::px(320.)),
-                    )
-                    .child(
-                        label()
-                            .text(sidecars::truncate(&key.base_url, 46))
-                            .font_family("Menlo")
-                            .font_size(9.5)
-                            .color(p.faint)
-                            .max_width(Size::px(320.)),
-                    ),
-            );
+                                .font_family("Menlo")
+                                .font_size(9.)
+                                .color(p.accent_text),
+                        )
+                    }),
+            )
+            .child(
+                label()
+                    .text(format!(
+                        "{}  ·  {}",
+                        key.masked_label(),
+                        sidecars::truncate(&key.model, 22)
+                    ))
+                    .font_family("Menlo")
+                    .font_size(10.)
+                    .color(p.muted)
+                    .text_align(align)
+                    .width(Size::fill()),
+            )
+            .child(
+                label()
+                    .text(sidecars::truncate(&key.base_url, 46))
+                    .font_family("Menlo")
+                    .font_size(9.5)
+                    .color(p.faint)
+                    .text_align(align)
+                    .width(Size::fill()),
+            )
+            .into_element();
+
+        let mut actions: Vec<Element> = Vec::new();
         if !self.active {
-            row = row.child(action_button(
-                tr(lang, "Use", "استفاده", "استخدام", "使用"),
-                true,
+            actions.push(
+                action_button(
+                    tr(lang, "Use", "استفاده", "استخدام", "使用"),
+                    true,
+                    p,
+                    move |_| {
+                        let provider = use_provider.clone();
+                        let key_id = use_key.clone();
+                        status_for_use.set(None);
+                        config_store::update(move |cfg| {
+                            cfg.active_provider = provider.clone();
+                            cfg.active_key = key_id.clone();
+                        });
+                    },
+                )
+                .into_element(),
+            );
+        }
+        actions.push(
+            action_button(
+                tr(lang, "Test", "تست", "اختبار", "测试"),
+                false,
                 p,
                 move |_| {
-                    let provider = use_provider.clone();
-                    let key_id = use_key.clone();
-                    status_for_use.set(None);
-                    config_store::update(move |cfg| {
-                        cfg.active_provider = provider.clone();
-                        cfg.active_key = key_id.clone();
+                    let provider_id = test_provider_id.clone();
+                    let key_account = test_account.clone();
+                    let base = test_base.clone();
+                    let model = test_model.clone();
+                    status_for_test.set(Some((
+                        true,
+                        tr(lang, "Testing…", "در حال تست…", "جارٍ الاختبار…", "测试中…").to_owned(),
+                    )));
+                    spawn_in_window(async move {
+                        let secret = match config_store::keychain_get_account(&key_account) {
+                            Ok(Some(secret)) => secret,
+                            Ok(None) => {
+                                status_for_test.set(Some((
+                                    false,
+                                    tr(
+                                        lang,
+                                        "No secret in Keychain for this key.",
+                                        "کلیدی در Keychain برای این مورد نیست.",
+                                        "لا يوجد سر في Keychain لهذا المفتاح.",
+                                        "Keychain 里没有这个密钥。",
+                                    )
+                                    .to_owned(),
+                                )));
+                                return;
+                            }
+                            Err(err) => {
+                                status_for_test.set(Some((false, format!("Keychain: {err}"))));
+                                return;
+                            }
+                        };
+                        let result = alterc_llm::test_connection(
+                            protocol,
+                            &provider_id,
+                            &base,
+                            &secret,
+                            &model,
+                        )
+                        .await;
+                        match result {
+                            Ok(msg) => status_for_test.set(Some((true, msg))),
+                            Err(err) => status_for_test.set(Some((false, err))),
+                        }
                     });
                 },
-            ));
-        }
-        row = row.child(action_button(
-            tr(lang, "Test", "تست", "اختبار", "测试"),
-            false,
-            p,
-            move |_| {
-                let provider_id = test_provider_id.clone();
-                let key_account = test_account.clone();
-                let base = test_base.clone();
-                let model = test_model.clone();
-                status_for_test.set(Some((
-                    true,
-                    tr(lang, "Testing…", "در حال تست…", "جارٍ الاختبار…", "测试中…").to_owned(),
-                )));
-                spawn_in_window(async move {
-                    let secret = match config_store::keychain_get_account(&key_account) {
-                        Ok(Some(secret)) => secret,
-                        Ok(None) => {
-                            status_for_test.set(Some((
-                                false,
-                                tr(
-                                    lang,
-                                    "No secret in Keychain for this key.",
-                                    "کلیدی در Keychain برای این مورد نیست.",
-                                    "لا يوجد سر في Keychain لهذا المفتاح.",
-                                    "Keychain 里没有这个密钥。",
-                                )
-                                .to_owned(),
-                            )));
-                            return;
-                        }
-                        Err(err) => {
-                            status_for_test.set(Some((false, format!("Keychain: {err}"))));
-                            return;
-                        }
-                    };
-                    let result =
-                        alterc_llm::test_connection(protocol, &provider_id, &base, &secret, &model)
-                            .await;
-                    match result {
-                        Ok(msg) => status_for_test.set(Some((true, msg))),
-                        Err(err) => status_for_test.set(Some((false, err))),
-                    }
-                });
-            },
-        ));
-        row = row.child(
+            )
+            .into_element(),
+        );
+        actions.push(
             Button::new()
                 .flat()
                 .background(alpha(p.surface, 0))
@@ -1602,7 +1836,6 @@ impl Component for ProviderKeyRow {
                 .on_press(move |_| {
                     let account = account_remove.clone();
                     let key_id = remove_id.clone();
-                    let _ = &remove_title;
                     match config_store::keychain_set_account(&account, "") {
                         Ok(()) => {
                             let provider_for_update = provider_id.clone();
@@ -1623,8 +1856,34 @@ impl Component for ProviderKeyRow {
                         Err(err) => status.set(Some((false, err))),
                     }
                 })
-                .child(icons::icon(icons::TRASH, 13., p.faint)),
+                .child(icons::icon(icons::TRASH, 13., p.faint))
+                .into_element(),
         );
+
+        let mut row = rect()
+            .horizontal()
+            .width(Size::fill())
+            .content(Content::Flex)
+            .padding(Gaps::new(10., 10., 10., 10.))
+            .spacing(10.)
+            .cross_align(Alignment::Center)
+            .background(if self.active {
+                p.accent_soft
+            } else {
+                p.surface_2
+            })
+            .corner_radius(squircle(9., 0.3));
+        if rtl {
+            for action in actions.into_iter().rev() {
+                row = row.child(action);
+            }
+            row = row.child(info).child(icon);
+        } else {
+            row = row.child(icon).child(info);
+            for action in actions {
+                row = row.child(action);
+            }
+        }
 
         let mut out = rect().width(Size::fill()).spacing(4.).child(row);
         if let Some((ok, message)) = status.read().clone() {
@@ -1633,6 +1892,8 @@ impl Component for ProviderKeyRow {
                     .text(message)
                     .font_size(11.)
                     .color(if ok { p.muted } else { p.danger_text })
+                    .text_align(align)
+                    .width(Size::fill())
                     .padding(Gaps::new(0., 6., 2., 6.)),
             );
         }
@@ -1662,20 +1923,22 @@ fn add_key_app_view(target: ProviderConfig) -> Rect {
     let config = { rx.borrow().clone() };
     let p = palette(config.theme);
     let lang = resolve(config.language);
+    let rtl = is_rtl(lang);
+    let align = align_for(lang);
     let font = ui_font(lang);
     let provider_label = target.label.clone();
     let provider_id = target.id.clone();
     let protocol = target.protocol;
-    let mut title = use_state(String::new);
-    let mut key_input = use_state(String::new);
-    let mut base_url = use_state(|| target.base_url.clone());
-    let mut model = use_state(|| target.model.clone());
-    let mut status = use_state(|| None::<(bool, String)>);
+    let title = use_state(String::new);
+    let key_input = use_state(String::new);
+    let base_url = use_state(|| target.base_url.clone());
+    let model = use_state(|| target.model.clone());
+    let status = use_state(|| None::<(bool, String)>);
     let mut save_status = status;
-    let mut save_title = title;
-    let mut save_key = key_input;
-    let mut save_base = base_url;
-    let mut save_model = model;
+    let save_title = title;
+    let save_key = key_input;
+    let save_base = base_url;
+    let save_model = model;
     let window_id = Platform::window_id();
     let close_window_id = window_id;
 
@@ -1699,7 +1962,9 @@ fn add_key_app_view(target: ProviderConfig) -> Rect {
                         ))
                         .font_size(19.)
                         .font_weight(FontWeight::BOLD)
-                        .color(p.text),
+                        .color(p.text)
+                        .text_align(align)
+                        .width(Size::fill()),
                 )
                 .child(
                     label()
@@ -1716,10 +1981,12 @@ fn add_key_app_view(target: ProviderConfig) -> Rect {
                         ))
                         .font_family("Menlo")
                         .font_size(9.5)
-                        .color(p.faint),
+                        .color(p.faint)
+                        .text_align(align)
+                        .width(Size::fill()),
                 ),
         )
-        .child(field_label(tr(lang, "Title", "عنوان", "العنوان", "标题"), p))
+        .child(field_label(tr(lang, "Title", "عنوان", "العنوان", "标题"), p, lang))
         .child(settings_input(
             title,
             tr(
@@ -1732,7 +1999,7 @@ fn add_key_app_view(target: ProviderConfig) -> Rect {
             p,
             lang,
         ))
-        .child(field_label("API key", p))
+        .child(field_label("API key", p, lang))
         .child(
             settings_input(
                 key_input,
@@ -1748,10 +2015,10 @@ fn add_key_app_view(target: ProviderConfig) -> Rect {
             )
             .mode(InputMode::new_password()),
         )
-        .child(field_label("Base URL", p))
-        .child(settings_input(base_url, "https://…", p, lang))
-        .child(field_label(tr(lang, "Model", "مدل", "النموذج", "模型"), p))
-        .child(settings_input(model, "model id", p, lang))
+        .child(field_label("Base URL", p, lang))
+        .child(settings_input(base_url, "https://…", p, lang).text_align(TextAlign::Left))
+        .child(field_label(tr(lang, "Model", "مدل", "النموذج", "模型"), p, lang))
+        .child(settings_input(model, "model id", p, lang).text_align(TextAlign::Left))
         .child(
             label()
                 .text(tr(
@@ -1764,7 +2031,8 @@ fn add_key_app_view(target: ProviderConfig) -> Rect {
                 .font_family(font)
                 .font_size(11.5)
                 .color(p.muted)
-                .max_width(Size::px(500.)),
+                .text_align(align)
+                .width(Size::fill()),
         )
         .maybe(status.read().is_some(), |el| {
             let msg = status.read().clone().unwrap_or((true, String::new()));
@@ -1773,17 +2041,17 @@ fn add_key_app_view(target: ProviderConfig) -> Rect {
                     .text(msg.1)
                     .font_family(font)
                     .font_size(11.5)
-                    .color(p.danger_text),
+                    .color(p.danger_text)
+                    .text_align(align)
+                    .width(Size::fill()),
             )
         })
         .child(rect().width(Size::fill()).height(Size::px(6.)))
-        .child(
-            rect()
-                .horizontal()
-                .width(Size::fill())
-                .main_align(Alignment::End)
-                .spacing(8.)
-                .child(action_button(
+        .child(action_row(
+            rtl,
+            8.,
+            vec![
+                action_button(
                     tr(lang, "Cancel", "انصراف", "إلغاء", "取消"),
                     false,
                     p,
@@ -1791,8 +2059,8 @@ fn add_key_app_view(target: ProviderConfig) -> Rect {
                         ADD_KEY_OPEN.store(false, Ordering::SeqCst);
                         Platform::get().close_window(close_window_id);
                     },
-                ))
-                .child(action_button(
+                ),
+                action_button(
                     tr(lang, "Save", "ذخیره", "حفظ", "保存"),
                     true,
                     p,
@@ -1859,51 +2127,26 @@ fn add_key_app_view(target: ProviderConfig) -> Rect {
                             Err(err) => save_status.set(Some((false, err))),
                         }
                     },
-                )),
-        )
+                ),
+            ],
+        ))
 }
 
 // --- Voice --------------------------------------------------------------------
-
-fn engine_label(engine: VoiceEngine, lang: Lang) -> &'static str {
-    match engine {
-        VoiceEngine::Auto => tr(lang, "Auto", "خودکار", "تلقائي", "自动"),
-        VoiceEngine::Apple => tr(
-            lang,
-            "Apple Speech",
-            "Apple Speech",
-            "Apple Speech",
-            "Apple Speech",
-        ),
-        VoiceEngine::Cloud => tr(lang, "Cloud", "ابر", "سحابي", "云端"),
-        VoiceEngine::Local => tr(
-            lang,
-            "Local · Nemotron Farsi",
-            "محلی · Nemotron فارسی",
-            "محلي · Nemotron فارسي",
-            "本地 · Nemotron Farsi",
-        ),
-    }
-}
 
 fn radio_dot(selected: bool, p: Palette) -> Rect {
     rect()
         .width(Size::px(17.))
         .height(Size::px(17.))
         .corner_radius(9.)
-        .background(p.surface)
-        .border(
-            Border::new()
-                .width(1.5)
-                .fill(if selected { p.accent } else { p.border }),
-        )
+        .background(if selected { p.accent } else { p.surface_3 })
         .center()
         .maybe_child(selected.then(|| {
             rect()
-                .width(Size::px(8.))
-                .height(Size::px(8.))
+                .width(Size::px(7.))
+                .height(Size::px(7.))
                 .corner_radius(4.)
-                .background(p.accent)
+                .background(p.surface)
                 .into_element()
         }))
 }
@@ -1920,61 +2163,69 @@ fn voice_builtin_row(
     lang: Lang,
     on_press: impl FnMut(Event<PressEventData>) + 'static,
 ) -> Rect {
+    let rtl = is_rtl(lang);
     let align = align_for(lang);
-    rect()
+    let content = rect()
+        .width(Size::flex(1.))
+        .min_width(Size::px(0.))
+        .spacing(2.)
+        .child(
+            label()
+                .text(title.to_owned())
+                .font_size(13.5)
+                .font_weight(FontWeight::BOLD)
+                .color(p.text)
+                .text_align(align)
+                .width(Size::fill()),
+        )
+        .child(
+            label()
+                .text(subtitle.to_owned())
+                .font_size(11.5)
+                .color(p.muted)
+                .text_align(align)
+                .width(Size::fill()),
+        )
+        .child(
+            label()
+                .text(meta.to_owned())
+                .font_family(if rtl { ui_font(lang) } else { "Menlo" })
+                .font_size(9.5)
+                .color(if meta_ok { p.success } else { p.faint })
+                .text_align(align)
+                .width(Size::fill()),
+        )
+        .into_element();
+    let action = if selected {
+        label()
+            .text(tr(lang, "SELECTED", "انتخاب‌شده", "محدّد", "已选").to_ascii_uppercase())
+            .font_family("Menlo")
+            .font_size(9.)
+            .color(p.accent_text)
+            .into_element()
+    } else {
+        action_button(
+            tr(lang, "Use", "استفاده", "استخدام", "使用"),
+            false,
+            p,
+            on_press,
+        )
+        .into_element()
+    };
+    let dot = radio_dot(selected, p).into_element();
+    let mut row = rect()
         .horizontal()
         .width(Size::fill())
         .content(Content::Flex)
         .padding(Gaps::new(12., 14., 12., 14.))
         .spacing(11.)
-        .cross_align(Alignment::Center)
-        .child(radio_dot(selected, p))
-        .child(
-            rect()
-                .width(Size::flex(1.))
-                .min_width(Size::px(0.))
-                .spacing(2.)
-                .child(
-                    label()
-                        .text(title.to_owned())
-                        .font_size(13.5)
-                        .font_weight(FontWeight::BOLD)
-                        .color(p.text)
-                        .text_align(align),
-                )
-                .child(
-                    label()
-                        .text(subtitle.to_owned())
-                        .font_size(11.5)
-                        .color(p.muted)
-                        .text_align(align),
-                )
-                .child(
-                    label()
-                        .text(meta.to_owned())
-                        .font_family("Menlo")
-                        .font_size(9.5)
-                        .color(if meta_ok { p.success } else { p.faint })
-                        .text_align(align),
-                ),
-        )
-        .child(if selected {
-            label()
-                .text(tr(lang, "SELECTED", "انتخاب‌شده", "محدّد", "已选").to_ascii_uppercase())
-                .font_family("Menlo")
-                .font_size(9.)
-                .color(p.accent_text)
-                .into_element()
-        } else {
-            action_button(
-                tr(lang, "Use", "استفاده", "استخدام", "使用"),
-                false,
-                p,
-                on_press,
-            )
-            .into_element()
-        })
-        .key(id)
+        .cross_align(Alignment::Center);
+    if rtl {
+        row = row.child(action).child(content).child(dot);
+    } else {
+        row = row.child(dot).child(content).child(action);
+    }
+    row.key(id)
 }
 
 fn thin_rule(p: Palette) -> Rect {
@@ -2000,113 +2251,124 @@ impl Component for VoiceModelRow {
     fn render(&self) -> impl IntoElement {
         let p = self.p;
         let lang = self.lang;
+        let rtl = is_rtl(lang);
+        let align = align_for(lang);
         let model = voice_models::spec(self.id).expect("voice model spec");
-        let mut busy = use_state(|| false);
-        let mut message = use_state(|| None::<(bool, String)>);
+        let busy = use_state(|| false);
+        let message = use_state(|| None::<(bool, String)>);
         let mut revision = self.revision;
         let busy_now = *busy.read();
-
-        // Install
-        let install_id = self.id;
-        let mut install_busy = busy;
-        let mut install_msg = message;
-        // Remove
-        let remove_id = self.id;
-        let mut remove_busy = busy;
-        let mut remove_msg = message;
-        // Use
-        let use_id = self.id;
         let output = self.output;
 
-        let mut row = rect()
+        let dot = radio_dot(self.selected, p).into_element();
+
+        // Title row: badges sit on the trailing side in LTR and are mirrored
+        // in RTL so long titles wrap/truncate instead of overlapping them.
+        let mut badges: Vec<Element> = Vec::new();
+        if self.selected {
+            badges.push(
+                label()
+                    .text(
+                        if output {
+                            tr(lang, "ON", "روشن", "مفعّل", "开")
+                        } else {
+                            tr(lang, "SELECTED", "انتخاب‌شده", "محدّد", "已选")
+                        }
+                        .to_ascii_uppercase(),
+                    )
+                    .font_family("Menlo")
+                    .font_size(9.)
+                    .color(p.accent_text)
+                    .into_element(),
+            );
+        } else if self.installed {
+            badges.push(
+                label()
+                    .text(tr(lang, "INSTALLED", "نصب‌شده", "مثبّت", "已安装").to_ascii_uppercase())
+                    .font_family("Menlo")
+                    .font_size(9.)
+                    .color(p.success)
+                    .into_element(),
+            );
+        }
+        let title_label = label()
+            .text(model.title.to_owned())
+            .font_size(13.5)
+            .font_weight(FontWeight::BOLD)
+            .color(p.text)
+            .text_align(align)
+            .into_element();
+        let mut title_row = rect()
             .horizontal()
             .width(Size::fill())
             .content(Content::Flex)
-            .padding(Gaps::new(12., 14., 12., 14.))
-            .spacing(11.)
-            .cross_align(Alignment::Center)
-            .child(radio_dot(self.selected, p))
+            .spacing(7.)
+            .cross_align(Alignment::Center);
+        // Group the title and its badges against the reading edge: right in
+        // RTL, left in LTR. A flexible spacer absorbs the remaining width.
+        if rtl {
+            title_row = title_row.child(rect().width(Size::flex(1.)));
+            for badge in badges.into_iter().rev() {
+                title_row = title_row.child(badge);
+            }
+            title_row = title_row.child(title_label);
+        } else {
+            title_row = title_row.child(title_label);
+            for badge in badges {
+                title_row = title_row.child(badge);
+            }
+            title_row = title_row.child(rect().width(Size::flex(1.)));
+        }
+        let content = rect()
+            .width(Size::flex(1.))
+            .min_width(Size::px(0.))
+            .spacing(2.)
+            .child(title_row)
             .child(
-                rect()
-                    .width(Size::flex(1.))
-                    .min_width(Size::px(0.))
-                    .spacing(2.)
-                    .child(
-                        rect()
-                            .horizontal()
-                            .spacing(7.)
-                            .cross_align(Alignment::Center)
-                            .child(
-                                label()
-                                    .text(model.title.to_owned())
-                                    .font_size(13.5)
-                                    .font_weight(FontWeight::BOLD)
-                                    .color(p.text),
-                            )
-                            .maybe(self.selected, |el| {
-                                el.child(
-                                    label()
-                                        .text(
-                                            if self.output {
-                                                tr(lang, "ON", "روشن", "مفعّل", "开")
-                                            } else {
-                                                tr(lang, "SELECTED", "انتخاب‌شده", "محدّد", "已选")
-                                            }
-                                            .to_ascii_uppercase(),
-                                        )
-                                        .font_family("Menlo")
-                                        .font_size(9.)
-                                        .color(p.accent_text),
-                                )
-                            })
-                            .maybe(self.installed && !self.selected, |el| {
-                                el.child(
-                                    label()
-                                        .text(
-                                            tr(lang, "INSTALLED", "نصب‌شده", "مثبّت", "已安装")
-                                                .to_ascii_uppercase(),
-                                        )
-                                        .font_family("Menlo")
-                                        .font_size(9.)
-                                        .color(p.success),
-                                )
-                            }),
-                    )
-                    .child(
-                        label()
-                            .text(model.subtitle.to_owned())
-                            .font_size(11.5)
-                            .color(p.muted)
-                            .text_align(align_for(lang)),
-                    )
-                    .child(
-                        label()
-                            .text(format!("{} · {}", model.size_label, model.license))
-                            .font_family("Menlo")
-                            .font_size(9.5)
-                            .color(p.faint)
-                            .text_align(align_for(lang)),
-                    ),
-            );
+                label()
+                    .text(model.subtitle.to_owned())
+                    .font_size(11.5)
+                    .color(p.muted)
+                    .text_align(align)
+                    .width(Size::fill()),
+            )
+            .child(
+                label()
+                    .text(format!("{} · {}", model.size_label, model.license))
+                    .font_family(if rtl { ui_font(lang) } else { "Menlo" })
+                    .font_size(9.5)
+                    .color(p.faint)
+                    .text_align(align)
+                    .width(Size::fill()),
+            )
+            .into_element();
 
+        let mut actions: Vec<Element> = Vec::new();
         if self.installed {
             if !self.selected {
-                row = row.child(action_button(
-                    tr(lang, "Use", "استفاده", "استخدام", "使用"),
-                    false,
-                    p,
-                    move |_| {
-                        config_store::update(move |cfg| {
-                            if output {
-                                cfg.voice.tts_model = use_id.to_owned();
-                            } else {
-                                cfg.voice.input_model = use_id.to_owned();
-                            }
-                        });
-                    },
-                ));
+                let use_id = self.id;
+                actions.push(
+                    action_button(
+                        tr(lang, "Use", "استفاده", "استخدام", "使用"),
+                        false,
+                        p,
+                        move |_| {
+                            config_store::update(move |cfg| {
+                                if output {
+                                    cfg.voice.tts_model = use_id.to_owned();
+                                } else {
+                                    cfg.voice.input_model = use_id.to_owned();
+                                }
+                            });
+                        },
+                    )
+                    .into_element(),
+                );
             }
-            row = row.child(
+            let remove_id = self.id;
+            let mut remove_busy = busy;
+            let mut remove_msg = message;
+            actions.push(
                 Button::new()
                     .flat()
                     .background(alpha(p.surface, 0))
@@ -2119,7 +2381,6 @@ impl Component for VoiceModelRow {
                     .enabled(!busy_now)
                     .on_press(move |_| {
                         let id = remove_id;
-                        let remove_output = output;
                         remove_busy.set(true);
                         remove_msg.set(None);
                         spawn_in_window(async move {
@@ -2128,7 +2389,7 @@ impl Component for VoiceModelRow {
                             match res {
                                 Ok(()) => {
                                     config_store::update(move |cfg| {
-                                        if remove_output {
+                                        if output {
                                             if cfg.voice.tts_model == id {
                                                 cfg.voice.tts_model.clear();
                                             }
@@ -2147,9 +2408,13 @@ impl Component for VoiceModelRow {
                         icons::TRASH,
                         13.,
                         if busy_now { p.faint } else { p.muted },
-                    )),
+                    ))
+                    .into_element(),
             );
         } else {
+            let install_id = self.id;
+            let mut install_busy = busy;
+            let mut install_msg = message;
             let label_text = if busy_now {
                 tr(
                     lang,
@@ -2162,7 +2427,7 @@ impl Component for VoiceModelRow {
             } else {
                 tr(lang, "Install", "نصب", "تثبيت", "安装").to_owned()
             };
-            row = row.child(
+            actions.push(
                 Button::new()
                     .flat()
                     .background(if busy_now {
@@ -2176,7 +2441,7 @@ impl Component for VoiceModelRow {
                         alpha(p.accent_hover, 255)
                     })
                     .border_fill(if busy_now {
-                        alpha(p.border, 255)
+                        alpha(p.surface_2, 255)
                     } else {
                         alpha(p.accent, 255)
                     })
@@ -2188,25 +2453,15 @@ impl Component for VoiceModelRow {
                         if *install_busy.read() {
                             return;
                         }
-                        let id = install_id;
-                        let install_output = output;
                         install_busy.set(true);
                         install_msg.set(None);
                         spawn_in_window(async move {
-                            let res = voice_models::install_model(id).await;
+                            let res = voice_models::install_model(install_id).await;
                             install_busy.set(false);
                             match res {
                                 Ok(()) => {
-                                    // First install of a speech model becomes the active one when
-                                    // nothing local/built-in was explicitly chosen yet.
-                                    if !install_output {
-                                        config_store::update(move |cfg| {
-                                            let current = cfg.voice.input_model.trim();
-                                            if current.is_empty() || current == "auto" {
-                                                cfg.voice.input_model = id.to_owned();
-                                            }
-                                        });
-                                    }
+                                    // Installing must not silently switch the
+                                    // selected model. The row now offers Use.
                                     let next = revision.read().wrapping_add(1);
                                     revision.set(next);
                                 }
@@ -2220,8 +2475,28 @@ impl Component for VoiceModelRow {
                             .font_size(12.)
                             .font_weight(FontWeight::MEDIUM)
                             .color(if busy_now { p.muted } else { p.on_accent }),
-                    ),
+                    )
+                    .into_element(),
             );
+        }
+
+        let mut row = rect()
+            .horizontal()
+            .width(Size::fill())
+            .content(Content::Flex)
+            .padding(Gaps::new(12., 14., 12., 14.))
+            .spacing(11.)
+            .cross_align(Alignment::Center);
+        if rtl {
+            for action in actions.into_iter().rev() {
+                row = row.child(action);
+            }
+            row = row.child(content).child(dot);
+        } else {
+            row = row.child(dot).child(content);
+            for action in actions {
+                row = row.child(action);
+            }
         }
 
         let mut out = rect().width(Size::fill()).spacing(0.).child(row);
@@ -2242,7 +2517,9 @@ impl Component for VoiceModelRow {
                     .font_family(ui_font(lang))
                     .font_size(11.)
                     .color(p.muted)
-                    .padding(Gaps::new(0., 14., 10., 44.)),
+                    .text_align(align)
+                    .width(Size::fill())
+                    .padding(Gaps::new(0., 14., 10., 14.)),
             );
         }
         if let Some((ok, text)) = message.read().clone() {
@@ -2252,7 +2529,9 @@ impl Component for VoiceModelRow {
                     .font_family(ui_font(lang))
                     .font_size(11.)
                     .color(if ok { p.success } else { p.danger_text })
-                    .padding(Gaps::new(0., 14., 10., 44.)),
+                    .text_align(align)
+                    .width(Size::fill())
+                    .padding(Gaps::new(0., 14., 10., 14.)),
             );
         }
         out
@@ -2260,7 +2539,9 @@ impl Component for VoiceModelRow {
 }
 
 fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
-    let mut revision = use_state(|| 0u32);
+    let rtl = is_rtl(lang);
+    let align = align_for(lang);
+    let revision = use_state(|| 0u32);
     let _revision_value = *revision.read();
     let mut status =
         use_state(|| sidecars::system_status().unwrap_or_else(|_| json!({"error": "unavailable"})));
@@ -2333,19 +2614,14 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             "需要在“模型”里添加 OpenAI 兼容密钥",
         )
     };
-    let mut auto_model = selected_model == "auto";
-    let mut apple_model = selected_model == "apple";
-    let mut cloud_model = selected_model == "cloud";
+
     let select_auto = move |_: Event<PressEventData>| {
-        auto_model = auto_model;
         config_store::update(|cfg| cfg.voice.input_model = "auto".to_owned());
     };
     let select_apple = move |_: Event<PressEventData>| {
-        apple_model = apple_model;
         config_store::update(|cfg| cfg.voice.input_model = "apple".to_owned());
     };
     let select_cloud = move |_: Event<PressEventData>| {
-        cloud_model = cloud_model;
         config_store::update(|cfg| cfg.voice.input_model = "cloud".to_owned());
     };
 
@@ -2359,10 +2635,10 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             tr(lang, "Automatic", "خودکار", "تلقائي", "自动"),
             tr(
                 lang,
-                "Apple Speech when the language is supported; otherwise the first installed local model.",
-                "Apple Speech وقتی زبان پشتیبانی شود؛ در غیر این صورت اولین مدل محلی نصب‌شده.",
-                "Apple Speech عندما تكون اللغة مدعومة؛ وإلا فأول نموذج محلي مثبّت.",
-                "语言受支持时用 Apple Speech，否则使用第一个已安装的本地模型。",
+                "Picks the best installed local model first: Whisper Large v3 Turbo for multilingual/auto, Shenava for Persian, Apple Speech only as a fallback. Installing a model no longer switches to it silently.",
+                "اول بهترین مدل محلی نصب‌شده را انتخاب می‌کند: Whisper Large v3 Turbo برای چندزبانه/خودکار، Shenava برای فارسی، و Apple Speech فقط به‌عنوان جایگزین. نصب مدل دیگر انتخاب را خودکار عوض نمی‌کند.",
+                "يختار أفضل نموذج محلي مثبّت أولًا: Whisper Large v3 Turbo للمتعدد/التلقائي، Shenava للفارسية، وApple Speech كبديل فقط. تثبيت نموذج لم يعد يغيّر الاختيار تلقائيًا.",
+                "优先使用已安装的最佳本地模型：多语言/自动用 Whisper Large v3 Turbo，波斯语用 Shenava，Apple Speech 仅作后备。安装模型后不会再自动切换。",
             ),
             tr(lang, "No download needed", "بدون نیاز به دانلود", "لا حاجة للتنزيل", "无需下载"),
             true,
@@ -2377,10 +2653,10 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             "Apple Speech",
             tr(
                 lang,
-                "Built into macOS; on-device recognition for supported locales.",
-                "داخل macOS؛ تشخیص روی دستگاه برای زبان‌های پشتیبانی‌شده.",
-                "مدمج في macOS؛ تعرّف على الجهاز للغات المدعومة.",
-                "macOS 内置；对受支持的语言在本机识别。",
+                "Built into macOS; on-device recognition for supported locales. Not available for Persian on this Mac.",
+                "داخل macOS؛ تشخیص روی دستگاه برای زبان‌های پشتیبانی‌شده. برای فارسی روی این مک موجود نیست.",
+                "مدمج في macOS؛ تعرّف على الجهاز للغات المدعومة. غير متوفر للفارسية على هذا الـ Mac.",
+                "macOS 内置；对受支持的语言在本机识别。这台 Mac 不支持波斯语。",
             ),
             apple_meta,
             apple_supported,
@@ -2446,7 +2722,50 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
         );
     }
 
-    let align = align_for(lang);
+    let language_buttons = [
+        ("auto", tr(lang, "Auto", "خودکار", "تلقائي", "自动")),
+        ("fa-IR", "فارسی"),
+        ("en-US", "English"),
+        ("ar-SA", "العربية"),
+        ("zh-CN", "中文"),
+    ]
+    .into_iter()
+    .map(|(value, title)| {
+        let selected = language == value;
+        let value = value.to_owned();
+        pill_button(title, selected, p, move |_| {
+            let value = value.clone();
+            config_store::update(move |cfg| cfg.voice.language = value.clone());
+        })
+    })
+    .collect::<Vec<_>>();
+
+    let language_title = card_title(
+        tr(
+            lang,
+            "Spoken language",
+            "زبان گفتار",
+            "لغة الكلام",
+            "口语语言",
+        ),
+        p,
+        lang,
+    )
+    .into_element();
+
+    let notes_title = card_title(
+        tr(
+            lang,
+            "Model notes",
+            "نکته‌های مدل‌ها",
+            "ملاحظات النماذج",
+            "模型说明",
+        ),
+        p,
+        lang,
+    )
+    .into_element();
+
     rect()
         .spacing(14.)
         .child(section_header(
@@ -2463,44 +2782,19 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
         ))
         .child(
             card(p)
-                .child(
-                    rect()
-                        .horizontal()
-                        .width(Size::fill())
-                        .main_align(Alignment::SpaceBetween)
-                        .cross_align(Alignment::Center)
-                        .child(card_title(
-                            tr(lang, "Spoken language", "زبان گفتار", "لغة الكلام", "口语语言"),
-                            p,
-                        ))
-                        .child(
-                            segmented_track(p).children(
-                                [
-                                    ("auto", tr(lang, "Auto", "خودکار", "تلقائي", "自动")),
-                                    ("fa-IR", "فارسی"),
-                                    ("en-US", "English"),
-                                ]
-                                .into_iter()
-                                .map(|(value, title)| {
-                                    let selected = language == value;
-                                    let value = value.to_owned();
-                                    pill_button(title, selected, p, move |_| {
-                                        let value = value.clone();
-                                        config_store::update(move |cfg| {
-                                            cfg.voice.language = value.clone()
-                                        });
-                                    })
-                                }),
-                            ),
-                        ),
-                )
+                .child(split_row(
+                    rtl,
+                    10.,
+                    language_title,
+                    segmented_choice(rtl, p, language_buttons).into_element(),
+                ))
                 .child(card_note(
                     tr(
                         lang,
-                        "The transcript lands in the composer and is not sent automatically; click the mic again to cancel recording.",
-                        "متن گفتار داخل ورودی می‌آید و خودکار ارسال نمی‌شود؛ برای لغو ضبط دوباره روی میکروفون بزن.",
-                        "يظهر النص في مربع الإدخال ولا يُرسل تلقائيًا؛ اضغط الميكروفون مجددًا لإلغاء التسجيل.",
-                        "转写会放进输入框，不会自动发送；再次点麦克风可取消录音。",
+                        "Auto lets the installed local model detect Persian, Arabic, Chinese, or English. The transcript lands in the composer and is not sent automatically; click the mic again to cancel recording.",
+                        "حالت خودکار اجازه می‌دهد مدل محلی نصب‌شده فارسی، عربی، چینی یا انگلیسی را تشخیص دهد. متن گفتار داخل ورودی می‌آید و خودکار ارسال نمی‌شود؛ برای لغو ضبط دوباره روی میکروفون بزن.",
+                        "يسمح التلقائي للنموذج المحلي المثبّت بتمييز الفارسية والعربية والصينية والإنجليزية. يظهر النص في مربع الإدخال ولا يُرسل تلقائيًا؛ اضغط الميكروفون مجددًا لإلغاء التسجيل.",
+                        "“自动”会让已安装的本地模型识别波斯语、阿拉伯语、中文或英语。转写会放进输入框，不会自动发送；再次点麦克风可取消录音。",
                     ),
                     p,
                     lang,
@@ -2508,40 +2802,58 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
         )
         .child(
             rect()
+                .width(Size::fill())
                 .spacing(4.)
                 .child(
                     rect()
+                        .width(Size::fill())
                         .padding(Gaps::new(0., 3., 4., 3.))
                         .child(
                             label()
-                                .text(tr(lang, "SPEECH-TO-TEXT MODELS", "مدل‌های گفتار به متن", "نماذج تحويل الكلام إلى نص", "语音转文字模型")
-                                    .to_ascii_uppercase())
-                                .font_family("Menlo")
+                                .text(
+                                    tr(
+                                        lang,
+                                        "SPEECH-TO-TEXT MODELS",
+                                        "مدل‌های گفتار به متن",
+                                        "نماذج تحويل الكلام إلى نص",
+                                        "语音转文字模型",
+                                    )
+                                    .to_ascii_uppercase(),
+                                )
+                                .font_family(if rtl { ui_font(lang) } else { "Menlo" })
                                 .font_size(9.5)
-                                .color(p.faint),
+                                .color(p.faint)
+                                .text_align(align)
+                                .width(Size::fill()),
                         ),
                 )
                 .child(list),
         )
         .child(
             rect()
+                .width(Size::fill())
                 .spacing(4.)
                 .child(
                     rect()
+                        .width(Size::fill())
                         .padding(Gaps::new(0., 3., 4., 3.))
                         .child(
                             label()
-                                .text(tr(
-                                    lang,
-                                    "SPEECH OUTPUT · TEXT-TO-SPEECH",
-                                    "خروجی صدا · متن به گفتار",
-                                    "إخراج الصوت · تحويل النص إلى كلام",
-                                    "语音输出 · 文字转语音",
+                                .text(
+                                    tr(
+                                        lang,
+                                        "SPEECH OUTPUT · TEXT-TO-SPEECH",
+                                        "خروجی صدا · متن به گفتار",
+                                        "إخراج الصوت · تحويل النص إلى كلام",
+                                        "语音输出 · 文字转语音",
+                                    )
+                                    .to_ascii_uppercase(),
                                 )
-                                .to_ascii_uppercase())
-                                .font_family("Menlo")
+                                .font_family(if rtl { ui_font(lang) } else { "Menlo" })
                                 .font_size(9.5)
-                                .color(p.faint),
+                                .color(p.faint)
+                                .text_align(align)
+                                .width(Size::fill()),
                         ),
                 )
                 .child(tts_list),
@@ -2559,34 +2871,30 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
         ))
         .child(
             card(p)
-                .child(
-                    rect()
-                        .horizontal()
-                        .width(Size::fill())
-                        .main_align(Alignment::SpaceBetween)
-                        .cross_align(Alignment::Center)
-                        .child(card_title(
-                            tr(lang, "Model notes", "نکته‌های مدل‌ها", "ملاحظات النماذج", "模型说明"),
-                            p,
-                        ))
-                        .child(action_button(
-                            tr(lang, "Refresh", "به‌روزرسانی", "تحديث", "刷新"),
-                            false,
-                            p,
-                            move |_| {
-                                status.set(
-                                    sidecars::system_status().unwrap_or_else(|err| json!({"error": err})),
-                                );
-                            },
-                        )),
-                )
+                .child(split_row(
+                    rtl,
+                    8.,
+                    notes_title,
+                    action_button(
+                        tr(lang, "Refresh", "به‌روزرسانی", "تحديث", "刷新"),
+                        false,
+                        p,
+                        move |_| {
+                            status.set(
+                                sidecars::system_status()
+                                    .unwrap_or_else(|err| json!({"error": err})),
+                            );
+                        },
+                    )
+                    .into_element(),
+                ))
                 .child(card_note(
                     tr(
                         lang,
-                        "Apple Speech ships with macOS. Shenava Koochik (Apache-2.0), Whisper Small (MIT), Nemotron Farsi (Mehdi Allahyari; Apache-2.0 training repo, NVIDIA base terms) and آوا/tiny-ava (code Apache-2.0, weights CC BY 4.0) download only when you press Install with uv and run entirely on this Mac. Removing a model deletes its files from Application Support/AlterC/models.",
-                        "Apple Speech همراه macOS است. Shenava Koochik (‏Apache-2.0)، Whisper Small (‏MIT) و Nemotron Farsi (مهدی اللهیاری؛ ریپوی آموزشی Apache-2.0 با شرایط مدل پایهٔ NVIDIA) فقط وقتی Install را بزنی با uv دانلود می‌شوند و کاملاً روی همین مک اجرا می‌شوند. حذف مدل فایل‌هایش را از Application Support/AlterC/models پاک می‌کند.",
-                        "Apple Speech مدمج في macOS. تُنزَّل Shenava Koochik (Apache-2.0) وWhisper Small (MIT) وNemotron Farsi (Mehdi Allahyari؛ مستودع Apache-2.0 وشروط قاعدة NVIDIA) فقط عند الضغط على Install عبر uv وتعمل كليًا على هذا الـ Mac. حذف النموذج يمسح ملفاته من Application Support/AlterC/models.",
-                        "Apple Speech 随 macOS 提供。Shenava Koochik（Apache-2.0）、Whisper Small（MIT）和 Nemotron Farsi（Mehdi Allahyari；训练仓库 Apache-2.0，底层 NVIDIA 条款）只在你点“安装”后通过 uv 下载，并完全在本机运行。移除模型会删除 Application Support/AlterC/models 里的文件。",
+                        "Apple Speech ships with macOS. Whisper Large v3 Turbo (MIT, ~464 MB, 99 languages including Persian, Arabic, Chinese, English), Whisper Small (MIT), Shenava Koochik (Apache-2.0), Nemotron Farsi (Mehdi Allahyari; Apache-2.0 training repo, NVIDIA base terms) and آوا/tiny-ava (code Apache-2.0, weights CC BY 4.0) download only when you press Install with uv and run on this Mac. Removing a model deletes its files from Application Support/AlterC/models.",
+                        "Apple Speech همراه macOS است. Whisper Large v3 Turbo (‏MIT، حدود ۴۶۴ مگابایت، ۹۹ زبان از جمله فارسی، عربی، چینی و انگلیسی)، Whisper Small (‏MIT)، Shenava Koochik (‏Apache-2.0)، Nemotron Farsi (مهدی اللهیاری؛ ریپوی آموزشی Apache-2.0 با شرایط مدل پایهٔ NVIDIA) و آوا/tiny-ava (کد Apache-2.0، وزن‌ها CC BY 4.0) فقط وقتی Install را بزنی با uv دانلود می‌شوند و روی همین مک اجرا می‌شوند. حذف مدل فایل‌هایش را از Application Support/AlterC/models پاک می‌کند.",
+                        "Apple Speech مدمج في macOS. تُنزَّل Whisper Large v3 Turbo (‏MIT، ‏~464MB، 99 لغة منها الفارسية والعربية والصينية والإنجليزية) وWhisper Small (‏MIT) وShenava Koochik (‏Apache-2.0) وNemotron Farsi (Mehdi Allahyari؛ مستودع Apache-2.0 وشروط قاعدة NVIDIA) وآوا/tiny-ava (كود Apache-2.0، أوزان CC BY 4.0) فقط عند الضغط على Install عبر uv وتعمل على هذا الـ Mac. حذف النموذج يمسح ملفاته من Application Support/AlterC/models.",
+                        "Apple Speech 随 macOS 提供。Whisper Large v3 Turbo（MIT，约 464 MB，支持波斯语、阿拉伯语、中文、英语等 99 种语言）、Whisper Small（MIT）、Shenava Koochik（Apache-2.0）、Nemotron Farsi（Mehdi Allahyari；训练仓库 Apache-2.0，底层 NVIDIA 条款）和 آوا/tiny-ava（代码 Apache-2.0，权重 CC BY 4.0）只在你点“安装”后通过 uv 下载，并在这台 Mac 上运行。移除模型会删除 Application Support/AlterC/models 里的文件。",
                     ),
                     p,
                     lang,
@@ -2604,46 +2912,65 @@ fn permission_row(
     lang: Lang,
     button: Button,
 ) -> Rect {
-    card(p).spacing(0.).child(
-        rect()
-            .horizontal()
-            .width(Size::fill())
-            .content(Content::Flex)
-            .main_align(Alignment::SpaceBetween)
-            .cross_align(Alignment::Center)
-            .spacing(8.)
-            .child(
-                rect()
-                    .horizontal()
-                    .spacing(9.)
-                    .cross_align(Alignment::Center)
-                    .width(Size::flex(1.))
-                    .min_width(Size::px(0.))
-                    .child(status_dot(ok, p))
-                    .child(
-                        label()
-                            .text(title)
-                            .font_family(ui_font(lang))
-                            .font_size(13.)
-                            .font_weight(FontWeight::BOLD)
-                            .color(p.text),
-                    )
-                    .child(
-                        label()
-                            .text(state_text)
-                            .font_family("Menlo")
-                            .font_size(10.)
-                            .color(if ok { p.success } else { p.danger_text }),
-                    ),
-            )
-            .child(button),
-    )
+    let rtl = is_rtl(lang);
+    let dot = status_dot(ok, p).into_element();
+    let title_label = label()
+        .text(title)
+        .font_family(ui_font(lang))
+        .font_size(13.)
+        .font_weight(FontWeight::BOLD)
+        .color(p.text)
+        .max_lines(1)
+        .into_element();
+    let state_label = label()
+        .text(state_text)
+        .font_family(if rtl { ui_font(lang) } else { "Menlo" })
+        .font_size(10.)
+        .color(if ok { p.success } else { p.danger_text })
+        .max_lines(1)
+        .into_element();
+    let mut info = rect()
+        .horizontal()
+        .content(Content::Flex)
+        .spacing(9.)
+        .cross_align(Alignment::Center)
+        .width(Size::flex(1.))
+        .min_width(Size::px(0.));
+    // Keep dot + title + state as one group on the reading edge instead of
+    // letting the flexible title push the state label next to the button.
+    if rtl {
+        info = info
+            .child(rect().width(Size::flex(1.)))
+            .child(state_label)
+            .child(title_label)
+            .child(dot);
+    } else {
+        info = info
+            .child(dot)
+            .child(title_label)
+            .child(state_label)
+            .child(rect().width(Size::flex(1.)));
+    }
+    let mut row = rect()
+        .horizontal()
+        .width(Size::fill())
+        .content(Content::Flex)
+        .cross_align(Alignment::Center)
+        .spacing(8.);
+    if rtl {
+        row = row.child(button).child(info);
+    } else {
+        row = row.child(info).child(button);
+    }
+    card(p).spacing(0.).child(row)
 }
 
 fn permissions_section(p: Palette, lang: Lang) -> Rect {
-    let mut status =
+    let rtl = is_rtl(lang);
+    let align = align_for(lang);
+    let status =
         use_state(|| sidecars::system_status().unwrap_or_else(|_| json!({"error": "unavailable"})));
-    let mut hint = use_state(|| None::<(bool, String)>);
+    let hint = use_state(|| None::<(bool, String)>);
     let mut status_for_focus = status;
     let window = Platform::get().current_window();
     let focused = *window.is_app_focused.read();
@@ -2838,7 +3165,7 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
     );
 
     let mut refresh_header = refresh;
-    let mut relaunch_click = |_: Event<PressEventData>| {
+    let relaunch_click = |_: Event<PressEventData>| {
         let _ = sidecars::relaunch_current_bundle();
     };
 
@@ -2858,10 +3185,7 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
         ))
         .child(
             rect()
-                .horizontal()
                 .width(Size::fill())
-                .main_align(Alignment::SpaceBetween)
-                .cross_align(Alignment::Center)
                 .spacing(8.)
                 .child(
                     label()
@@ -2875,49 +3199,44 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
                         .font_family(ui_font(lang))
                         .font_size(11.)
                         .color(p.faint)
-                        .width(Size::flex(1.)),
+                        .text_align(align)
+                        .width(Size::fill()),
                 )
-                .child(action_button(
-                    tr(lang, "Refresh", "به‌روزرسانی", "تحديث", "刷新"),
-                    false,
-                    p,
-                    move |_| refresh_header(),
-                ))
-                .child(action_button(
-                    tr(lang, "Relaunch AlterC", "اجرای مجدد AlterC", "إعادة تشغيل AlterC", "重启 AlterC"),
-                    true,
-                    p,
-                    move |e| relaunch_click(e),
+                .child(action_row(
+                    rtl,
+                    8.,
+                    vec![
+                        action_button(
+                            tr(lang, "Refresh", "به‌روزرسانی", "تحديث", "刷新"),
+                            false,
+                            p,
+                            move |_| refresh_header(),
+                        ),
+                        action_button(
+                            tr(lang, "Relaunch AlterC", "اجرای مجدد AlterC", "إعادة تشغيل AlterC", "重启 AlterC"),
+                            true,
+                            p,
+                            move |e| relaunch_click(e),
+                        ),
+                    ],
                 )),
         );
     if let Some((ok, text)) = hint.read().clone() {
         out = out.child(
             rect()
-                .horizontal()
                 .width(Size::fill())
                 .padding(Gaps::new(9., 12., 9., 12.))
                 .spacing(8.)
-                .cross_align(Alignment::Center)
                 .background(if ok { p.accent_soft } else { p.surface_2 })
-                .border(
-                    Border::new()
-                        .width(1.)
-                        .fill(if ok { p.accent } else { p.border }),
-                )
                 .corner_radius(squircle(9., 0.3))
-                .child(
-                    label()
-                        .text(if ok { "●" } else { "!" })
-                        .font_size(10.)
-                        .color(if ok { p.success } else { p.accent_text }),
-                )
                 .child(
                     label()
                         .text(text)
                         .font_family(ui_font(lang))
                         .font_size(11.5)
                         .color(p.text)
-                        .width(Size::flex(1.)),
+                        .text_align(align)
+                        .width(Size::fill()),
                 ),
         );
     }
@@ -2959,6 +3278,7 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
                 .child(card_title(
                     tr(lang, "Autonomy", "خودمختاری", "الاستقلالية", "自主执行"),
                     p,
+                    lang,
                 ))
                 .child(card_note(
                     tr(
@@ -2978,6 +3298,7 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
 // --- MCP ----------------------------------------------------------------------
 
 fn mcp_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
+    let rtl = is_rtl(lang);
     let enabled = config.mcp.enabled;
     let mut copied = use_state(|| false);
     let command_path = sidecars::mcp_binary_path()
@@ -3001,9 +3322,60 @@ fn mcp_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                 .text(line.to_owned())
                 .font_family("Menlo")
                 .font_size(11.)
-                .color(p.code_text),
+                .color(p.code_text)
+                .text_align(TextAlign::Left)
+                .width(Size::fill()),
         );
     }
+
+    let enable_content = rect()
+        .spacing(3.)
+        .child(card_title(
+            tr(
+                lang,
+                "Enable MCP server",
+                "فعال‌سازی سرور MCP",
+                "تفعيل خادم MCP",
+                "启用 MCP 服务",
+            ),
+            p,
+            lang,
+        ))
+        .child(card_note(
+            if enabled {
+                tr(
+                    lang,
+                    "Enabled — alterc-mcp answers initialize/tools/list/tools/call.",
+                    "فعال است — alterc-mcp به initialize/tools/list/tools/call جواب می‌دهد.",
+                    "مفعّل — يجيب alterc-mcp على initialize/tools/list/tools/call.",
+                    "已启用 — alterc-mcp 会响应 initialize/tools/list/tools/call。",
+                )
+            } else {
+                tr(
+                    lang,
+                    "Disabled — harnesses get a clear refusal until this is on.",
+                    "خاموش است — هارنس‌ها تا روشن‌شدن پاسخ رد روشن می‌گیرند.",
+                    "متوقف — تتلقى المنصّات رفضًا واضحًا حتى التفعيل.",
+                    "已关闭 — 代理框架会收到明确的拒绝。",
+                )
+            },
+            p,
+            lang,
+        ))
+        .into_element();
+
+    let harness_content = card_title(
+        tr(
+            lang,
+            "Harness configuration",
+            "پیکربندی هارنس",
+            "إعداد المنصّة",
+            "代理配置",
+        ),
+        p,
+        lang,
+    )
+    .into_element();
 
     rect()
         .spacing(14.)
@@ -3020,72 +3392,54 @@ fn mcp_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             lang,
         ))
         .child(
-            card(p)
-                .child(
-                    rect()
-                        .horizontal()
-                        .width(Size::fill())
-                        .main_align(Alignment::SpaceBetween)
-                        .cross_align(Alignment::Center)
-                        .child(
-                            rect()
-                                .spacing(3.)
-                                .child(card_title(tr(lang, "Enable MCP server", "فعال‌سازی سرور MCP", "تفعيل خادم MCP", "启用 MCP 服务"), p))
-                                .child(card_note(
-                                    if enabled {
-                                        tr(lang, "Enabled — alterc-mcp answers initialize/tools/list/tools/call.", "فعال است — alterc-mcp به initialize/tools/list/tools/call جواب می‌دهد.", "مفعّل — يجيب alterc-mcp على initialize/tools/list/tools/call.", "已启用 — alterc-mcp 会响应 initialize/tools/list/tools/call。")
-                                    } else {
-                                        tr(lang, "Disabled — harnesses get a clear refusal until this is on.", "خاموش است — هارنس‌ها تا روشن‌شدن پاسخ رد روشن می‌گیرند.", "متوقف — تتلقى المنصّات رفضًا واضحًا حتى التفعيل.", "已关闭 — 代理框架会收到明确的拒绝。")
-                                    },
-                                    p,
-                                    lang,
-                                )),
-                        )
-                        .child(pill_button(
-                            if enabled {
-                                tr(lang, "On", "روشن", "مفعّل", "开")
-                            } else {
-                                tr(lang, "Off", "خاموش", "متوقف", "关")
-                            },
-                            enabled,
-                            p,
-                            move |_| {
-                                config_store::update(move |cfg| cfg.mcp.enabled = !enabled);
-                            },
-                        )),
-                ),
+            card(p).child(split_row(
+                rtl,
+                10.,
+                enable_content,
+                pill_button(
+                    if enabled {
+                        tr(lang, "On", "روشن", "مفعّل", "开")
+                    } else {
+                        tr(lang, "Off", "خاموش", "متوقف", "关")
+                    },
+                    enabled,
+                    p,
+                    move |_| {
+                        config_store::update(move |cfg| cfg.mcp.enabled = !enabled);
+                    },
+                )
+                .into_element(),
+            )),
         )
         .child(
             card(p)
-                .child(
-                    rect()
-                        .horizontal()
-                        .width(Size::fill())
-                        .main_align(Alignment::SpaceBetween)
-                        .cross_align(Alignment::Center)
-                        .child(card_title(tr(lang, "Harness configuration", "پیکربندی هارنس", "إعداد المنصّة", "代理配置"), p))
-                        .child(action_button(
-                            if *copied.read() {
-                                tr(lang, "Copied", "کپی شد", "تم النسخ", "已复制")
-                            } else {
-                                tr(lang, "Copy JSON", "کپی JSON", "نسخ JSON", "复制 JSON")
-                            },
-                            false,
-                            p,
-                            move |_| {
-                                let _ = sidecars::copy_to_clipboard(&snippet_for_copy);
-                                copied.set(true);
-                            },
-                        )),
-                )
+                .child(split_row(
+                    rtl,
+                    8.,
+                    harness_content,
+                    action_button(
+                        if *copied.read() {
+                            tr(lang, "Copied", "کپی شد", "تم النسخ", "已复制")
+                        } else {
+                            tr(lang, "Copy JSON", "کپی JSON", "نسخ JSON", "复制 JSON")
+                        },
+                        false,
+                        p,
+                        move |_| {
+                            let _ = sidecars::copy_to_clipboard(&snippet_for_copy);
+                            copied.set(true);
+                        },
+                    )
+                    .into_element(),
+                ))
                 .child(snippet_box)
                 .child(card_note(
                     tr(
                         lang,
-                        "Tools: scan_window, ax_windows, app_launch, click_text, type_text, press_key, wait_text, open_url, list_recipes. The server runs on demand over stdio; nothing is exposed on a network port.",
-                        "ابزارها: scan_window، ax_windows، app_launch، click_text، type_text، press_key، wait_text، open_url، list_recipes. سرور به‌صورت on-demand روی stdio اجرا می‌شود و هیچ پورتی باز نیست.",
-                        "الأدوات: scan_window، ax_windows، app_launch، click_text، type_text، press_key، wait_text، open_url، list_recipes. يعمل الخادم عند الطلب عبر stdio؛ لا منفذ شبكي مفتوح.",
-                        "工具：scan_window、ax_windows、app_launch、click_text、type_text、press_key、wait_text、open_url、list_recipes。服务按需通过 stdio 运行，不开放任何网络端口。",
+                        "Tools: scan_window, ax_windows, app_launch, click_text, type_text, press_key, wait_text, open_url, open_settings, set_appearance, list_recipes. The server runs on demand over stdio; nothing is exposed on a network port.",
+                        "ابزارها: scan_window، ax_windows، app_launch، click_text، type_text، press_key، wait_text، open_url، open_settings، set_appearance، list_recipes. سرور به‌صورت on-demand روی stdio اجرا می‌شود و هیچ پورتی باز نیست.",
+                        "الأدوات: scan_window، ax_windows، app_launch، click_text، type_text، press_key، wait_text، open_url، open_settings، set_appearance، list_recipes. يعمل الخادم عند الطلب عبر stdio؛ لا منفذ شبكي مفتوح.",
+                        "工具：scan_window、ax_windows、app_launch、click_text、type_text、press_key、wait_text、open_url、open_settings、set_appearance、list_recipes。服务按需通过 stdio 运行，不开放任何网络端口。",
                     ),
                     p,
                     lang,
@@ -3096,146 +3450,354 @@ fn mcp_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
 // --- Privacy ------------------------------------------------------------------
 
 fn privacy_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
+    let rtl = is_rtl(lang);
+    let align = align_for(lang);
     let mut history_count = use_state(|| config_store::load_history().sessions.len());
+    let mut revision = use_state(|| 0u32);
+    let _rev = *revision.read();
     let save = config.privacy.save_history;
+    let show_logs = config.privacy.show_logs;
     let history = config_store::load_history();
-    let recent: Vec<String> = history
-        .sessions
-        .iter()
-        .rev()
-        .take(4)
-        .map(|s| format!("{} — {}", summarize_prompt(&s.prompt), s.summary))
-        .collect();
+    let sessions: Vec<config_store::HistorySession> = history.sessions.into_iter().rev().collect();
     let data_path = config_store::data_dir().to_string_lossy().into_owned();
 
-    let mut card_el = card(p)
-        .child(
-            rect()
-                .horizontal()
-                .width(Size::fill())
-                .main_align(Alignment::SpaceBetween)
-                .cross_align(Alignment::Center)
-                .child(
-                    rect()
-                        .spacing(3.)
-                        .child(card_title(tr(lang, "Save local session history", "ذخیرهٔ تاریخچهٔ محلی", "حفظ سجل الجلسات المحلي", "保存本地会话历史"), p))
-                        .child(card_note(
-                            tr(
-                                lang,
-                                "Stores prompts, assistant replies, and tool summaries locally. Nothing is uploaded.",
-                                "درخواست‌ها، پاسخ‌ها و خلاصهٔ ابزارها را محلی ذخیره می‌کند. چیزی آپلود نمی‌شود.",
-                                "يحفظ الطلبات وردود المساعد وملخصات الأدوات محليًا. لا يُرفع شيء.",
-                                "在本地保存提示、助手回复和工具摘要，不上传任何内容。",
-                            ),
-                            p,
-                            lang,
-                        )),
-                )
-                .child(pill_button(
-                    if save {
-                        tr(lang, "On", "روشن", "مفعّل", "开")
-                    } else {
-                        tr(lang, "Off", "خاموش", "متوقف", "关")
-                    },
-                    save,
-                    p,
-                    move |_| {
-                        config_store::update(move |cfg| cfg.privacy.save_history = !save);
-                    },
-                )),
+    let save_row = split_row(
+        rtl,
+        10.,
+        rect()
+            .spacing(3.)
+            .child(card_title(
+                tr(
+                    lang,
+                    "Save local session history",
+                    "ذخیرهٔ تاریخچهٔ محلی",
+                    "حفظ سجل الجلسات المحلي",
+                    "保存本地会话历史",
+                ),
+                p,
+                lang,
+            ))
+            .child(card_note(
+                tr(
+                    lang,
+                    "Stores prompts, replies, and tool logs locally. Nothing is uploaded.",
+                    "درخواست‌ها، پاسخ‌ها و لاگ ابزارها را محلی ذخیره می‌کند. چیزی آپلود نمی‌شود.",
+                    "يحفظ الطلبات والردود وسجلات الأدوات محليًا. لا يُرفع شيء.",
+                    "在本地保存提示、回复和工具日志，不上传任何内容。",
+                ),
+                p,
+                lang,
+            ))
+            .into_element(),
+        pill_button(
+            if save {
+                tr(lang, "On", "روشن", "مفعّل", "开")
+            } else {
+                tr(lang, "Off", "خاموش", "متوقف", "关")
+            },
+            save,
+            p,
+            move |_| {
+                config_store::update(move |cfg| cfg.privacy.save_history = !save);
+            },
         )
-        .child(
-            rect()
-                .horizontal()
-                .width(Size::fill())
-                .main_align(Alignment::SpaceBetween)
-                .cross_align(Alignment::Center)
-                .child(
-                    label()
-                        .text(format!("{} · {}", *history_count.read(), data_path))
-                        .font_family("Menlo")
-                        .font_size(10.)
-                        .color(p.faint),
-                )
-                .child(action_button(
-                    tr(lang, "Clear history", "پاک کردن تاریخچه", "مسح السجل", "清除历史"),
-                    false,
-                    p,
-                    move |_| {
-                        config_store::clear_history();
-                        history_count.set(0);
-                    },
-                )),
-        );
-    if !recent.is_empty() {
-        card_el = card_el.child(
+        .into_element(),
+    );
+
+    let logs_row = split_row(
+        rtl,
+        10.,
+        rect()
+            .spacing(3.)
+            .child(card_title(
+                tr(
+                    lang,
+                    "Show request logs",
+                    "نمایش لاگ درخواست‌ها",
+                    "عرض سجلات الطلبات",
+                    "显示请求日志",
+                ),
+                p,
+                lang,
+            ))
+            .child(card_note(
+                tr(
+                    lang,
+                    "When on, each saved request is listed below with its reply and step-by-step tool log. Off by default; the floating panel shows only the final human-readable report. Requires session history.",
+                    "وقتی روشن باشد، هر درخواست ذخیره‌شده با پاسخ و لاگ گام‌به‌گام ابزارها پایین همین بخش نمایش داده می‌شود. پیش‌فرض خاموش است؛ پنل شناور فقط گزارش نهایی و قابل‌فهم را نشان می‌دهد. به ذخیرهٔ تاریخچه نیاز دارد.",
+                    "عند التفعيل، يظهر كل طلب محفوظ أدناه مع ردّه وسجل الأدوات خطوة بخطوة. متوقف افتراضيًا؛ اللوح العائم يعرض التقرير النهائي فقط. يتطلب حفظ السجل.",
+                    "开启后，下方会列出每个已保存请求及其回复和逐步工具日志。默认关闭；浮动面板只显示最终报告。需要开启会话历史。",
+                ),
+                p,
+                lang,
+            ))
+            .into_element(),
+        pill_button(
+            if show_logs {
+                tr(lang, "On", "روشن", "مفعّل", "开")
+            } else {
+                tr(lang, "Off", "خاموش", "متوقف", "关")
+            },
+            show_logs,
+            p,
+            move |_| {
+                config_store::update(move |cfg| cfg.privacy.show_logs = !show_logs);
+            },
+        )
+        .into_element(),
+    );
+
+    let mut card_el = card(p)
+        .child(save_row)
+        .child(thin_rule(p))
+        .child(logs_row)
+        .child(thin_rule(p))
+        .child(split_row(
+            rtl,
+            8.,
             label()
-                .text(tr(lang, "Recent", "اخیر", "الأخيرة", "最近"))
+                .text(format!("{} · {}", *history_count.read(), data_path))
+                .font_family("Menlo")
+                .font_size(10.)
+                .color(p.faint)
+                .text_align(TextAlign::Left)
+                .width(Size::fill())
+                .into_element(),
+            action_button(
+                tr(
+                    lang,
+                    "Clear history",
+                    "پاک کردن تاریخچه",
+                    "مسح السجل",
+                    "清除历史",
+                ),
+                false,
+                p,
+                move |_| {
+                    config_store::clear_history();
+                    history_count.set(0);
+                    let next = revision.read().wrapping_add(1);
+                    revision.set(next);
+                },
+            )
+            .into_element(),
+        ));
+
+    if !show_logs && !sessions.is_empty() {
+        card_el = card_el.child(thin_rule(p)).child(
+            label()
+                .text(tr(
+                    lang,
+                    "Recent replies",
+                    "پاسخ‌های اخیر",
+                    "الردود الأخيرة",
+                    "最近回复",
+                ))
                 .font_size(11.5)
                 .font_weight(FontWeight::BOLD)
-                .color(p.muted),
+                .color(p.muted)
+                .text_align(align)
+                .width(Size::fill()),
         );
-        for (i, line) in recent.iter().enumerate() {
+        for (i, session) in sessions.iter().take(4).enumerate() {
+            let prompt = summarize_prompt(&session.prompt);
+            let summary = session.summary.clone();
             card_el = card_el.child(
-                label()
+                rect()
                     .key(i)
-                    .text(format!("• {line}"))
-                    .font_size(11.5)
-                    .color(p.muted),
+                    .width(Size::fill())
+                    .spacing(1.)
+                    .child(
+                        label()
+                            .text(format!("• {prompt}"))
+                            .font_family(text_font(&prompt, lang))
+                            .font_size(11.5)
+                            .font_weight(FontWeight::MEDIUM)
+                            .color(p.text)
+                            .text_align(content_align(&prompt, lang))
+                            .width(Size::fill()),
+                    )
+                    .child(
+                        label()
+                            .text(summary.clone())
+                            .font_family(text_font(&summary, lang))
+                            .font_size(11.)
+                            .color(p.muted)
+                            .text_align(content_align(&summary, lang))
+                            .width(Size::fill()),
+                    ),
             );
         }
     }
 
-    rect()
+    let logs_panel = if show_logs {
+        if !save {
+            card(p).child(card_note(
+                tr(
+                    lang,
+                    "Session history is off, so new requests are not logged. Turn on “Save local session history” to collect logs.",
+                    "تاریخچه خاموش است، پس درخواست‌های جدید لاگ نمی‌شوند. برای جمع‌آوری لاگ «ذخیرهٔ تاریخچهٔ محلی» را روشن کن.",
+                    "سجل الجلسات متوقف، لذا لا تُسجَّل الطلبات الجديدة. شغّل «حفظ سجل الجلسات المحلي» لجمع السجلات.",
+                    "会话历史已关闭，新请求不会记录日志。开启“保存本地会话历史”后才会收集日志。",
+                ),
+                p,
+                lang,
+            ))
+        } else if sessions.is_empty() {
+            card(p).child(card_note(
+                tr(
+                    lang,
+                    "No saved requests yet. The next prompt will appear here with its full tool log.",
+                    "هنوز درخواست ذخیره‌شده‌ای نیست. درخواست بعدی با لاگ کامل ابزارها اینجا نمایش داده می‌شود.",
+                    "لا طلبات محفوظة بعد. سيظهر الطلب التالي هنا مع سجل الأدوات الكامل.",
+                    "还没有已保存的请求。下一次提示会连同完整工具日志显示在这里。",
+                ),
+                p,
+                lang,
+            ))
+        } else {
+            let mut list = card(p).spacing(10.).child(card_title(
+                tr(
+                    lang,
+                    "Request logs",
+                    "لاگ درخواست‌ها",
+                    "سجلات الطلبات",
+                    "请求日志",
+                ),
+                p,
+                lang,
+            ));
+            for (idx, session) in sessions.iter().take(30).enumerate() {
+                let mut entry = rect()
+                    .key(idx)
+                    .width(Size::fill())
+                    .background(p.surface_2)
+                    .corner_radius(squircle(10., 0.25))
+                    .padding(Gaps::new(10., 12., 10., 12.))
+                    .spacing(4.)
+                    .child(
+                        label()
+                            .text(session.prompt.clone())
+                            .font_family(text_font(&session.prompt, lang))
+                            .font_size(12.5)
+                            .font_weight(FontWeight::MEDIUM)
+                            .color(p.text)
+                            .text_align(content_align(&session.prompt, lang))
+                            .width(Size::fill()),
+                    )
+                    .child(
+                        label()
+                            .text(session.summary.clone())
+                            .font_family(text_font(&session.summary, lang))
+                            .font_size(11.5)
+                            .color(p.muted)
+                            .text_align(content_align(&session.summary, lang))
+                            .width(Size::fill()),
+                    );
+                let planner_steps = session
+                    .lines
+                    .iter()
+                    .filter(|l| l.starts_with("STEP "))
+                    .count();
+                let tool_calls = session
+                    .lines
+                    .iter()
+                    .filter(|l| l.starts_with("TOOL "))
+                    .count();
+                entry = entry
+                    .child(
+                        label()
+                            .text(format!(
+                                "{:.2}s · {} {} · {} {}",
+                                session.elapsed_ms as f64 / 1000.0,
+                                tool_calls,
+                                tr(lang, "tools", "ابزار", "أداة", "工具"),
+                                planner_steps,
+                                tr(lang, "planner steps", "مرحلهٔ پلنر", "خطوة مخطط", "规划步骤"),
+                            ))
+                            .font_family(if rtl { ui_font(lang) } else { "Menlo" })
+                            .font_size(9.5)
+                            .color(p.faint)
+                            .text_align(align)
+                            .width(Size::fill()),
+                    )
+                    .child(thin_rule(p));
+                // Tool logs are mostly English/monospace; keep them left-to-right
+                // and readable even in an RTL interface.
+                for (line_idx, line) in session.lines.iter().enumerate() {
+                    entry = entry.child(
+                        label()
+                            .key(1000 + line_idx)
+                            .text(line.clone())
+                            .font_family("Menlo")
+                            .font_size(10.5)
+                            .color(p.muted)
+                            .text_align(TextAlign::Left)
+                            .width(Size::fill()),
+                    );
+                }
+                list = list.child(entry);
+            }
+            list
+        }
+    } else {
+        rect()
+    };
+
+    let mut out = rect()
         .spacing(14.)
         .child(section_header(
             tr(
                 lang,
-                "History & Privacy",
-                "تاریخچه و حریم خصوصی",
-                "السجل والخصوصية",
-                "历史与隐私",
+                "History & logs",
+                "تاریخچه و لاگ‌ها",
+                "السجل والسجلات",
+                "历史与日志",
             ),
             tr(
                 lang,
-                "Local history, clear controls, and where AlterC keeps its files.",
-                "تاریخچهٔ محلی، کنترل‌های پاک‌سازی و مسیر فایل‌های AlterC.",
-                "سجل محلي وأدوات مسح واضحة ومواقع ملفات AlterC.",
-                "本地历史、清除按钮，以及 AlterC 文件存放位置。",
+                "Local history, request logs, clear controls, and where AlterC keeps its files.",
+                "تاریخچهٔ محلی، لاگ درخواست‌ها، کنترل‌های پاک‌سازی و مسیر فایل‌های AlterC.",
+                "سجل محلي وسجلات الطلبات وأدوات مسح واضحة ومواقع ملفات AlterC.",
+                "本地历史、请求日志、清除按钮，以及 AlterC 文件存放位置。",
             ),
             p,
             lang,
         ))
-        .child(card_el)
-        .child(
-            card(p)
-                .child(card_title(
-                    tr(lang, "Other data", "سایر داده‌ها", "بيانات أخرى", "其他数据"),
-                    p,
-                ))
-                .child(card_note(
-                    &format!(
-                        "{} config.json · {} xyz.altermode.alterc · {}",
-                        data_path,
-                        tr(
-                            lang,
-                            "Secrets: macOS Keychain service",
-                            "کلیدها: سرویس Keychain مک",
-                            "الأسرار: خدمة Keychain على macOS",
-                            "密钥：macOS Keychain 服务"
-                        ),
-                        tr(
-                            lang,
-                            "No telemetry, no cookies, no auto model downloads.",
-                            "بدون تله‌متری، بدون کوکی، بدون دانلود خودکار مدل.",
-                            "لا تتبّع ولا كوكيز ولا تنزيل تلقائي للنماذج.",
-                            "无遥测、无 Cookie、不自动下载模型。"
-                        )
+        .child(card_el);
+    if show_logs {
+        out = out.child(logs_panel);
+    }
+    out.child(
+        card(p)
+            .child(card_title(
+                tr(lang, "Other data", "سایر داده‌ها", "بيانات أخرى", "其他数据"),
+                p,
+                lang,
+            ))
+            .child(card_note(
+                &format!(
+                    "{} config.json · {} xyz.altermode.alterc · {}",
+                    data_path,
+                    tr(
+                        lang,
+                        "Secrets: macOS Keychain service",
+                        "کلیدها: سرویس Keychain مک",
+                        "الأسرار: خدمة Keychain على macOS",
+                        "密钥：macOS Keychain 服务",
                     ),
-                    p,
-                    lang,
-                )),
-        )
+                    tr(
+                        lang,
+                        "No telemetry, no cookies, no auto model downloads.",
+                        "بدون تله‌متری، بدون کوکی، بدون دانلود خودکار مدل.",
+                        "لا تتبّع ولا كوكيز ولا تنزيل تلقائي للنماذج.",
+                        "无遥测、无 Cookie、不自动下载模型。",
+                    )
+                ),
+                p,
+                lang,
+            )),
+    )
 }
 
 fn summarize_prompt(prompt: &str) -> String {
@@ -3245,6 +3807,61 @@ fn summarize_prompt(prompt: &str) -> String {
 // --- About --------------------------------------------------------------------
 
 fn about_section(p: Palette, lang: Lang) -> Rect {
+    let rtl = is_rtl(lang);
+    let align = align_for(lang);
+    let quit_content = rect()
+        .spacing(3.)
+        .child(card_title(
+            tr(
+                lang,
+                "Quit AlterC",
+                "بستن AlterC",
+                "إنهاء AlterC",
+                "退出 AlterC",
+            ),
+            p,
+            lang,
+        ))
+        .child(card_note(
+            tr(
+                lang,
+                "Closes all AlterC windows and exits the app.",
+                "همهٔ پنجره‌های AlterC را می‌بندد و از برنامه خارج می‌شود.",
+                "يغلق كل نوافذ AlterC ويخرج من التطبيق.",
+                "关闭所有 AlterC 窗口并退出应用。",
+            ),
+            p,
+            lang,
+        ))
+        .into_element();
+    let mut links = rect()
+        .horizontal()
+        .width(Size::fill())
+        .content(Content::Flex)
+        .main_align(Alignment::Start)
+        .spacing(8.);
+    let buttons = vec![
+        action_button("altermode.xyz", false, p, |_| {
+            let _ = sidecars::open_url("https://altermode.xyz");
+        }),
+        action_button("GitHub", false, p, |_| {
+            let _ = sidecars::open_url("https://github.com/AlterMode");
+        }),
+        action_button("mortezaa.com", false, p, |_| {
+            let _ = sidecars::open_url("https://mortezaa.com");
+        }),
+    ];
+    if rtl {
+        links = links.main_align(Alignment::End);
+        for button in buttons.into_iter().rev() {
+            links = links.child(button);
+        }
+    } else {
+        for button in buttons {
+            links = links.child(button);
+        }
+    }
+
     rect()
         .spacing(14.)
         .child(section_header(
@@ -3266,7 +3883,9 @@ fn about_section(p: Palette, lang: Lang) -> Rect {
                         .text(format!("AlterC {}", env!("CARGO_PKG_VERSION")))
                         .font_size(24.)
                         .font_weight(FontWeight::BOLD)
-                        .color(p.text),
+                        .color(p.text)
+                        .text_align(align)
+                        .width(Size::fill()),
                 )
                 .child(card_note(
                     tr(
@@ -3282,10 +3901,10 @@ fn about_section(p: Palette, lang: Lang) -> Rect {
                 .child(card_note(
                     tr(
                         lang,
-                        "License: AlterC Restricted Commercial License 1.0 (ACRCL-1.0), interim. No model weights are bundled; API keys stay in macOS Keychain. Speech models (Shenava, Whisper, Nemotron Farsi) download only from Settings → Voice and can be removed there. Ollama is the local text-model path; see docs/LICENSING.md.",
-                        "لایسنس: AlterC Restricted Commercial License 1.0 (ACRCL-1.0) به‌صورت موقت. هیچ وزن مدلی همراه برنامه نیست و کلیدها در Keychain مک می‌مانند. مدل‌های گفتار (Shenava، Whisper، Nemotron Farsi) فقط از تنظیمات → صدا دانلود و از همان‌جا حذف می‌شوند. Ollama مسیر مدل‌های متنی محلی است؛ docs/LICENSING.md را ببین.",
-                        "الرخصة: AlterC Restricted Commercial License 1.0 (ACRCL-1.0) مؤقتًا. لا تُضمَّن أي أوزان نماذج؛ المفاتيح في Keychain. تُنزَّل نماذج الكلام (Shenava وWhisper وNemotron Farsi) فقط من الإعدادات ← الصوت ويمكن حذفها هناك. Ollama هو مسار النماذج النصية المحلية؛ انظر docs/LICENSING.md.",
-                        "许可证：AlterC Restricted Commercial License 1.0（ACRCL-1.0，临时）。不内置任何模型权重，密钥只存于 macOS Keychain。语音模型（Shenava、Whisper、Nemotron Farsi）只从设置 → 语音下载，也可在那里移除。本地文本模型通过 Ollama 使用；详见 docs/LICENSING.md。",
+                        "License: AlterC Restricted Commercial License 1.0 (ACRCL-1.0), interim; TinyASR's GPL code/weights are not bundled or linked. No model weights are bundled; API keys stay in macOS Keychain. Speech models (Shenava, Whisper, Nemotron Farsi, tiny-ava) download only from Settings → Voice and can be removed there. Ollama is optional and off by default; see docs/LICENSING.md.",
+                        "لایسنس: AlterC Restricted Commercial License 1.0 (ACRCL-1.0) به‌صورت موقت؛ کد/وزن‌های GPL مربوط به TinyASR همراه یا لینک نمی‌شوند. هیچ وزن مدلی همراه برنامه نیست و کلیدها در Keychain مک می‌مانند. مدل‌های گفتار (Shenava، Whisper، Nemotron Farsi، tiny-ava) فقط از تنظیمات → صدا دانلود و از همان‌جا حذف می‌شوند. Ollama اختیاری و پیش‌فرض خاموش است؛ docs/LICENSING.md را ببین.",
+                        "الرخصة: AlterC Restricted Commercial License 1.0 (ACRCL-1.0) مؤقتًا؛ لا تُضمَّن أو تُربط أكواد/أوزان TinyASR الخاضعة لـ GPL. لا تُضمَّن أي أوزان نماذج؛ المفاتيح في Keychain. تُنزَّل نماذج الكلام (Shenava وWhisper وNemotron Farsi وtiny-ava) فقط من الإعدادات ← الصوت ويمكن حذفها هناك. Ollama اختياري ومتوقف افتراضيًا؛ انظر docs/LICENSING.md.",
+                        "许可证：AlterC Restricted Commercial License 1.0（ACRCL-1.0，临时）；不内置也不链接 TinyASR 的 GPL 代码/权重。不内置任何模型权重，密钥只存于 macOS Keychain。语音模型（Shenava、Whisper、Nemotron Farsi、tiny-ava）只从设置 → 语音下载，也可在那里移除。Ollama 为可选项，默认关闭；详见 docs/LICENSING.md。",
                     ),
                     p,
                     lang,
@@ -3293,49 +3912,20 @@ fn about_section(p: Palette, lang: Lang) -> Rect {
         )
         .child(
             card(p)
-                .child(card_title(tr(lang, "Links", "پیوندها", "روابط", "链接"), p))
-                .child(
-                    rect()
-                        .horizontal()
-                        .spacing(8.)
-                        .child(action_button("altermode.xyz", false, p, |_| {
-                            let _ = sidecars::open_url("https://altermode.xyz");
-                        }))
-                        .child(action_button("GitHub", false, p, |_| {
-                            let _ = sidecars::open_url("https://github.com/AlterMode");
-                        }))
-                        .child(action_button("mortezaa.com", false, p, |_| {
-                            let _ = sidecars::open_url("https://mortezaa.com");
-                        })),
-                ),
+                .child(card_title(
+                    tr(lang, "Links", "پیوندها", "روابط", "链接"),
+                    p,
+                    lang,
+                ))
+                .child(links),
         )
-        .child(
-            card(p)
-                .child(
-                    rect()
-                        .horizontal()
-                        .width(Size::fill())
-                        .main_align(Alignment::SpaceBetween)
-                        .cross_align(Alignment::Center)
-                        .child(
-                            rect()
-                                .spacing(3.)
-                                .child(card_title(tr(lang, "Quit AlterC", "بستن AlterC", "إنهاء AlterC", "退出 AlterC"), p))
-                                .child(card_note(
-                                    tr(
-                                        lang,
-                                        "Closes all AlterC windows and exits the app.",
-                                        "همهٔ پنجره‌های AlterC را می‌بندد و از برنامه خارج می‌شود.",
-                                        "يغلق كل نوافذ AlterC ويخرج من التطبيق.",
-                                        "关闭所有 AlterC 窗口并退出应用。",
-                                    ),
-                                    p,
-                                    lang,
-                                )),
-                        )
-                        .child(action_button(tr(lang, "Quit", "خروج", "خروج", "退出"), false, p, |_| {
-                            std::process::exit(0);
-                        })),
-                ),
-        )
+        .child(card(p).child(split_row(
+            rtl,
+            10.,
+            quit_content,
+            action_button(tr(lang, "Quit", "خروج", "خروج", "退出"), false, p, |_| {
+                std::process::exit(0);
+            })
+            .into_element(),
+        )))
 }

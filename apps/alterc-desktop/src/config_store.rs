@@ -235,6 +235,9 @@ pub struct HistorySession {
     pub prompt: String,
     pub summary: String,
     pub lines: Vec<String>,
+    /// Wall-clock duration of the whole request, when measured.
+    #[serde(default)]
+    pub elapsed_ms: u64,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -257,7 +260,7 @@ fn save_history(file: &HistoryFile) {
     }
 }
 
-pub fn append_history(prompt: &str, summary: &str, lines: Vec<String>) {
+pub fn append_history(prompt: &str, summary: &str, lines: Vec<String>, elapsed_ms: u64) {
     if !snapshot().privacy.save_history {
         return;
     }
@@ -271,6 +274,7 @@ pub fn append_history(prompt: &str, summary: &str, lines: Vec<String>) {
         prompt: prompt.to_owned(),
         summary: summary.to_owned(),
         lines,
+        elapsed_ms,
     });
     // Keep the newest 100 sessions.
     if file.sessions.len() > 100 {

@@ -26,10 +26,15 @@ MODELS = {
         "repo": "Reza2kn/Shenava-Koochik-v1.0-sherpa-onnx",
         "allow": ["model.onnx", "tokens.txt", "persian_itn.py", "LICENSE", "README.md"],
     },
+    "whisper-large-v3-turbo": {
+        "repo": "mlx-community/whisper-large-v3-turbo-q4",
+        "allow": ["config.json", "weights.npz", "model.safetensors", "README.md", "LICENSE"],
+    },
     "whisper-small": {
         "repo": "mlx-community/whisper-small-mlx",
         "allow": [
             "config.json",
+            "weights.npz",
             "model.safetensors",
             "tokenizer.json",
             "vocab.json",
@@ -169,7 +174,7 @@ def transcribe_whisper(model_dir: Path, wav_path: str, language: str | None) -> 
     kwargs = {"path_or_hf_repo": str(model_dir)}
     if language:
         code = language.split("-")[0].lower()
-        if code in ("fa", "en"):
+        if code in ("fa", "en", "ar", "zh"):
             kwargs["language"] = code
     result = mlx_whisper.transcribe(wav_path, **kwargs)
     if isinstance(result, dict):
@@ -194,7 +199,7 @@ def transcribe_nemotron(model_dir: Path, wav_path: str) -> str:
 def transcribe(model_id: str, model_dir: Path, wav_path: str, language: str | None) -> None:
     if model_id == "shenava-koochik":
         text = transcribe_shenava(model_dir, wav_path)
-    elif model_id == "whisper-small":
+    elif model_id in ("whisper-large-v3-turbo", "whisper-small"):
         text = transcribe_whisper(model_dir, wav_path, language)
     elif model_id == "nemotron-farsi":
         text = transcribe_nemotron(model_dir, wav_path)

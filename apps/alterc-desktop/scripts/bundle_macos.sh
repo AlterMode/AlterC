@@ -3,11 +3,15 @@
 #
 # Usage:
 #   apps/alterc-desktop/scripts/bundle_macos.sh
-#   ALTERC_PROFILE=debug app.../bundle_macos.sh   # faster, not for sharing
+#   ALTERC_PROFILE=debug apps.../bundle_macos.sh   # faster, not for sharing
+#   ALTERC_SIGN_IDENTITY="Developer ID Application: ..." \
+#     ALTERC_NOTARY_PROFILE=alterc-notary apps.../bundle_macos.sh
 #
 # The script compiles the Rust app, copies the four Swift sidecars and the
 # optional 5.2 MB detector into the bundle, builds the .icns from assets/icon.svg,
-# writes Info.plist, ad-hoc signs the app, and zips it under dist/.
+# writes Info.plist, signs the app (Developer ID / Apple Development when
+# available, otherwise ad-hoc), staples a notarization ticket when
+# ALTERC_NOTARY_PROFILE is set, and writes .zip + .dmg under dist/.
 
 set -euo pipefail
 
@@ -149,16 +153,71 @@ cat > "$BUNDLE/Contents/Info.plist" <<PLIST
 PLIST
 plutil -lint "$BUNDLE/Contents/Info.plist" >/dev/null
 
-echo "==> Ad-hoc signing"
+# Prefer an explicit identity, then a real Developer ID, then Apple Development.
+# A stable signing identity keeps macOS TCC grants (Screen Recording,
+# Accessibility) across rebuilds; ad-hoc signatures change every build and reset
+# those grants. There is no identity on every machine, so ad-hoc stays the
+# fallback and the script prints a warning instead of failing.
+SIGN_IDENTITY="${ALTERC_SIGN_IDENTITY:-}"
+if [[ -z "$SIGN_IDENTITY" ]]; then
+  SIGN_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Developer ID Application/{print $2; exit}')"
+fi
+if [[ -z "$SIGN_IDENTITY" ]]; then
+  SIGN_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Apple Development/{print $2; exit}')"
+fi
+if [[ -z "$SIGN_IDENTITY" ]]; then
+  SIGN_IDENTITY="-"
+fi
+
+if [[ "$SIGN_IDENTITY" == "-" ]]; then
+  echo "==> Ad-hoc signing (no Developer ID / Apple Development identity found)"
+else
+  echo "==> Signing with: $SIGN_IDENTITY"
+fi
+
+sign_one() {
+  local target="$1"
+  if [[ "$SIGN_IDENTITY" == "-" ]]; then
+    codesign --force --sign - --timestamp=none "$target" >/dev/null
+  else
+    codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$target" >/dev/null
+  fi
+}
 for tool in "${SIDECARS[@]}"; do
-  codesign --force --sign - --timestamp=none "$BUNDLE/Contents/Resources/bin/$tool" >/dev/null
+  sign_one "$BUNDLE/Contents/Resources/bin/$tool"
 done
-codesign --force --sign - --timestamp=none "$BUNDLE/Contents/Resources/bin/alterc-system" >/dev/null
-codesign --force --sign - --timestamp=none "$BUNDLE/Contents/MacOS/alterc-mcp" >/dev/null
-codesign --force --sign - --timestamp=none "$BUNDLE/Contents/MacOS/AlterC" >/dev/null
-codesign --force --deep --sign - --timestamp=none "$BUNDLE" >/dev/null
+sign_one "$BUNDLE/Contents/Resources/bin/alterc-system"
+sign_one "$BUNDLE/Contents/MacOS/alterc-mcp"
+sign_one "$BUNDLE/Contents/MacOS/AlterC"
+if [[ "$SIGN_IDENTITY" == "-" ]]; then
+  codesign --force --deep --sign - --timestamp=none "$BUNDLE" >/dev/null
+else
+  codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$BUNDLE" >/dev/null
+fi
 codesign --verify --deep --strict "$BUNDLE"
-echo "    signature ok (ad-hoc)"
+if [[ "$SIGN_IDENTITY" == "-" ]]; then
+  echo "    signature ok (ad-hoc)"
+  echo "    note: Screen Recording / Accessibility grants reset after each ad-hoc rebuild."
+  echo "          Set ALTERC_SIGN_IDENTITY (Developer ID or Apple Development) to keep them."
+else
+  echo "    signature ok ($SIGN_IDENTITY)"
+fi
+
+if [[ -n "${ALTERC_NOTARY_PROFILE:-}" ]]; then
+  if [[ "$SIGN_IDENTITY" == "-" ]]; then
+    echo "error: ALTERC_NOTARY_PROFILE is set but the app is ad-hoc signed; notarization needs a Developer ID identity." >&2
+    exit 1
+  fi
+  echo "==> Notarizing with keychain profile: $ALTERC_NOTARY_PROFILE"
+  NOTARY_ZIP="$DIST/.notary-submit.zip"
+  rm -f "$NOTARY_ZIP"
+  ditto -c -k --sequesterRsrc --keepParent "$BUNDLE" "$NOTARY_ZIP"
+  xcrun notarytool submit "$NOTARY_ZIP" --keychain-profile "$ALTERC_NOTARY_PROFILE" --wait
+  rm -f "$NOTARY_ZIP"
+  xcrun stapler staple "$BUNDLE"
+  xcrun stapler validate "$BUNDLE"
+  echo "    notarization ticket stapled"
+fi
 
 ZIP="$DIST/AlterC-${VERSION}-macos-arm64.zip"
 rm -f "$ZIP"

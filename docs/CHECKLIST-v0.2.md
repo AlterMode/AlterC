@@ -1,6 +1,20 @@
 # AlterC v0.2 implementation checklist
 
-Status after v0.2.5 (performance cleanup: no 60 fps idle/running re-renders; agent retries, Failed reports, permission hints, open_settings/set_appearance tool fixes; plus v0.2.4 dock, RTL caret, tiny-ava/آوا, permissions Grant flow, Ollama). `[x]` means implemented and checked; notes call out anything that still needs a manual permission test.
+Status after v0.2.6 (Settings RTL + opt-in Ollama + History & logs + Whisper Large v3 Turbo + streaming/preflight/cache/parallel read-only tools + timing metrics + optional signing/notarization; plus v0.2.5 performance/agent fixes, v0.2.4 dock/RTL caret/tiny-ava). `[x]` means implemented and checked; notes call out anything that still needs a manual permission test.
+
+## v0.2.6 additions
+- [x] Request/step logs live in Settings → History & logs behind Show request logs (default off); floating panel shows final report only; Failed event shows real error
+- [x] Fixed old-config deserialize regression (missing `privacy.show_logs` no longer resets language/provider); regression test added
+- [x] Settings RTL layout rebuilt and visually verified for all 7 sections in Persian; scroll resets on section change; badges/text no longer overlap
+- [x] Ollama opt-in default off; off card never probes or shows URL; enabling reveals URL and models; disabling clears active Ollama planner
+- [x] Whisper Large v3 Turbo (MIT, ~464 MB, MLX 4-bit) added and verified with Persian + English WAVs; Whisper Small allow-list fixed; auto spoken-language prefers installed local models; Arabic/Chinese language choices; install no longer switches model
+- [x] Streaming OpenAI/Anthropic SSE + fallback JSON; mock SSE end-to-end UI run verified final-report-only and PLAN/STEP/TOOL log lines with metrics
+- [x] Permission preflight, window-id reuse, scan cache, parallel read-only tool calls; timing metrics saved
+- [x] Signing identity detection + optional notarization in bundle script; DMG + GitHub release v0.2.6
+- [ ] Re-grant TCC for this build and retest ServerBox snippet task with real provider
+- [ ] Install a Developer ID identity and run the notarization path end to end (no identity on current Mac)
+- [ ] Evaluate Qwen3-ASR 0.6B (Apache-2.0) as next multilingual model
+
 
 ## v0.2.5 additions
 - [x] Removed continuous placeholder fade and PulseDot animations; placeholder timer pauses when unfocused/busy

@@ -298,13 +298,20 @@ impl Default for McpConfig {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct PrivacyConfig {
     pub save_history: bool,
+    /// When true, Settings → History & Privacy shows the per-request tool/step
+    /// log saved with history. Off by default; the floating panel never shows it.
+    pub show_logs: bool,
 }
 
 impl Default for PrivacyConfig {
     fn default() -> Self {
-        Self { save_history: true }
+        Self {
+            save_history: true,
+            show_logs: false,
+        }
     }
 }
 
@@ -323,6 +330,9 @@ pub struct AppConfig {
     pub mcp: McpConfig,
     pub privacy: PrivacyConfig,
     pub launch_at_login: bool,
+    /// Ollama is opt-in; while off Settings hides its connection details and
+    /// AlterC never probes the local server.
+    pub ollama_enabled: bool,
 }
 
 impl Default for AppConfig {
@@ -338,6 +348,7 @@ impl Default for AppConfig {
             mcp: McpConfig::default(),
             privacy: PrivacyConfig::default(),
             launch_at_login: false,
+            ollama_enabled: false,
         }
     }
 }
@@ -445,6 +456,9 @@ impl AppConfig {
     /// cloud providers use the selected saved key.
     pub fn planner_target(&self) -> Option<PlannerTarget> {
         let provider = self.active_provider()?.clone();
+        if provider.id == "ollama" && !self.ollama_enabled {
+            return None;
+        }
         if provider.local {
             if provider.base_url.trim().is_empty() || provider.model.trim().is_empty() {
                 return None;
@@ -517,6 +531,8 @@ mod tests {
         assert_eq!(cfg.language, UiLanguage::Auto);
         assert_eq!(cfg.mini.corner, MiniCorner::TopRight);
         assert_eq!(cfg.voice.engine, VoiceEngine::Auto);
+        assert!(!cfg.ollama_enabled);
+        assert!(!cfg.privacy.show_logs);
     }
 
     #[test]
@@ -551,6 +567,7 @@ mod tests {
     fn ollama_is_keyless_planner() {
         let mut cfg = AppConfig::default();
         cfg.active_provider = "ollama".to_owned();
+        cfg.ollama_enabled = true;
         cfg.provider_mut("ollama").unwrap().model = "qwen2.5:7b".to_owned();
         let target = cfg.planner_target().unwrap();
         assert!(target.key.is_none());
@@ -577,5 +594,43 @@ mod tests {
         let (_, key) = cfg.active_key_entry().unwrap();
         assert_eq!(key.title, "Work key");
         assert_eq!(key.masked_label(), "•••• 9f2a");
+    }
+
+    #[test]
+    fn old_config_without_new_fields_keeps_user_language() {
+        // v0.2.4 config.json predates `privacy.show_logs` and `ollama_enabled`.
+        // A missing field inside PrivacyConfig used to fail the whole AppConfig
+        // deserialization and silently reset the UI to defaults.
+        let json = r#"{
+            "theme": "system",
+            "language": "persian",
+            "providers": [{
+                "id": "commandcode", "label": "CommandCode", "protocol": "openai",
+                "base_url": "https://api.commandcode.ai/provider/v1",
+                "model": "deepseek/deepseek-v4-flash",
+                "keys": [{"id": "legacy", "title": "Primary key",
+                    "base_url": "https://api.commandcode.ai/provider/v1",
+                    "model": "deepseek/deepseek-v4-flash", "hint": "Do9X"}],
+                "local": false
+            }],
+            "active_provider": "commandcode",
+            "active_key": "legacy",
+            "voice": {"input_model": "shenava-koochik", "tts_model": "", "language": "fa-IR", "engine": "auto"},
+            "mini": {"corner": "top_right", "position": null},
+            "mcp": {"enabled": false},
+            "privacy": {"save_history": true},
+            "launch_at_login": false
+        }"#;
+        let cfg: AppConfig = serde_json::from_str(json).unwrap();
+        assert_eq!(cfg.language, UiLanguage::Persian);
+        assert_eq!(cfg.active_provider, "commandcode");
+        assert_eq!(cfg.active_key, "legacy");
+        assert!(cfg.privacy.save_history);
+        assert!(!cfg.privacy.show_logs);
+        assert!(!cfg.ollama_enabled);
+        assert!(
+            !cfg.planner_target().is_none(),
+            "active key from old config stays usable"
+        );
     }
 }

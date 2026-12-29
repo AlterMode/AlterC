@@ -354,13 +354,10 @@ fn truncate(text: &str, max: usize) -> String {
     out
 }
 
-/// Run one completion turn.
-pub async fn complete(req: &Request<'_>) -> Result<ModelReply, String> {
-    if req.model.trim().is_empty() {
-        return Err("Model name is empty. Add one in Settings → Models & Providers.".to_owned());
-    }
-    let url = endpoint(req.protocol, req.base_url)?;
-    let (body, headers) = match req.protocol {
+/// Build the JSON body and headers for either wire protocol. `stream` asks the
+/// provider for Server-Sent Events; the non-streaming path keeps the same body.
+fn request_parts(req: &Request<'_>, stream: bool) -> Result<(Value, HeaderMap), String> {
+    let (mut body, headers) = match req.protocol {
         Protocol::OpenAi => {
             let mut headers = HeaderMap::new();
             headers.insert(
@@ -397,7 +394,23 @@ pub async fn complete(req: &Request<'_>) -> Result<ModelReply, String> {
             )
         }
     };
+    if stream && let Some(obj) = body.as_object_mut() {
+        obj.insert("stream".to_owned(), Value::Bool(true));
+    }
+    Ok((body, headers))
+}
 
+fn validate_request(req: &Request<'_>) -> Result<String, String> {
+    if req.model.trim().is_empty() {
+        return Err("Model name is empty. Add one in Settings → Models & Providers.".to_owned());
+    }
+    endpoint(req.protocol, req.base_url)
+}
+
+/// Run one completion turn.
+pub async fn complete(req: &Request<'_>) -> Result<ModelReply, String> {
+    let url = validate_request(req)?;
+    let (body, headers) = request_parts(req, false)?;
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(90))
         .build()
@@ -428,6 +441,381 @@ pub async fn complete(req: &Request<'_>) -> Result<ModelReply, String> {
         Protocol::OpenAi => parse_openai_reply(&value),
         Protocol::Anthropic => parse_anthropic_reply(&value),
     }
+}
+
+#[derive(Default)]
+struct StreamToolCall {
+    id: String,
+    name: String,
+    /// Partial JSON fragments from OpenAI `function.arguments` deltas.
+    arguments: String,
+    /// Anthropic `input_json_delta` fragments.
+    partial_json: String,
+    /// Anthropic sends the initial tool input object in content_block_start.
+    initial_input: Option<Value>,
+}
+
+impl StreamToolCall {
+    fn finish(self, index: usize) -> ToolCall {
+        let arguments = if !self.partial_json.is_empty() {
+            self.partial_json
+        } else if self.arguments.is_empty() {
+            self.initial_input
+                .map(|value| value.to_string())
+                .unwrap_or_else(|| "{}".to_owned())
+        } else {
+            self.arguments
+        };
+        ToolCall {
+            id: if self.id.is_empty() {
+                format!("call_{index}")
+            } else {
+                self.id
+            },
+            name: self.name,
+            arguments,
+        }
+    }
+}
+
+fn push_openai_stream_value(
+    value: &Value,
+    calls: &mut Vec<StreamToolCall>,
+    text: &mut String,
+    on_delta: &mut dyn FnMut(&str),
+) -> Result<(), String> {
+    if let Some(err) = value.get("error") {
+        return Err(format!(
+            "Provider stream error: {}",
+            truncate(&err.to_string(), 400)
+        ));
+    }
+    let choices = value
+        .get("choices")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or(&[]);
+    for choice in choices {
+        let Some(delta) = choice.get("delta").or_else(|| choice.get("message")) else {
+            continue;
+        };
+        let content = match delta.get("content") {
+            Some(Value::String(s)) => Some(s.as_str()),
+            Some(Value::Array(parts)) => {
+                // Some compatible servers stream content as an array of text parts.
+                let mut piece = String::new();
+                for part in parts {
+                    if let Some(s) = part
+                        .get("text")
+                        .and_then(Value::as_str)
+                        .or_else(|| part.get("content").and_then(Value::as_str))
+                    {
+                        piece.push_str(s);
+                    }
+                }
+                if piece.is_empty() {
+                    None
+                } else {
+                    text.push_str(&piece);
+                    on_delta(&piece);
+                    None
+                }
+            }
+            _ => None,
+        };
+        if let Some(piece) = content
+            && !piece.is_empty()
+        {
+            text.push_str(piece);
+            on_delta(piece);
+        }
+        if let Some(tool_calls) = delta.get("tool_calls").and_then(Value::as_array) {
+            for (pos, call) in tool_calls.iter().enumerate() {
+                let index = call
+                    .get("index")
+                    .and_then(Value::as_u64)
+                    .map(|i| i as usize)
+                    .unwrap_or(pos);
+                while calls.len() <= index {
+                    calls.push(StreamToolCall::default());
+                }
+                let slot = &mut calls[index];
+                if let Some(id) = call.get("id").and_then(Value::as_str)
+                    && !id.is_empty()
+                    && slot.id.is_empty()
+                {
+                    slot.id = id.to_owned();
+                }
+                let function = call.get("function").unwrap_or(call);
+                if let Some(name) = function.get("name").and_then(Value::as_str) {
+                    if slot.name.is_empty() {
+                        slot.name = name.to_owned();
+                    } else if !name.is_empty() && slot.name != name && !slot.name.ends_with(name) {
+                        // A few proxies repeat or split the function name across chunks.
+                        slot.name.push_str(name);
+                    }
+                }
+                match function.get("arguments") {
+                    Some(Value::String(s)) => slot.arguments.push_str(s),
+                    Some(Value::Null) | None => {}
+                    Some(other) => slot.arguments.push_str(&other.to_string()),
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn push_anthropic_stream_value(
+    value: &Value,
+    calls: &mut Vec<Option<StreamToolCall>>,
+    text: &mut String,
+    on_delta: &mut dyn FnMut(&str),
+) -> Result<(), String> {
+    let kind = value.get("type").and_then(Value::as_str).unwrap_or("");
+    match kind {
+        "content_block_start" => {
+            let index = value.get("index").and_then(Value::as_u64).unwrap_or(0) as usize;
+            while calls.len() <= index {
+                calls.push(None);
+            }
+            if let Some(block) = value.get("content_block") {
+                match block.get("type").and_then(Value::as_str) {
+                    Some("tool_use") => {
+                        let mut call = StreamToolCall::default();
+                        if let Some(id) = block.get("id").and_then(Value::as_str) {
+                            call.id = id.to_owned();
+                        }
+                        if let Some(name) = block.get("name").and_then(Value::as_str) {
+                            call.name = name.to_owned();
+                        }
+                        call.initial_input = block.get("input").cloned();
+                        calls[index] = Some(call);
+                    }
+                    Some("text") => {
+                        if let Some(initial) = block.get("text").and_then(Value::as_str)
+                            && !initial.is_empty()
+                        {
+                            text.push_str(initial);
+                            on_delta(initial);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        "content_block_delta" => {
+            let index = value.get("index").and_then(Value::as_u64).unwrap_or(0) as usize;
+            let Some(delta) = value.get("delta") else {
+                return Ok(());
+            };
+            match delta.get("type").and_then(Value::as_str) {
+                Some("text_delta") => {
+                    if let Some(piece) = delta.get("text").and_then(Value::as_str)
+                        && !piece.is_empty()
+                    {
+                        text.push_str(piece);
+                        on_delta(piece);
+                    }
+                }
+                Some("input_json_delta") => {
+                    if let Some(piece) = delta.get("partial_json").and_then(Value::as_str) {
+                        while calls.len() <= index {
+                            calls.push(None);
+                        }
+                        let slot = calls[index].get_or_insert_with(StreamToolCall::default);
+                        slot.partial_json.push_str(piece);
+                    }
+                }
+                _ => {}
+            }
+        }
+        "error" => {
+            let message = value
+                .pointer("/error/message")
+                .and_then(Value::as_str)
+                .map(ToOwned::to_owned)
+                .unwrap_or_else(|| value.to_string());
+            return Err(format!(
+                "Provider stream error: {}",
+                truncate(&message, 400)
+            ));
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Stream one completion turn. Text deltas are forwarded to `on_delta` as they
+/// arrive; tool-call fragments are accumulated and returned as a normal
+/// `ModelReply` once the stream ends. If a provider rejects streaming with a
+/// 4xx error, the request is retried once without streaming so older gateways
+/// keep working.
+pub async fn complete_streaming(
+    req: &Request<'_>,
+    mut on_delta: impl FnMut(&str),
+) -> Result<ModelReply, String> {
+    let url = validate_request(req)?;
+    let (body, headers) = request_parts(req, true)?;
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(120))
+        .build()
+        .map_err(|err| format!("Could not create HTTP client: {err}"))?;
+    let response = client
+        .post(&url)
+        .headers(headers.clone())
+        .json(&body)
+        .send()
+        .await
+        .map_err(|err| format!("Network error calling {url}: {err}"))?;
+    let status = response.status();
+    if !status.is_success() {
+        let raw = response.text().await.unwrap_or_default();
+        if matches!(status.as_u16(), 400 | 404 | 408 | 415 | 422 | 501) {
+            // Some OpenAI-compatible proxies do not implement stream=true.
+            // Fall back to the classic JSON response path.
+            let reply = complete(req).await?;
+            if !reply.text.is_empty() {
+                on_delta(&reply.text);
+            }
+            return Ok(reply);
+        }
+        return Err(format!(
+            "Provider returned HTTP {}: {}",
+            status.as_u16(),
+            truncate(&raw, 500)
+        ));
+    }
+
+    let is_sse = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .map(|value| value.to_ascii_lowercase().contains("text/event-stream"))
+        .unwrap_or(false);
+    if !is_sse {
+        let raw = response.text().await.unwrap_or_default();
+        let value: Value = serde_json::from_str(&raw).map_err(|err| {
+            format!(
+                "Provider returned invalid JSON ({err}): {}",
+                truncate(&raw, 300)
+            )
+        })?;
+        let reply = match req.protocol {
+            Protocol::OpenAi => parse_openai_reply(&value)?,
+            Protocol::Anthropic => parse_anthropic_reply(&value)?,
+        };
+        if !reply.text.is_empty() {
+            on_delta(&reply.text);
+        }
+        return Ok(reply);
+    }
+
+    let mut response = response;
+    let mut buffer: Vec<u8> = Vec::new();
+    let mut saw_event = false;
+    let mut saw_done = false;
+    let mut openai_calls: Vec<StreamToolCall> = Vec::new();
+    let mut anthropic_calls: Vec<Option<StreamToolCall>> = Vec::new();
+    let mut text = String::new();
+
+    let process_line = |line: &str,
+                        text: &mut String,
+                        openai_calls: &mut Vec<StreamToolCall>,
+                        anthropic_calls: &mut Vec<Option<StreamToolCall>>,
+                        saw_event: &mut bool,
+                        saw_done: &mut bool,
+                        on_delta: &mut dyn FnMut(&str)|
+     -> Result<bool, String> {
+        let trimmed = line.trim_end_matches('\r');
+        if trimmed.is_empty() || trimmed.starts_with(':') || trimmed.starts_with("event:") {
+            return Ok(false);
+        }
+        let Some(data) = trimmed.strip_prefix("data:") else {
+            return Ok(false);
+        };
+        let data = data.trim();
+        if data.is_empty() {
+            return Ok(false);
+        }
+        if data == "[DONE]" {
+            *saw_done = true;
+            return Ok(true);
+        }
+        *saw_event = true;
+        let value: Value = serde_json::from_str(data)
+            .map_err(|err| format!("Invalid stream event ({err}): {}", truncate(data, 200)))?;
+        match req.protocol {
+            Protocol::OpenAi => push_openai_stream_value(&value, openai_calls, text, on_delta),
+            Protocol::Anthropic => {
+                push_anthropic_stream_value(&value, anthropic_calls, text, on_delta)
+            }
+        }?;
+        Ok(false)
+    };
+
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|err| format!("Network error reading stream from {url}: {err}"))?
+    {
+        buffer.extend_from_slice(&chunk);
+        while let Some(pos) = buffer.iter().position(|byte| *byte == b'\n') {
+            let line_bytes: Vec<u8> = buffer.drain(..=pos).collect();
+            let line = String::from_utf8_lossy(&line_bytes[..line_bytes.len().saturating_sub(1)]);
+            let done = process_line(
+                &line,
+                &mut text,
+                &mut openai_calls,
+                &mut anthropic_calls,
+                &mut saw_event,
+                &mut saw_done,
+                &mut on_delta,
+            )?;
+            if done {
+                break;
+            }
+        }
+        if saw_done {
+            break;
+        }
+    }
+    if !saw_done && !buffer.is_empty() {
+        let line = String::from_utf8_lossy(&buffer);
+        process_line(
+            &line,
+            &mut text,
+            &mut openai_calls,
+            &mut anthropic_calls,
+            &mut saw_event,
+            &mut saw_done,
+            &mut on_delta,
+        )?;
+    }
+    if !saw_event && !saw_done {
+        return Err(
+            "Provider returned an empty event stream. Check the model name and provider."
+                .to_owned(),
+        );
+    }
+
+    let tool_calls: Vec<ToolCall> = match req.protocol {
+        Protocol::OpenAi => openai_calls
+            .into_iter()
+            .enumerate()
+            .filter(|(_, call)| !call.name.is_empty())
+            .map(|(index, call)| call.finish(index))
+            .collect(),
+        Protocol::Anthropic => anthropic_calls
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, call)| {
+                call.filter(|c| !c.name.is_empty())
+                    .map(|call| call.finish(index))
+            })
+            .collect(),
+    };
+    Ok(ModelReply { text, tool_calls })
 }
 
 pub fn audio_endpoint(base_url: &str) -> Result<String, String> {
@@ -747,5 +1135,135 @@ mod tests {
         assert_eq!(reply.text, "I will scan it.");
         assert_eq!(reply.tool_calls[0].name, "scan_window");
         assert_eq!(reply.tool_calls[0].arguments, "{\"app\":\"Finder\"}");
+    }
+
+    #[test]
+    fn accumulates_openai_stream_text_and_tool_deltas() {
+        let chunks = [
+            json!({"choices":[{"delta":{"role":"assistant","content":"Checking "}}]}),
+            json!({"choices":[{"delta":{"content":"Finder."}}]}),
+            json!({"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"scan_window","arguments":"{\"app\":"}}]}}]}),
+            json!({"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"Finder\"}"}}]}}]}),
+            json!({"choices":[{"delta":{},"finish_reason":"tool_calls"}]}),
+        ];
+        let mut calls: Vec<StreamToolCall> = Vec::new();
+        let mut text = String::new();
+        let mut deltas: Vec<String> = Vec::new();
+        let mut on_delta = |delta: &str| deltas.push(delta.to_owned());
+        for chunk in &chunks {
+            push_openai_stream_value(chunk, &mut calls, &mut text, &mut on_delta).unwrap();
+        }
+        assert_eq!(text, "Checking Finder.");
+        assert_eq!(deltas, vec!["Checking ", "Finder."]);
+        let finished: Vec<ToolCall> = calls
+            .into_iter()
+            .enumerate()
+            .map(|(index, call)| call.finish(index))
+            .collect();
+        assert_eq!(finished.len(), 1);
+        assert_eq!(finished[0].id, "call_1");
+        assert_eq!(finished[0].name, "scan_window");
+        assert_eq!(finished[0].arguments, "{\"app\":\"Finder\"}");
+    }
+
+    #[test]
+    fn accumulates_anthropic_stream_tool_input() {
+        let events = [
+            json!({"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}),
+            json!({"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Opening."}}),
+            json!({"type":"content_block_stop","index":0}),
+            json!({"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_1","name":"click_text","input":{}}}),
+            json!({"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"text\":\"Light\"}"}}),
+            json!({"type":"content_block_stop","index":1}),
+        ];
+        let mut calls: Vec<Option<StreamToolCall>> = Vec::new();
+        let mut text = String::new();
+        let mut deltas: Vec<String> = Vec::new();
+        let mut on_delta = |delta: &str| deltas.push(delta.to_owned());
+        for event in &events {
+            push_anthropic_stream_value(event, &mut calls, &mut text, &mut on_delta).unwrap();
+        }
+        assert_eq!(text, "Opening.");
+        assert_eq!(deltas, vec!["Opening."]);
+        let finished: Vec<ToolCall> = calls
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, call)| {
+                call.filter(|c| !c.name.is_empty()).map(|c| c.finish(index))
+            })
+            .collect();
+        assert_eq!(finished.len(), 1);
+        assert_eq!(finished[0].id, "toolu_1");
+        assert_eq!(finished[0].name, "click_text");
+        assert_eq!(finished[0].arguments, "{\"text\":\"Light\"}");
+    }
+
+    #[test]
+    fn anthropic_stream_uses_initial_input_when_no_partials_arrive() {
+        let events = [
+            json!({"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_2","name":"scan_window","input":{"app":"Finder"}}}),
+            json!({"type":"content_block_stop","index":1}),
+        ];
+        let mut calls: Vec<Option<StreamToolCall>> = Vec::new();
+        let mut text = String::new();
+        let mut on_delta = |_: &str| {};
+        for event in &events {
+            push_anthropic_stream_value(event, &mut calls, &mut text, &mut on_delta).unwrap();
+        }
+        let finished: Vec<ToolCall> = calls
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, call)| {
+                call.filter(|c| !c.name.is_empty()).map(|c| c.finish(index))
+            })
+            .collect();
+        assert_eq!(finished.len(), 1);
+        assert_eq!(finished[0].arguments, "{\"app\":\"Finder\"}");
+    }
+
+    #[tokio::test]
+    async fn streams_openai_sse_over_http() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut head = [0u8; 2048];
+            let _ = stream.read(&mut head);
+            let body = concat!(
+                "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\",\"content\":\"Hel\"}}]}\n\n",
+                "data: {\"choices\":[{\"delta\":{\"content\":\"lo\"}}]}\n\n",
+                "data: [DONE]\n\n"
+            );
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            )
+            .unwrap();
+            stream.flush().unwrap();
+        });
+        let turns = vec![Turn::User("hi".to_owned())];
+        let req = Request {
+            protocol: Protocol::OpenAi,
+            provider_id: "mock",
+            base_url: &format!("http://{addr}/v1"),
+            api_key: "test",
+            model: "mock-model",
+            system: "test",
+            turns: &turns,
+            tools: &[],
+            session_id: "test",
+        };
+        let mut deltas: Vec<String> = Vec::new();
+        let reply = complete_streaming(&req, |delta| deltas.push(delta.to_owned()))
+            .await
+            .unwrap();
+        server.join().unwrap();
+        assert_eq!(reply.text, "Hello");
+        assert_eq!(deltas, vec!["Hel", "lo"]);
+        assert!(reply.tool_calls.is_empty());
     }
 }

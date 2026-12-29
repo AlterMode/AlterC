@@ -27,9 +27,10 @@ done
 NOTES="${RELEASE_NOTES:-AlterC ${VERSION} for macOS (Apple silicon).
 
 - Install from the DMG (drag AlterC.app into Applications) or unzip the archive.
-- Ad-hoc signed and not notarized: on first launch, right-click Open (or allow it in System Settings → Privacy & Security).
-- Local speech models and Ollama are optional downloads; no model weights are bundled.
-- TCC permissions (Screen Recording / Accessibility) need to be granted after installing this build.}"
+- Builds are ad-hoc signed and not notarized unless built with a Developer ID identity; on first launch, right-click Open (or allow it in System Settings → Privacy & Security).
+- Local speech models and Ollama are optional downloads; Ollama is off by default and no model weights are bundled.
+- Request logs stay in Settings → History & logs (off by default); the floating panel shows only the final report.
+- TCC permissions (Screen Recording / Accessibility) need to be granted after installing an ad-hoc build.}"
 
 if gh release view "$TAG" >/dev/null 2>&1; then
   gh release upload "$TAG" "$DMG" "$ZIP" --clobber

@@ -12,11 +12,11 @@ mod voice_models;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use agent::{AgentEvent, ProviderRuntime};
 use alterc_core::{
-    Command, MiniCorner, MiniPosition, ProviderConfig, TextDirection, VoiceEngine, about_lines,
+    Command, MiniCorner, MiniPosition, ProviderConfig, TextDirection, about_lines,
     detect_direction, estimate_lines, find_recipe, help_lines, normalize_open_target,
     parse_command, recipe_lines, recipe_list_lines, summarize,
 };
@@ -120,10 +120,20 @@ struct Notice {
 #[derive(Clone, Debug, PartialEq)]
 enum LogEntry {
     User(String),
+    /// Final answer or a failure report shown in the dock.
     Assistant(String),
+    /// Interim model narration that accompanied tool calls. Log-only.
+    Plan(String),
+    /// One planner round-trip timing line. Log-only.
+    Step {
+        step: usize,
+        elapsed_ms: u64,
+    },
     Tool {
         name: String,
         args: String,
+        started_at: Option<Instant>,
+        duration_ms: Option<u64>,
         result: Option<(bool, Vec<String>)>,
     },
 }
@@ -152,6 +162,8 @@ struct Handles {
     mic_busy: State<bool>,
     /// Mini corner puck while a task runs.
     mini: State<bool>,
+    /// Live planner text for the running strip; cleared on step completion.
+    progress: State<Option<String>>,
 }
 
 #[derive(Clone, PartialEq)]
@@ -179,7 +191,6 @@ struct SizeInput<'a> {
     report: Option<&'a str>,
     running: bool,
     mini: bool,
-    entries: &'a [LogEntry],
     menu: Option<Menu>,
     notice: bool,
     context: bool,
@@ -198,34 +209,6 @@ fn tool_lines(result: &str) -> Vec<String> {
         vec!["(no output)".to_owned()]
     } else {
         lines
-    }
-}
-
-fn log_scroll_height(entries: &[LogEntry]) -> f32 {
-    if entries.is_empty() {
-        34.0
-    } else {
-        let mut total = 0.0;
-        for entry in entries {
-            total += match entry {
-                LogEntry::User(text) => 20.0 + (text.chars().count() as f32 / 76.0).ceil() * 18.0,
-                LogEntry::Assistant(text) => {
-                    18.0 + (text.chars().count() as f32 / 84.0).ceil() * 17.0
-                }
-                LogEntry::Tool { result, .. } => match result {
-                    None => 20.0,
-                    Some((_, lines)) => 20.0 + lines.len() as f32 * 15.0,
-                },
-            };
-        }
-        total.clamp(44.0, 300.0)
-    }
-}
-
-fn menu_height(menu: Menu, provider_count: usize) -> f32 {
-    match menu {
-        Menu::Model => 12.0 + provider_count as f32 * 31.0 + 40.0,
-        Menu::Voice => 12.0 + 22.0 + 4.0 * 31.0 + 22.0 + 3.0 * 31.0,
     }
 }
 
@@ -340,16 +323,10 @@ fn desired_window_size(input: SizeInput<'_>) -> (f64, f64) {
     }
     if working_full {
         height += 6.0 + 36.0;
-        if input.details_open {
-            height += 8.0 + log_scroll_height(input.entries) as f64;
-        }
     }
     if input.result_open && !input.running && input.report_present {
         let rep = input.report.unwrap_or("");
         height += 8.0 + 46.0 + report_height(rep) as f64;
-        if input.details_open {
-            height += 10.0 + log_scroll_height(input.entries) as f64;
-        }
     }
     (width, height.clamp(54.0, 860.0))
 }
@@ -465,6 +442,7 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
     handles.notice.set(None);
     handles.result_open.set(false);
     handles.details_open.set(false);
+    handles.progress.set(None);
     let context = handles.context.read().clone();
     handles.context.set(None);
 
@@ -491,6 +469,8 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
     let mut notice_state = handles.notice;
     let tts_model = config.voice.tts_model.trim().to_owned();
     let prompt_for_task = prompt.clone();
+    let mut progress_state = handles.progress;
+    let task_started = Instant::now();
 
     spawn_in_window(async move {
         agent::run_task(
@@ -499,6 +479,28 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
             context.as_deref(),
             cancel_flag.clone(),
             move |event| match event {
+                AgentEvent::Progress(text) => {
+                    if text.trim().is_empty() {
+                        progress_state.set(None);
+                    } else {
+                        // Keep only the latest line so the strip stays one line.
+                        let tail = text
+                            .lines()
+                            .rev()
+                            .find(|line| !line.trim().is_empty())
+                            .unwrap_or("");
+                        progress_state.set(Some(sidecars::truncate(tail.trim(), 160)));
+                    }
+                }
+                AgentEvent::Plan(text) => {
+                    progress_state.set(None);
+                    if !text.trim().is_empty() {
+                        entries.write().push(LogEntry::Plan(text));
+                    }
+                }
+                AgentEvent::Step { step, elapsed_ms } => {
+                    entries.write().push(LogEntry::Step { step, elapsed_ms });
+                }
                 AgentEvent::AssistantText(text) => {
                     let duplicate = matches!(entries.read().last(), Some(LogEntry::Assistant(prev)) if prev.trim() == text.trim());
                     if !duplicate && !text.trim().is_empty() {
@@ -509,6 +511,8 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     entries.write().push(LogEntry::Tool {
                         name,
                         args,
+                        started_at: Some(Instant::now()),
+                        duration_ms: None,
                         result: None,
                     });
                 }
@@ -518,12 +522,15 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     let target = list.iter_mut().rev().find(|entry| {
                         matches!(entry, LogEntry::Tool { name: n, result: None, .. } if *n == name)
                     });
-                    if let Some(LogEntry::Tool { result: slot, .. }) = target {
+                    if let Some(LogEntry::Tool { result: slot, duration_ms, started_at, .. }) = target {
                         *slot = Some((ok, lines));
+                        *duration_ms = started_at.map(|at| at.elapsed().as_millis() as u64);
                     } else if name != "planner" || !ok {
                         list.push(LogEntry::Tool {
                             name,
                             args: String::new(),
+                            started_at: None,
+                            duration_ms: None,
                             result: Some((ok, lines)),
                         });
                     }
@@ -534,6 +541,7 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                         entries.write().push(LogEntry::Assistant(summary.clone()));
                     }
                     // Reporting starts: leave mini mode and show the result.
+                    progress_state.set(None);
                     cancel_state.set(Arc::new(AtomicBool::new(false)));
                     running.set(false);
                     mini_state.set(false);
@@ -552,6 +560,7 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     }
                 }
                 AgentEvent::Stopped => {
+                    progress_state.set(None);
                     entries.write().push(LogEntry::Assistant(
                         tr(lang, "Stopped.", "متوقف شد.", "تم الإيقاف.", "已停止。").to_owned(),
                     ));
@@ -563,6 +572,7 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     notice_state.set(None);
                 }
                 AgentEvent::Failed(error) => {
+                    progress_state.set(None);
                     let message = format!(
                         "{}\n\n{}",
                         tr(
@@ -585,6 +595,7 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
             },
         )
         .await;
+        progress_state.set(None);
         if *running.read() {
             running.set(false);
             mini_state.set(false);
@@ -593,7 +604,8 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
         }
         let lines = entries_to_history_lines(&entries.read());
         let summary = history_summary(&entries.read());
-        config_store::append_history(&prompt_for_task, &summary, lines);
+        let elapsed_ms = task_started.elapsed().as_millis() as u64;
+        config_store::append_history(&prompt_for_task, &summary, lines, elapsed_ms);
     });
 }
 
@@ -603,11 +615,25 @@ fn entries_to_history_lines(entries: &[LogEntry]) -> Vec<String> {
         match entry {
             LogEntry::User(text) => lines.push(format!("YOU: {text}")),
             LogEntry::Assistant(text) => lines.push(format!("ALTERC: {text}")),
-            LogEntry::Tool { name, args, result } => {
+            LogEntry::Plan(text) => lines.push(format!("PLAN: {text}")),
+            LogEntry::Step { step, elapsed_ms } => lines.push(format!(
+                "STEP planner #{step}: {:.2}s",
+                *elapsed_ms as f64 / 1000.0
+            )),
+            LogEntry::Tool {
+                name,
+                args,
+                duration_ms,
+                result,
+                ..
+            } => {
+                let timing = duration_ms
+                    .map(|ms| format!(" ({:.2}s)", ms as f64 / 1000.0))
+                    .unwrap_or_default();
                 let state = match result {
                     None => "pending".to_owned(),
-                    Some((true, out)) => format!("ok: {}", out.join(" | ")),
-                    Some((false, out)) => format!("error: {}", out.join(" | ")),
+                    Some((true, out)) => format!("ok{timing}: {}", out.join(" | ")),
+                    Some((false, out)) => format!("error{timing}: {}", out.join(" | ")),
                 };
                 lines.push(format!("TOOL {name} {args} -> {state}"));
             }
@@ -714,6 +740,8 @@ fn run_local_command(prompt: String, mut handles: Handles, ui_lang: Lang) {
             handles.entries.write().push(LogEntry::Tool {
                 name: "ui-scan".to_owned(),
                 args: app.clone(),
+                started_at: Some(Instant::now()),
+                duration_ms: None,
                 result: None,
             });
             let mut entries = handles.entries;
@@ -729,8 +757,15 @@ fn run_local_command(prompt: String, mut handles: Handles, ui_lang: Lang) {
                     Err(err) => (false, err),
                 };
                 let mut list = entries.write();
-                if let Some(LogEntry::Tool { result: slot, .. }) = list.last_mut() {
+                if let Some(LogEntry::Tool {
+                    result: slot,
+                    duration_ms,
+                    started_at,
+                    ..
+                }) = list.last_mut()
+                {
                     *slot = Some((ok, tool_lines(&text)));
+                    *duration_ms = started_at.map(|at| at.elapsed().as_millis() as u64);
                 }
                 drop(list);
                 if !ok {
@@ -750,7 +785,15 @@ fn run_local_command(prompt: String, mut handles: Handles, ui_lang: Lang) {
                 result_state.set(true);
                 let lines = entries_to_history_lines(&entries.read());
                 let summary = history_summary(&entries.read());
-                config_store::append_history(&prompt, &summary, lines);
+                let elapsed_ms = entries
+                    .read()
+                    .iter()
+                    .filter_map(|entry| match entry {
+                        LogEntry::Tool { duration_ms, .. } => *duration_ms,
+                        _ => None,
+                    })
+                    .sum();
+                config_store::append_history(&prompt, &summary, lines, elapsed_ms);
             });
         }
         _ => {
@@ -930,7 +973,7 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig, lang: Lang)
     let apple_locale: Option<&str> = match language.as_str() {
         "fa-IR" => apple_fa.then_some("fa-IR"),
         "en-US" => apple_en.then_some("en-US"),
-        _ => {
+        "auto" => {
             if apple_en {
                 Some("en-US")
             } else if apple_fa {
@@ -939,6 +982,9 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig, lang: Lang)
                 None
             }
         }
+        // Apple Speech is not offered for Arabic/Chinese here; do not fall
+        // back to an English locale for those languages.
+        _ => None,
     };
 
     let (_, cloud_provider, cloud_model) = voice_settings(&config);
@@ -1008,31 +1054,132 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig, lang: Lang)
                 }
             }
         }
+        "fa-IR" => {
+            if apple_fa {
+                use_apple = true;
+            } else if let Some(id) = [
+                "shenava-koochik",
+                "whisper-large-v3-turbo",
+                "nemotron-farsi",
+                "whisper-small",
+            ]
+            .iter()
+            .find(|id| voice_models::is_installed(id))
+            {
+                local_model = Some((*id).to_owned());
+            } else {
+                handles.notice.set(Some(Notice {
+                    ok: false,
+                    text: tr(
+                        lang,
+                        "Apple Speech has no Persian here. Open Settings → Voice and install Whisper Large v3 Turbo or Shenava Koochik.",
+                        "Apple Speech برای فارسی روی این مک نیست. تنظیمات → صدا را باز کن و Whisper Large v3 Turbo یا Shenava Koochik را نصب کن.",
+                        "لا يدعم Apple Speech الفارسية هنا. افتح الإعدادات ← الصوت وثبّت Whisper Large v3 Turbo أو Shenava Koochik.",
+                        "这台 Mac 的 Apple Speech 不支持波斯语。请到设置 → 语音安装 Whisper Large v3 Turbo 或 Shenava Koochik。",
+                    )
+                    .to_owned(),
+                }));
+                return;
+            }
+        }
+        "en-US" => {
+            if apple_en {
+                use_apple = true;
+            } else if let Some(id) = ["whisper-large-v3-turbo", "whisper-small"]
+                .iter()
+                .find(|id| voice_models::is_installed(id))
+            {
+                local_model = Some((*id).to_owned());
+            } else {
+                handles.notice.set(Some(Notice {
+                    ok: false,
+                    text: tr(
+                        lang,
+                        "No English speech model is installed. Open Settings → Voice and install Whisper Large v3 Turbo (~464 MB, multilingual).",
+                        "مدل گفتار انگلیسی نصب نیست. تنظیمات → صدا را باز کن و Whisper Large v3 Turbo (حدود ۴۶۴ مگابایت، چندزبانه) را نصب کن.",
+                        "لا يوجد نموذج كلام إنجليزي مثبّت. افتح الإعدادات ← الصوت وثبّت Whisper Large v3 Turbo (‏~464MB).",
+                        "还没有安装英语语音模型。请到设置 → 语音安装 Whisper Large v3 Turbo（约 464 MB）。",
+                    )
+                    .to_owned(),
+                }));
+                return;
+            }
+        }
+        "ar-SA" | "zh-CN" => {
+            if let Some(id) = ["whisper-large-v3-turbo", "whisper-small"]
+                .iter()
+                .find(|id| voice_models::is_installed(id))
+            {
+                local_model = Some((*id).to_owned());
+            } else {
+                handles.notice.set(Some(Notice {
+                    ok: false,
+                    text: tr(
+                        lang,
+                        "No Arabic/Chinese speech model is installed. Open Settings → Voice and install Whisper Large v3 Turbo (~464 MB, multilingual).",
+                        "مدل گفتار عربی/چینی نصب نیست. تنظیمات → صدا را باز کن و Whisper Large v3 Turbo (حدود ۴۶۴ مگابایت، چندزبانه) را نصب کن.",
+                        "لا يوجد نموذج كلام للعربية/الصينية. افتح الإعدادات ← الصوت وثبّت Whisper Large v3 Turbo (‏~464MB، متعدد اللغات).",
+                        "还没有安装阿拉伯语/中文语音模型。请到设置 → 语音安装 Whisper Large v3 Turbo（约 464 MB，多语言）。",
+                    )
+                    .to_owned(),
+                }));
+                return;
+            }
+        }
         "auto" => {
-            if apple_locale.is_some() {
+            // Automatic must pick the best installed local model first. Earlier
+            // builds preferred Apple Speech whenever en-US existed, so Persian
+            // speech in another locale was sent to an English recognizer and came
+            // back garbled even when a Persian model was installed.
+            let candidates: &[&str] = match (language.as_str(), lang) {
+                ("fa-IR", _) | ("auto", Lang::Fa) => &[
+                    "shenava-koochik",
+                    "whisper-large-v3-turbo",
+                    "nemotron-farsi",
+                    "whisper-small",
+                ],
+                ("en-US", _) | ("auto", Lang::En) => &["whisper-large-v3-turbo", "whisper-small"],
+                _ => &["whisper-large-v3-turbo", "whisper-small"],
+            };
+            if let Some(id) = candidates.iter().find(|id| voice_models::is_installed(id)) {
+                // Whisper models handle both Persian and English; Shenava is
+                // Persian-only, so do not pick it for a non-Persian locale.
+                local_model = Some((*id).to_owned());
+            } else if apple_locale.is_some() && matches!(language.as_str(), "fa-IR" | "en-US") {
+                use_apple = true;
+            } else if apple_locale.is_some() && language == "auto" && lang == Lang::Fa {
+                // No local model installed. Apple has no Persian recognizer on
+                // this Mac, so do not silently route Persian speech to en-US.
+                handles.notice.set(Some(Notice {
+                    ok: false,
+                    text: tr(
+                        lang,
+                        "No Persian speech model is installed. Open Settings → Voice and install Whisper Large v3 Turbo (multilingual, ~464 MB) or Shenava Koochik.",
+                        "هیچ مدل گفتار فارسی نصب نیست. تنظیمات → صدا را باز کن و Whisper Large v3 Turbo (چندزبانه، حدود ۴۶۴ مگابایت) یا Shenava Koochik را نصب کن.",
+                        "لا يوجد نموذج كلام فارسي مثبّت. افتح الإعدادات ← الصوت وثبّت Whisper Large v3 Turbo (متعدد اللغات، ‏~464MB) أو Shenava Koochik.",
+                        "还没有安装波斯语语音模型。请到设置 → 语音安装 Whisper Large v3 Turbo（多语言，约 464 MB）或 Shenava Koochik。",
+                    )
+                    .to_owned(),
+                }));
+                return;
+            } else if language == "auto"
+                && apple_locale.is_some()
+                && !matches!(lang, Lang::Ar | Lang::Zh)
+            {
                 use_apple = true;
             } else {
-                let candidates: &[&str] = if language == "en-US" {
-                    &["whisper-small", "shenava-koochik", "nemotron-farsi"]
-                } else {
-                    &["shenava-koochik", "whisper-small", "nemotron-farsi"]
-                };
-                if let Some(id) = candidates.iter().find(|id| voice_models::is_installed(id)) {
-                    local_model = Some((*id).to_owned());
-                } else {
-                    handles.notice.set(Some(Notice {
-                        ok: false,
-                        text: tr(
-                            lang,
-                            "Apple Speech has no Persian here. Open Settings → Voice and install a Persian speech model (for example Shenava Koochik).",
-                            "Apple Speech برای فارسی روی این مک نیست. تنظیمات → صدا را باز کن و یک مدل گفتار فارسی نصب کن (مثلاً Shenava Koochik).",
-                            "لا يدعم Apple Speech الفارسية هنا. افتح الإعدادات ← الصوت وثبّت نموذج كلام فارسيًا (مثل Shenava Koochik).",
-                            "这台 Mac 的 Apple Speech 不支持波斯语。请到设置 → 语音安装一个波斯语语音模型（如 Shenava Koochik）。",
-                        )
-                        .to_owned(),
-                    }));
-                    return;
-                }
+                handles.notice.set(Some(Notice {
+                    ok: false,
+                    text: tr(
+                        lang,
+                        "No speech model is installed for this language. Open Settings → Voice and install Whisper Large v3 Turbo (multilingual, ~464 MB).",
+                        "برای این زبان مدل گفتاری نصب نیست. تنظیمات → صدا را باز کن و Whisper Large v3 Turbo (چندزبانه، حدود ۴۶۴ مگابایت) را نصب کن.",
+                        "لا يوجد نموذج كلام مثبّت لهذه اللغة. افتح الإعدادات ← الصوت وثبّت Whisper Large v3 Turbo (متعدد اللغات، ‏~464MB).",
+                        "该语言还没有可用的语音模型。请到设置 → 语音安装 Whisper Large v3 Turbo（多语言，约 464 MB）。",
+                    )
+                    .to_owned(),
+                }));
+                return;
             }
         }
         other => {
@@ -1293,7 +1440,7 @@ fn app() -> impl IntoElement {
     let root_font = ui_font(lang);
     let main_window_id = Platform::window_id();
 
-    let mut handles = Handles {
+    let handles = Handles {
         command: use_state(String::new),
         entries: use_state(Vec::<LogEntry>::new),
         details_open: use_state(|| false),
@@ -1307,6 +1454,7 @@ fn app() -> impl IntoElement {
         menu: use_state(|| None::<Menu>),
         mic_busy: use_state(|| false),
         mini: use_state(|| false),
+        progress: use_state(|| None::<String>),
     };
 
     // Rotating placeholder: a cheap timer swaps the text every few seconds.
@@ -1351,13 +1499,12 @@ fn app() -> impl IntoElement {
     let open_menu = *handles.menu.read();
     let notice_now = handles.notice.read().clone();
     let context_now = handles.context.read().clone();
+    let progress_now = handles.progress.read().clone();
     let active_extra = recording || picking;
     let typing = !text_now.trim().is_empty();
     let report = report_text(&entries_now);
     let report_present = report.is_some();
 
-    // Voice/Model chip row removed; only a picked screen-context chip needs a row.
-    let show_secondary = context_now.is_some();
     let dir = if text_now.chars().any(|c| c.is_alphabetic()) {
         detect_direction(&text_now)
     } else if is_rtl(ph_lang) || rtl {
@@ -1379,8 +1526,7 @@ fn app() -> impl IntoElement {
     } else {
         text_font(&text_now, lang)
     };
-    let (input_height, capsule_height) = composer_metrics(&text_now);
-    let capsule_radius = if input_height > 28.0 { 17.0 } else { 21.0 };
+    let (input_height, _) = composer_metrics(&text_now);
 
     let desired = desired_window_size(SizeInput {
         text: &text_now,
@@ -1390,7 +1536,6 @@ fn app() -> impl IntoElement {
         report: report.as_deref(),
         running,
         mini,
-        entries: &entries_now,
         menu: open_menu,
         notice: notice_now.is_some(),
         context: context_now.is_some(),
@@ -1515,30 +1660,6 @@ fn app() -> impl IntoElement {
             settings::open_settings_window(main_window_id, config_for_settings.clone());
         }
     };
-    let model_chip_click = {
-        let handles = handles;
-        move |_: Event<PressEventData>| {
-            let mut handles = handles;
-            let current = *handles.menu.read();
-            handles.menu.set(if current == Some(Menu::Model) {
-                None
-            } else {
-                Some(Menu::Model)
-            });
-        }
-    };
-    let voice_chip_click = {
-        let handles = handles;
-        move |_: Event<PressEventData>| {
-            let mut handles = handles;
-            let current = *handles.menu.read();
-            handles.menu.set(if current == Some(Menu::Voice) {
-                None
-            } else {
-                Some(Menu::Voice)
-            });
-        }
-    };
     let clear_notice_click = {
         let handles = handles;
         move |_: Event<PressEventData>| {
@@ -1561,14 +1682,6 @@ fn app() -> impl IntoElement {
                 handles.result_open.set(false);
                 handles.details_open.set(false);
             }
-        }
-    };
-    let toggle_details = {
-        let handles = handles;
-        move |_: Event<PressEventData>| {
-            let mut handles = handles;
-            let open = *handles.details_open.read();
-            handles.details_open.set(!open);
         }
     };
     let expand_mini = {
@@ -1854,10 +1967,6 @@ fn app() -> impl IntoElement {
     }
 
     if running && !mini {
-        let tool_count = entries_now
-            .iter()
-            .filter(|e| matches!(e, LogEntry::Tool { .. }))
-            .count();
         let head = rect()
             .horizontal()
             .width(Size::fill())
@@ -1865,7 +1974,7 @@ fn app() -> impl IntoElement {
             .content(Content::Flex)
             .cross_align(Alignment::Center)
             .spacing(8.)
-            .padding(Gaps::new(0., 4., 0., 10.))
+            .padding(Gaps::new(0., 10., 0., 10.))
             .background(alpha(dock_fg, 8))
             .corner_radius(squircle(11., 0.25))
             .child(
@@ -1877,29 +1986,25 @@ fn app() -> impl IntoElement {
             )
             .child(
                 label()
-                    .text(tr(lang, "Working", "در حال اجرا", "قيد التنفيذ", "执行中"))
+                    .text(progress_now.clone().unwrap_or_else(|| {
+                        tr(lang, "Working", "در حال اجرا", "قيد التنفيذ", "执行中").to_owned()
+                    }))
                     .font_family(root_font)
                     .font_size(12.)
-                    .color(dock_fg)
+                    .color(if progress_now.is_some() {
+                        dock_muted
+                    } else {
+                        dock_fg
+                    })
+                    .text_align(if rtl {
+                        TextAlign::Right
+                    } else {
+                        TextAlign::Left
+                    })
+                    .max_lines(1)
                     .width(Size::flex(1.)),
-            )
-            .child(details_toggle_button(
-                details_open,
-                tool_count,
-                p,
-                lang,
-                toggle_details,
-                root_font,
-            ));
-        let mut block = rect()
-            .width(Size::fill())
-            .padding(indent)
-            .spacing(6.)
-            .child(head);
-        if details_open {
-            block = block.child(dock_activity_list(entries_now.clone(), p, rtl, lang));
-        }
-        dock = dock.child(block);
+            );
+        dock = dock.child(rect().width(Size::fill()).padding(indent).child(head));
     }
 
     if result_open && !running {
@@ -1911,10 +2016,6 @@ fn app() -> impl IntoElement {
             } else {
                 TextAlign::Right
             };
-            let tool_count = entries_now
-                .iter()
-                .filter(|e| matches!(e, LogEntry::Tool { .. }))
-                .count();
             let header = rect()
                 .horizontal()
                 .width(Size::fill())
@@ -1937,33 +2038,23 @@ fn app() -> impl IntoElement {
                         .color(dock_accent),
                 )
                 .child(rect().width(Size::flex(1.)))
-                .child(details_toggle_button(
-                    details_open,
-                    tool_count,
-                    p,
-                    lang,
-                    toggle_details,
-                    root_font,
-                ))
                 .child(small_x_button(p, close_result_click));
-            let mut block = rect()
-                .width(Size::fill())
-                .padding(indent)
-                .spacing(6.)
-                .child(header)
-                .child(
-                    label()
-                        .text(report_text.clone())
-                        .font_family(text_font(&report_text, lang))
-                        .font_size(14.5)
-                        .color(dock_fg)
-                        .text_align(report_align)
-                        .width(Size::fill()),
-                );
-            if details_open {
-                block = block.child(dock_activity_list(entries_now.clone(), p, rtl, lang));
-            }
-            dock = dock.child(block);
+            dock = dock.child(
+                rect()
+                    .width(Size::fill())
+                    .padding(indent)
+                    .spacing(6.)
+                    .child(header)
+                    .child(
+                        label()
+                            .text(report_text.clone())
+                            .font_family(text_font(&report_text, lang))
+                            .font_size(14.5)
+                            .color(dock_fg)
+                            .text_align(report_align)
+                            .width(Size::fill()),
+                    ),
+            );
         }
     }
 
@@ -2029,485 +2120,4 @@ fn small_x_button(p: Palette, on_press: impl FnMut(Event<PressEventData>) + 'sta
         .padding(Gaps::new_all(0.))
         .on_press(on_press)
         .child(icons::icon(icons::CLOSE, 9., p.dock_faint))
-}
-
-fn details_toggle_button(
-    open: bool,
-    tool_count: usize,
-    p: Palette,
-    lang: Lang,
-    on_press: impl FnMut(Event<PressEventData>) + 'static,
-    font: &'static str,
-) -> Button {
-    let label_text = if open {
-        tr(
-            lang,
-            "Hide activity",
-            "بستن فعالیت",
-            "إخفاء النشاط",
-            "收起活动",
-        )
-        .to_owned()
-    } else if tool_count > 0 {
-        format!(
-            "{} · {}",
-            tr(lang, "Activity", "فعالیت", "النشاط", "活动"),
-            tool_count
-        )
-    } else {
-        tr(lang, "Activity", "فعالیت", "النشاط", "活动").to_owned()
-    };
-    Button::new()
-        .flat()
-        .background(if open {
-            alpha(p.dock_fg, 16)
-        } else {
-            alpha(p.dock_fg, 0)
-        })
-        .hover_background(alpha(p.dock_fg, 22))
-        .border_fill(alpha(p.dock_fg, 0))
-        .corner_radius(squircle(8., 0.25))
-        .height(Size::px(24.))
-        .padding(Gaps::new(0., 7., 0., 7.))
-        .on_press(on_press)
-        .child(
-            rect()
-                .horizontal()
-                .spacing(4.)
-                .cross_align(Alignment::Center)
-                .child(icons::icon(
-                    icons::LIST,
-                    10.,
-                    if open { p.dock_fg } else { p.dock_muted },
-                ))
-                .child(
-                    label()
-                        .text(label_text)
-                        .font_family(font)
-                        .font_size(10.5)
-                        .color(if open { p.dock_fg } else { p.dock_muted }),
-                ),
-        )
-}
-
-fn dock_activity_list(entries: Vec<LogEntry>, p: Palette, rtl: bool, lang: Lang) -> Rect {
-    let scroll_height = log_scroll_height(&entries);
-    rect()
-        .width(Size::fill())
-        .background(alpha(p.dock_fg, 7))
-        .corner_radius(squircle(10., 0.25))
-        .padding(Gaps::new(8., 9., 6., 9.))
-        .child(
-            ScrollView::new()
-                .width(Size::fill())
-                .height(Size::px(scroll_height))
-                .spacing(5.)
-                .show_scrollbar(true)
-                .children(if entries.is_empty() {
-                    vec![
-                        label()
-                            .text(tr(
-                                lang,
-                                "No activity yet.",
-                                "هنوز فعالیتی نیست.",
-                                "لا يوجد نشاط بعد.",
-                                "暂无活动。",
-                            ))
-                            .font_family(ui_font(lang))
-                            .font_size(11.5)
-                            .color(p.dock_faint)
-                            .into_element(),
-                    ]
-                } else {
-                    entries
-                        .iter()
-                        .enumerate()
-                        .map(|(i, entry)| dock_log_entry_view(entry.clone(), i, p, rtl, lang))
-                        .collect()
-                }),
-        )
-}
-
-fn dock_log_entry_view(
-    entry: LogEntry,
-    index: usize,
-    p: Palette,
-    rtl: bool,
-    lang: Lang,
-) -> Element {
-    let color = p.dock_muted;
-    match entry {
-        LogEntry::User(text) => {
-            let align = if text.chars().any(|c| c.is_alphabetic()) {
-                if detect_direction(&text) == TextDirection::Rtl {
-                    TextAlign::Right
-                } else {
-                    TextAlign::Left
-                }
-            } else if rtl {
-                TextAlign::Right
-            } else {
-                TextAlign::Left
-            };
-            rect()
-                .key(index)
-                .width(Size::fill())
-                .padding(Gaps::new(0., 0., 3., 0.))
-                .child(
-                    label()
-                        .text(text.clone())
-                        .font_family(text_font(&text, lang))
-                        .font_size(12.5)
-                        .font_weight(FontWeight::MEDIUM)
-                        .color(p.dock_fg)
-                        .text_align(align),
-                )
-                .into_element()
-        }
-        LogEntry::Assistant(text) => {
-            let align = if text.chars().any(|c| c.is_alphabetic()) {
-                if detect_direction(&text) == TextDirection::Rtl {
-                    TextAlign::Right
-                } else {
-                    TextAlign::Left
-                }
-            } else if rtl {
-                TextAlign::Right
-            } else {
-                TextAlign::Left
-            };
-            rect()
-                .key(index)
-                .width(Size::fill())
-                .child(
-                    label()
-                        .text(text.clone())
-                        .font_family(text_font(&text, lang))
-                        .font_size(12.)
-                        .color(color)
-                        .text_align(align),
-                )
-                .into_element()
-        }
-        LogEntry::Tool { name, args, result } => {
-            let mut block = rect().key(index).width(Size::fill()).spacing(1.);
-            match result {
-                None => {
-                    block = block.child(
-                        label()
-                            .text(format!("· {name}  {args}"))
-                            .font_family("Menlo")
-                            .font_size(10.)
-                            .color(p.dock_faint),
-                    );
-                }
-                Some((ok, lines)) => {
-                    let mut head = rect()
-                        .horizontal()
-                        .spacing(5.)
-                        .cross_align(Alignment::Center)
-                        .child(
-                            label()
-                                .text(if ok { "✓" } else { "!" })
-                                .font_family("Menlo")
-                                .font_size(10.)
-                                .color(if ok { p.success } else { (255, 170, 140) }),
-                        )
-                        .child(
-                            label()
-                                .text(name.clone())
-                                .font_family("Menlo")
-                                .font_size(10.)
-                                .color(p.dock_muted),
-                        );
-                    if !args.is_empty() {
-                        head = head.child(
-                            label()
-                                .text(sidecars::truncate(&args, 52))
-                                .font_family("Menlo")
-                                .font_size(9.5)
-                                .color(p.dock_faint),
-                        );
-                    }
-                    block = block.child(head);
-                    for (i, line) in lines.iter().take(4).enumerate() {
-                        block = block.child(
-                            label()
-                                .key(1000 + i)
-                                .text(format!("  {line}"))
-                                .font_family("Menlo")
-                                .font_size(9.5)
-                                .color(if ok { p.dock_faint } else { (255, 170, 140) }),
-                        );
-                    }
-                }
-            }
-            block.into_element()
-        }
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn render_menu(
-    menu: Menu,
-    config: &alterc_core::AppConfig,
-    p: Palette,
-    handles: Handles,
-    main_window_id: freya::winit::window::WindowId,
-    lang: Lang,
-    rtl: bool,
-) -> Rect {
-    let pad = if rtl {
-        Gaps::new(0., 52., 0., 0.)
-    } else {
-        Gaps::new(0., 0., 0., 52.)
-    };
-    let font = ui_font(lang);
-    let mut box_el = rect().width(Size::fill()).padding(pad).child(
-        rect()
-            .width(Size::fill())
-            .background(p.surface)
-            .border(Border::new().width(1.).fill(p.border_strong))
-            .corner_radius(squircle(13., 0.3))
-            .shadow((
-                0.,
-                2.,
-                0.,
-                0.,
-                alpha(
-                    if p.dark { (0, 0, 0) } else { p.text },
-                    if p.dark { 110 } else { 26 },
-                ),
-            ))
-            .padding(Gaps::new(6., 6., 6., 6.))
-            .spacing(1.)
-            .children(match menu {
-                Menu::Model => {
-                    let mut rows: Vec<Element> = Vec::new();
-                    for provider in &config.providers {
-                        let active_provider = provider.id == config.active_provider;
-                        let selected_key = if active_provider {
-                            config
-                                .selected_key_id(provider)
-                                .and_then(|id| provider.keys.iter().find(|k| k.id == id).cloned())
-                        } else {
-                            provider.keys.first().cloned()
-                        };
-                        let (text, hint) = match &selected_key {
-                            Some(key) => (
-                                format!(
-                                    "{}  ·  {}",
-                                    provider.label,
-                                    sidecars::truncate(&key.model, 28)
-                                ),
-                                Some(key.masked_label()),
-                            ),
-                            None => (
-                                format!(
-                                    "{}  ·  {}",
-                                    provider.label,
-                                    sidecars::truncate(&provider.model, 28)
-                                ),
-                                Some(
-                                    tr(lang, "no key", "بدون کلید", "بلا مفتاح", "无密钥")
-                                        .to_owned(),
-                                ),
-                            ),
-                        };
-                        let mut menu_state = handles.menu;
-                        let id = provider.id.clone();
-                        let first_key = provider
-                            .keys
-                            .first()
-                            .map(|k| k.id.clone())
-                            .unwrap_or_default();
-                        rows.push(
-                            menu_row(
-                                &text,
-                                hint.as_deref(),
-                                active_provider && selected_key.is_some(),
-                                p,
-                                font,
-                                move |_: Event<PressEventData>| {
-                                    let value = id.clone();
-                                    let key_id = first_key.clone();
-                                    config_store::update(move |cfg| {
-                                        cfg.active_provider = value.clone();
-                                        // Keep the active key if it belongs to the newly selected provider,
-                                        // otherwise fall back to its first key.
-                                        let valid = cfg
-                                            .provider(&value)
-                                            .map(|pr| {
-                                                pr.keys.iter().any(|k| k.id == cfg.active_key)
-                                            })
-                                            .unwrap_or(false);
-                                        if !valid {
-                                            cfg.active_key = key_id.clone();
-                                        }
-                                    });
-                                    menu_state.set(None);
-                                },
-                            )
-                            .into_element(),
-                        );
-                    }
-                    rows.push(
-                        rect()
-                            .horizontal()
-                            .width(Size::fill())
-                            .main_align(Alignment::End)
-                            .padding(Gaps::new(4., 8., 2., 8.))
-                            .child(
-                                Button::new()
-                                    .flat()
-                                    .background(p.surface)
-                                    .hover_background(p.accent_soft)
-                                    .border_fill(alpha(p.surface, 0))
-                                    .corner_radius(7.)
-                                    .padding(Gaps::new(3., 7., 3., 7.))
-                                    .on_press({
-                                        let mut menu_state = handles.menu;
-                                        move |_: Event<PressEventData>| {
-                                            menu_state.set(None);
-                                            settings::open_settings_window(
-                                                main_window_id,
-                                                config_store::snapshot(),
-                                            );
-                                        }
-                                    })
-                                    .child(
-                                        label()
-                                            .text(tr(
-                                                lang,
-                                                "Providers & keys…",
-                                                "ارائه‌دهنده‌ها و کلیدها…",
-                                                "المزوّدون والمفاتيح…",
-                                                "提供方与密钥…",
-                                            ))
-                                            .font_family(font)
-                                            .font_size(11.5)
-                                            .color(p.muted),
-                                    ),
-                            )
-                            .into_element(),
-                    );
-                    rows
-                }
-                Menu::Voice => {
-                    let mut rows: Vec<Element> = Vec::new();
-                    rows.push(
-                        menu_caption(tr(lang, "Engine", "موتور", "المحرّك", "引擎"), p, font)
-                            .into_element(),
-                    );
-                    for engine in VoiceEngine::ALL {
-                        let selected = config.voice.engine == engine;
-                        let mut menu_state = handles.menu;
-                        rows.push(
-                            menu_row(
-                                engine.label(),
-                                None,
-                                selected,
-                                p,
-                                font,
-                                move |_: Event<PressEventData>| {
-                                    config_store::update(move |cfg| cfg.voice.engine = engine);
-                                    menu_state.set(None);
-                                },
-                            )
-                            .into_element(),
-                        );
-                    }
-                    rows.push(
-                        menu_caption(tr(lang, "Language", "زبان", "اللغة", "语言"), p, font)
-                            .into_element(),
-                    );
-                    for (value, label) in [
-                        ("auto", tr(lang, "Auto", "خودکار", "تلقائي", "自动")),
-                        ("fa-IR", "فارسی"),
-                        ("en-US", "English"),
-                    ] {
-                        let selected = config.voice.language == value;
-                        let value = value.to_owned();
-                        let mut menu_state = handles.menu;
-                        rows.push(
-                            menu_row(
-                                label,
-                                None,
-                                selected,
-                                p,
-                                font,
-                                move |_: Event<PressEventData>| {
-                                    let value = value.clone();
-                                    config_store::update(move |cfg| {
-                                        cfg.voice.language = value.clone()
-                                    });
-                                    menu_state.set(None);
-                                },
-                            )
-                            .into_element(),
-                        );
-                    }
-                    rows
-                }
-            }),
-    );
-    box_el = box_el;
-    box_el
-}
-
-fn menu_caption(text: &str, p: Palette, font: &'static str) -> Rect {
-    rect()
-        .width(Size::fill())
-        .padding(Gaps::new(5., 9., 2., 9.))
-        .child(
-            label()
-                .text(text.to_owned())
-                .font_family(font)
-                .font_size(10.5)
-                .color(p.faint),
-        )
-}
-
-fn menu_row(
-    text: &str,
-    hint: Option<&str>,
-    selected: bool,
-    p: Palette,
-    font: &'static str,
-    on_press: impl FnMut(Event<PressEventData>) + 'static,
-) -> Button {
-    let mut row = rect()
-        .horizontal()
-        .width(Size::fill())
-        .main_align(Alignment::SpaceBetween)
-        .cross_align(Alignment::Center)
-        .spacing(8.)
-        .child(
-            label()
-                .text(text.to_owned())
-                .font_family(font)
-                .font_size(12.)
-                .color(if selected { p.accent_text } else { p.text })
-                .width(Size::flex(1.)),
-        );
-    if let Some(hint) = hint {
-        row = row.child(
-            label()
-                .text(hint.to_owned())
-                .font_family("Menlo")
-                .font_size(9.5)
-                .color(p.faint),
-        );
-    }
-    Button::new()
-        .flat()
-        .background(if selected { p.accent_soft } else { p.surface })
-        .hover_background(if selected { p.accent_soft } else { p.surface_2 })
-        .border_fill(if selected { p.accent_soft } else { p.surface })
-        .corner_radius(8.)
-        .height(Size::px(30.))
-        .width(Size::fill())
-        .padding(Gaps::new(0., 9., 0., 9.))
-        .on_press(on_press)
-        .child(row)
 }

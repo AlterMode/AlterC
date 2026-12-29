@@ -4,8 +4,10 @@
 //! the model plans and executes tools until it produces a final answer, the
 //! user presses Stop, or the step limit is reached.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use alterc_core::ProviderConfig;
 use alterc_llm::{ModelReply, Request, ToolSpec, Turn};
@@ -23,7 +25,12 @@ pub struct ProviderRuntime {
 
 #[derive(Clone, Debug)]
 pub enum AgentEvent {
-    AssistantText(String),
+    /// Live streamed planner text for the running status strip. Never saved as
+    /// the report; cleared when the step finishes.
+    Progress(String),
+    /// Interim assistant text that accompanied tool calls. Saved to the request
+    /// log only; the floating panel shows the final report.
+    Plan(String),
     ToolStarted {
         name: String,
         args: String,
@@ -33,6 +40,12 @@ pub enum AgentEvent {
         ok: bool,
         result: String,
     },
+    /// One planner round-trip completed; used for the timing section of logs.
+    Step {
+        step: usize,
+        elapsed_ms: u64,
+    },
+    AssistantText(String),
     Finished(String),
     Failed(String),
     Stopped,
@@ -233,7 +246,7 @@ fn dispatch_tool(name: &str, args: &Value) -> Result<String, String> {
 /// (bad key, bad model, 4xx) fail immediately with their real message.
 fn is_retryable_error(err: &str) -> bool {
     let lower = err.to_lowercase();
-    if lower.contains("network error calling") || lower.contains("error sending request") {
+    if lower.contains("network error") || lower.contains("error sending request") {
         return true;
     }
     if lower.contains("timed out") || lower.contains("timeout") {
@@ -253,11 +266,31 @@ pub fn system_prompt() -> String {
     "You are AlterC, an autonomous desktop command agent running on macOS. \
 The user gives you a goal in Persian or English. Plan briefly, then act through your tools to accomplish it on this Mac. \
 Do not ask the user for confirmation; you are authorized to run tools autonomously. \
+Do not narrate each step to the user; only the final reply is shown as the report. Put the useful result and what changed there. \
 Prefer scan_window before acting on a window so you can see its elements; the scan header contains `id=<number>` which you can pass as window_id to click_text, type_text, press_key or wait_text. \
+Batch independent read-only checks in one reply. Do not call scan_window twice in a row for the same app unless a UI action happened. \
 For System Settings use open_settings (never open_url with x-apple links); to switch macOS light/dark try set_appearance first and fall back to open_settings pane=appearance if it is not permitted. \
 When the task is done, reply with a short summary of what happened (in the user's language). \
-If a tool fails (for example missing permissions), stop and explain clearly what failed and how to fix it. Keep replies concise."
+If a tool fails (for example missing permissions), stop and explain clearly what failed and how to fix it. Do not retry the same failing UI tool. Keep replies concise."
         .to_owned()
+}
+
+fn is_read_only_tool(name: &str) -> bool {
+    matches!(name, "scan_window" | "ax_windows" | "list_recipes")
+}
+
+fn extract_window_id(scan_text: &str) -> Option<String> {
+    let first = scan_text.lines().next()?;
+    let pos = first.find("id=")?;
+    let digits: String = first[pos + 3..]
+        .chars()
+        .take_while(|ch| ch.is_ascii_digit())
+        .collect();
+    if digits.is_empty() {
+        None
+    } else {
+        Some(digits)
+    }
 }
 
 /// Run one autonomous task. The callback receives streaming progress events
@@ -285,7 +318,15 @@ pub async fn run_task<F: FnMut(AgentEvent)>(
     let mut turns = vec![Turn::User(user_text)];
     let tools = tool_specs();
 
-    for _step in 0..MAX_STEPS {
+    // Per-task UI state: TCC is checked once before the first UI sidecar, window
+    // ids from scan headers are reused by click/type/key, and a scan result is
+    // cached until the next mutating tool so duplicate scans cost no OCR.
+    let mut ui_perms: Option<sidecars::UiPermissions> = None;
+    let mut window_ids: HashMap<String, String> = HashMap::new();
+    let mut scan_cache: HashMap<String, (u64, String)> = HashMap::new();
+    let mut ui_generation: u64 = 0;
+
+    for step in 1..=MAX_STEPS {
         if cancel.load(Ordering::SeqCst) {
             emit(AgentEvent::Stopped);
             return;
@@ -301,20 +342,45 @@ pub async fn run_task<F: FnMut(AgentEvent)>(
             tools: &tools,
             session_id: &session_id,
         };
-        // Poll the in-flight request alongside the stop flag so pressing Stop
-        // during a slow provider call returns to the report promptly. Transient
-        // network/429/5xx failures are retried with a short backoff instead of
-        // aborting the whole task.
+        let step_started = Instant::now();
+        // Poll the streaming request alongside the stop flag and a throttled
+        // progress channel so the dock can show live text without re-rendering
+        // at token rate. Transient network/429/5xx failures retry with backoff.
         let reply_result = {
             let mut attempt = 0usize;
             loop {
                 attempt += 1;
-                let pending = alterc_llm::complete(&request);
+                if attempt > 1 {
+                    emit(AgentEvent::Progress(String::new()));
+                    if cancel.load(Ordering::SeqCst) {
+                        emit(AgentEvent::Stopped);
+                        return;
+                    }
+                    tokio::time::sleep(Duration::from_millis(700 * attempt as u64)).await;
+                }
+                let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+                let pending = alterc_llm::complete_streaming(&request, move |delta| {
+                    let _ = tx.send(delta.to_owned());
+                });
                 tokio::pin!(pending);
+                let mut streamed = String::new();
+                let mut last_emit: Option<Instant> = None;
                 let result = loop {
                     tokio::select! {
                         result = &mut pending => break result,
-                        _ = tokio::time::sleep(std::time::Duration::from_millis(200)) => {
+                        maybe = rx.recv() => {
+                            if let Some(delta) = maybe {
+                                streamed.push_str(&delta);
+                                let due = last_emit
+                                    .map(|at| at.elapsed() >= Duration::from_millis(90))
+                                    .unwrap_or(true);
+                                if due {
+                                    emit(AgentEvent::Progress(streamed.clone()));
+                                    last_emit = Some(Instant::now());
+                                }
+                            }
+                        }
+                        _ = tokio::time::sleep(Duration::from_millis(200)) => {
                             if cancel.load(Ordering::SeqCst) {
                                 emit(AgentEvent::Stopped);
                                 return;
@@ -324,8 +390,6 @@ pub async fn run_task<F: FnMut(AgentEvent)>(
                 };
                 if let Err(err) = &result {
                     if attempt < 3 && !cancel.load(Ordering::SeqCst) && is_retryable_error(err) {
-                        tokio::time::sleep(std::time::Duration::from_millis(700 * attempt as u64))
-                            .await;
                         continue;
                     }
                 }
@@ -335,6 +399,7 @@ pub async fn run_task<F: FnMut(AgentEvent)>(
         let reply: ModelReply = match reply_result {
             Ok(reply) => reply,
             Err(err) => {
+                emit(AgentEvent::Progress(String::new()));
                 emit(AgentEvent::ToolFinished {
                     name: "planner".to_owned(),
                     ok: false,
@@ -344,19 +409,28 @@ pub async fn run_task<F: FnMut(AgentEvent)>(
                 return;
             }
         };
+        emit(AgentEvent::Progress(String::new()));
+        emit(AgentEvent::Step {
+            step,
+            elapsed_ms: step_started.elapsed().as_millis() as u64,
+        });
 
         let text = reply.text.trim().to_owned();
-        if !text.is_empty() {
-            emit(AgentEvent::AssistantText(text.clone()));
-        }
-
         if reply.tool_calls.is_empty() {
-            emit(AgentEvent::Finished(if text.is_empty() {
+            let final_text = if text.is_empty() {
                 "Done.".to_owned()
             } else {
-                text
-            }));
+                text.clone()
+            };
+            if !text.is_empty() {
+                emit(AgentEvent::AssistantText(text));
+            }
+            emit(AgentEvent::Finished(final_text));
             return;
+        }
+        // Interim narration belongs to the step log, never to the final report.
+        if !text.is_empty() {
+            emit(AgentEvent::Plan(text.clone()));
         }
 
         turns.push(Turn::Assistant {
@@ -364,37 +438,219 @@ pub async fn run_task<F: FnMut(AgentEvent)>(
             tool_calls: reply.tool_calls.clone(),
         });
 
+        // Independent read-only calls in one planner reply run concurrently.
+        // Anything that can mutate the screen/window stays strictly ordered.
+        let parallel_readonly = reply.tool_calls.len() > 1
+            && reply
+                .tool_calls
+                .iter()
+                .all(|call| is_read_only_tool(&call.name));
+        if parallel_readonly {
+            let mut jobs: Vec<(
+                alterc_llm::ToolCall,
+                Value,
+                Option<tokio::task::JoinHandle<Result<String, String>>>,
+                Option<Result<String, String>>,
+            )> = Vec::new();
+            for call in reply.tool_calls.clone() {
+                let args: Value =
+                    serde_json::from_str(&call.arguments).unwrap_or_else(|_| json!({}));
+                emit(AgentEvent::ToolStarted {
+                    name: call.name.clone(),
+                    args: sidecars::truncate(&args.to_string(), 140),
+                });
+                let cache_hit = if call.name == "scan_window" {
+                    let app = str_arg(&args, "app").unwrap_or_else(|| "Finder".to_owned());
+                    scan_cache
+                        .get(&app.to_lowercase())
+                        .and_then(|(generation, text)| {
+                            (*generation == ui_generation).then(|| Ok(text.clone()))
+                        })
+                } else {
+                    None
+                };
+                if cache_hit.is_some() {
+                    jobs.push((call, args, None, cache_hit));
+                    continue;
+                }
+                let preflight = if sidecars::tool_permission_needs(&call.name) != (false, false) {
+                    let perms = *ui_perms.get_or_insert_with(sidecars::ui_permissions);
+                    match sidecars::preflight_tool(&call.name, perms) {
+                        Ok(()) => None,
+                        Err(err) => {
+                            ui_perms = None;
+                            Some(Err(err))
+                        }
+                    }
+                } else {
+                    None
+                };
+                if preflight.is_some() {
+                    jobs.push((call, args, None, preflight));
+                    continue;
+                }
+                let name = call.name.clone();
+                let args_for_task = args.clone();
+                let handle =
+                    tokio::task::spawn_blocking(move || dispatch_tool(&name, &args_for_task));
+                jobs.push((call, args, Some(handle), None));
+            }
+            for (call, args, handle, immediate) in jobs {
+                let result = if let Some(result) = immediate {
+                    result
+                } else if let Some(handle) = handle {
+                    handle
+                        .await
+                        .unwrap_or_else(|err| Err(format!("Tool task failed: {err}")))
+                } else {
+                    Err("Tool result missing.".to_owned())
+                };
+                let (ok, mut content) = match result {
+                    Ok(text) => (true, text),
+                    Err(err) => (false, err),
+                };
+                if ok && call.name == "scan_window" {
+                    let app = str_arg(&args, "app").unwrap_or_else(|| "Finder".to_owned());
+                    let key = app.to_lowercase();
+                    if let Some(id) = extract_window_id(&content) {
+                        window_ids.insert(key.clone(), id);
+                    }
+                    scan_cache.insert(key, (ui_generation, content.clone()));
+                }
+                if !ok
+                    && matches!(
+                        call.name.as_str(),
+                        "scan_window"
+                            | "click_text"
+                            | "type_text"
+                            | "press_key"
+                            | "wait_text"
+                            | "ax_windows"
+                    )
+                {
+                    let hint = sidecars::permission_failure_hint();
+                    if !hint.is_empty() && !content.contains("Permission preflight failed") {
+                        content.push('\n');
+                        content.push_str(&hint);
+                    }
+                }
+                emit(AgentEvent::ToolFinished {
+                    name: call.name.clone(),
+                    ok,
+                    result: sidecars::truncate(content.trim(), 2200),
+                });
+                turns.push(Turn::ToolResult {
+                    tool_call_id: call.id,
+                    name: call.name,
+                    content,
+                });
+            }
+            continue;
+        }
+
         for call in reply.tool_calls {
             if cancel.load(Ordering::SeqCst) {
                 emit(AgentEvent::Stopped);
                 return;
             }
             let args: Value = serde_json::from_str(&call.arguments).unwrap_or_else(|_| json!({}));
-            let args_preview = sidecars::truncate(&args.to_string(), 140);
+            let mut effective_args = args.clone();
+
+            // Reuse the window id from the latest scan header when the planner
+            // omits window_id. This avoids a second ui-scan just to resolve it.
+            if matches!(
+                call.name.as_str(),
+                "click_text" | "type_text" | "press_key" | "wait_text"
+            ) && effective_args
+                .get("window_id")
+                .and_then(Value::as_str)
+                .is_none()
+            {
+                if let Some(app) = str_arg(&args, "app") {
+                    if let Some(id) = window_ids.get(&app.to_lowercase()) {
+                        effective_args["window_id"] = json!(id);
+                    }
+                }
+            }
+
             emit(AgentEvent::ToolStarted {
                 name: call.name.clone(),
-                args: args_preview,
+                args: sidecars::truncate(&effective_args.to_string(), 140),
             });
 
-            let name_for_task = call.name.clone();
-            let args_for_task = args.clone();
-            let result =
-                tokio::task::spawn_blocking(move || dispatch_tool(&name_for_task, &args_for_task))
+            let mut cached_scan: Option<Result<String, String>> = None;
+            if call.name == "scan_window" {
+                let app = str_arg(&args, "app").unwrap_or_else(|| "Finder".to_owned());
+                if let Some((generation, text)) = scan_cache.get(&app.to_lowercase()) {
+                    if *generation == ui_generation {
+                        cached_scan = Some(Ok(text.clone()));
+                    }
+                }
+            }
+
+            let result = if let Some(hit) = cached_scan {
+                hit
+            } else {
+                let preflight_error =
+                    if sidecars::tool_permission_needs(&call.name) != (false, false) {
+                        let perms = *ui_perms.get_or_insert_with(sidecars::ui_permissions);
+                        match sidecars::preflight_tool(&call.name, perms) {
+                            Ok(()) => None,
+                            Err(err) => {
+                                ui_perms = None;
+                                Some(err)
+                            }
+                        }
+                    } else {
+                        None
+                    };
+                if let Some(err) = preflight_error {
+                    Err(err)
+                } else {
+                    let name_for_task = call.name.clone();
+                    let args_for_task = effective_args.clone();
+                    tokio::task::spawn_blocking(move || {
+                        dispatch_tool(&name_for_task, &args_for_task)
+                    })
                     .await
-                    .unwrap_or_else(|err| Err(format!("Tool task failed: {err}")));
+                    .unwrap_or_else(|err| Err(format!("Tool task failed: {err}")))
+                }
+            };
 
             let (ok, mut content) = match result {
                 Ok(text) => (true, text),
                 Err(err) => (false, err),
             };
+
+            if ok && call.name == "scan_window" {
+                let app = str_arg(&args, "app").unwrap_or_else(|| "Finder".to_owned());
+                let key = app.to_lowercase();
+                if let Some(id) = extract_window_id(&content) {
+                    window_ids.insert(key.clone(), id);
+                }
+                scan_cache.insert(key, (ui_generation, content.clone()));
+            } else if !is_read_only_tool(&call.name) {
+                // Mutating or externally visible action: later scans must be
+                // fresh. Window ids survive same-window clicks/types/presses.
+                ui_generation = ui_generation.wrapping_add(1);
+                if matches!(call.name.as_str(), "open_settings" | "app_launch") {
+                    window_ids.clear();
+                }
+            }
+
             if !ok
                 && matches!(
                     call.name.as_str(),
-                    "scan_window" | "click_text" | "type_text" | "press_key" | "wait_text"
+                    "scan_window"
+                        | "click_text"
+                        | "type_text"
+                        | "press_key"
+                        | "wait_text"
+                        | "ax_windows"
                 )
             {
                 let hint = sidecars::permission_failure_hint();
-                if !hint.is_empty() {
+                if !hint.is_empty() && !content.contains("Permission preflight failed") {
                     content.push('\n');
                     content.push_str(&hint);
                 }
@@ -415,4 +671,138 @@ pub async fn run_task<F: FnMut(AgentEvent)>(
     emit(AgentEvent::Finished(format!(
         "Reached the {MAX_STEPS}-step limit without a final answer. Send a more specific prompt or press Stop next time."
     )));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alterc_core::{Protocol, ProviderConfig};
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::{Arc, Mutex};
+
+    fn read_request(stream: &mut std::net::TcpStream) -> String {
+        let mut data = Vec::new();
+        let mut buf = [0u8; 4096];
+        let mut expected_total: Option<usize> = None;
+        loop {
+            let n = stream.read(&mut buf).unwrap_or(0);
+            if n == 0 {
+                break;
+            }
+            data.extend_from_slice(&buf[..n]);
+            if expected_total.is_none()
+                && let Some(pos) = data.windows(4).position(|w| w == b"\r\n\r\n")
+            {
+                let headers = String::from_utf8_lossy(&data[..pos]);
+                let len: usize = headers
+                    .lines()
+                    .find_map(|line| {
+                        let lower = line.to_ascii_lowercase();
+                        lower
+                            .strip_prefix("content-length:")
+                            .and_then(|v| v.trim().parse::<usize>().ok())
+                    })
+                    .unwrap_or(0);
+                expected_total = Some(pos + 4 + len);
+            }
+            if let Some(total) = expected_total {
+                if data.len() >= total {
+                    break;
+                }
+            }
+        }
+        String::from_utf8_lossy(&data).into_owned()
+    }
+
+    fn respond_sse(stream: &mut std::net::TcpStream, body: &str) {
+        let _ = write!(
+            stream,
+            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            body.len(),
+            body
+        );
+        let _ = stream.flush();
+    }
+
+    #[tokio::test]
+    async fn streaming_loop_keeps_plan_out_of_final_report() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let requests = Arc::new(Mutex::new(Vec::<String>::new()));
+        let requests_for_server = requests.clone();
+        let server = std::thread::spawn(move || {
+            let bodies = [
+                concat!(
+                    "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\",\"content\":\"I will check recipes.\"}}]}\n\n",
+                    "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"list_recipes\",\"arguments\":\"{}\"}}]}}]}\n\n",
+                    "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n",
+                    "data: [DONE]\n\n"
+                ),
+                concat!(
+                    "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\",\"content\":\"Recipes listed.\"}}]}\n\n",
+                    "data: [DONE]\n\n"
+                ),
+            ];
+            for body in bodies {
+                let (mut stream, _) = listener.accept().unwrap();
+                let req = read_request(&mut stream);
+                requests_for_server.lock().unwrap().push(req);
+                respond_sse(&mut stream, body);
+            }
+        });
+
+        let runtime = ProviderRuntime {
+            provider: ProviderConfig {
+                id: "mock".to_owned(),
+                label: "Mock".to_owned(),
+                protocol: Protocol::OpenAi,
+                base_url: format!("http://{addr}/v1"),
+                model: "mock-model".to_owned(),
+                keys: Vec::new(),
+                local: true,
+            },
+            api_key: String::new(),
+        };
+        let events = Arc::new(Mutex::new(Vec::<AgentEvent>::new()));
+        let sink = events.clone();
+        run_task(
+            &runtime,
+            "list recipes",
+            None,
+            Arc::new(AtomicBool::new(false)),
+            move |event| sink.lock().unwrap().push(event),
+        )
+        .await;
+        server.join().unwrap();
+
+        let events = events.lock().unwrap().clone();
+        assert!(events.iter().any(
+            |event| matches!(event, AgentEvent::Plan(text) if text == "I will check recipes.")
+        ));
+        assert!(events.iter().any(|event| matches!(event, AgentEvent::ToolFinished { name, ok: true, .. } if name == "list_recipes")));
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, AgentEvent::Step { step: 1, .. }))
+        );
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, AgentEvent::Step { step: 2, .. }))
+        );
+        let finals: Vec<&String> = events
+            .iter()
+            .filter_map(|event| match event {
+                AgentEvent::Finished(text) => Some(text),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(finals, vec!["Recipes listed."]);
+
+        let requests = requests.lock().unwrap();
+        assert_eq!(requests.len(), 2);
+        assert!(requests[0].contains("\"stream\":true"));
+        assert!(requests[1].contains("\"role\":\"tool\""));
+    }
 }

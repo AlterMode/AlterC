@@ -1,53 +1,51 @@
-# Licenses: TinyASR (Telegram), Mehdi Allahyari's models, and AlterC
+# Licenses: TinyASR (Telegram), speech models, and AlterC
 
-Last checked: 2026-12-28. This is product guidance, not legal advice; have a lawyer review before shipping a commercial binary that contains any GPL or third-party weights.
+Checked 2026-12-29. Product guidance, not legal advice. Have a lawyer review before shipping a commercial binary that contains any GPL code/weights or third-party models.
+
+## Short answer for the multilingual + license decision
+
+You do not need TinyASR to cover Persian, Arabic, Chinese, and English with a clean license. Keep AlterC's own license as it is (ACRCL-1.0 now; later FSL-1.1-MIT/MIT if you want) and use optional permissive downloads:
+
+| Need | Model to use | Size | License | Bundle/link in app? |
+|---|---|---|---|---|
+| Multilingual + Persian (recommended) | **Whisper Large v3 Turbo** (`mlx-community/whisper-large-v3-turbo-q4`) | ~464 MB | **MIT** (OpenAI Whisper large-v3-turbo) | No — downloaded only when the user presses Install; already wired in Settings → Voice and verified with Persian + English audio |
+| Persian-only lightweight | **Shenava Koochik v1.0** (`Reza2kn/Shenava-Koochik-v1.0-sherpa-onnx`) | ~460 MB | **Apache-2.0** | No download bundled; wired in Settings → Voice |
+| Persian high accuracy | **Nemotron Farsi** (`mehdi-hf/nemotron-asr-streaming-farsi`) | ~2.5 GB | Training repo Apache-2.0; NVIDIA base terms on model card (`other`) | No; wired, review NVIDIA terms before redistribution |
+| Next multilingual upgrade | **Qwen3-ASR 0.6B** (`mlx-community/Qwen3-ASR-0.6B-4bit`) | ~708 MB | **Apache-2.0** | Not wired yet; candidate evaluation, 30 languages + 22 Chinese dialects incl. fa/ar/zh/en |
+| Speech output | **آوا / tiny-ava v2** | ~49 MB | Code/assets Apache-2.0; weights **CC BY 4.0** | No; attribution required; wired in SPEECH OUTPUT |
+
+This keeps AlterC's source-available/commercial licensing intact while giving users a strong multilingual speech model. Whisper Large v3 Turbo is larger than TinyASR's ~34 MB INT4 packs and not as tiny/fast, but it is the closest permissively licensed option with the language coverage AlterC needs that is usable today. The app does not redistribute any of these weights; the user downloads them from the upstream host into their own `Application Support` directory.
+
+**If you decide TinyASR is a must-have:** TinyASR (library, INT4 packs, float32 checkpoints) is **GPL-3.0-or-later**. Distributing an app that bundles or links it means the combined work must ship under GPL-3.0-or-later (complete corresponding source to recipients, no extra non-commercial/Anti-compete restrictions on the GPL-covered work). You still own your original code, but you cannot keep ACRCL-1.0, PolyForm Noncommercial, FSL, BUSL, or a proprietary EULA on that distribution. A separate-process/external-runner setup is lower risk with counsel, but not a guaranteed loophole.
 
 ## The hard fact about TinyASR
 
-[TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) — the Rust library, the INT4 language packs under `models/`, and the float32 checkpoints — is **GPL-3.0-or-later**. The author has publicly declined closed-source exceptions.
+- Repository/model: [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR).
+- License: GPL-3.0-or-later for the Rust library, models under `models/`, and float32 checkpoints.
+- Commercial use is allowed under GPL, but closed/restricted distribution is not.
+- You may sell services/support around a GPL build, but you must provide the corresponding source under GPL-3.0-or-later.
 
-That means:
+## Decision table for AlterC
 
-- You may sell an app that uses TinyASR, but if you **distribute TinyASR inside that app or link it as one program**, the combined work must be distributed under GPL-3.0-or-later (source available to recipients, no extra restrictions such as non-commercial-only terms).
-- You cannot put ACRCL-1.0, PolyForm Noncommercial, FSL, BUSL, or a proprietary EULA on a build that includes TinyASR.
-- A separate process or an optional user-run download makes the boundary more defensible, but whether two programs form one combined work is fact-specific. Treat that as "lower risk with counsel sign-off", not as a loophole.
-- GPL does not stop you from owning your own code. It only stops you from adding restrictions on the GPL-covered parts and on the combined distribution.
+| Path | Own code license | TinyASR allowed? | Speech coverage | Recommendation |
+|---|---|---|---|---|
+| **A. Permissive downloads (current)** | Keep ACRCL-1.0, later FSL-1.1-MIT/MIT | No | Whisper Large v3 Turbo (MIT, 99 langs), Shenava (Apache-2.0), optional Qwen3-ASR (Apache-2.0) | **Recommended.** No GPL obligations; multilingual is covered today. |
+| B. Whole app GPL-3.0-or-later | GPL-3.0-or-later for combined distribution; brand/site can stay separate | Yes | TinyASR + others | Only if TinyASR's size/speed is worth open-sourcing the app and losing ACRCL/FSL terms. |
+| C. External user-installed TinyASR runner | Keep ACRCL/FSL; app ships no TinyASR | Only as a separate user-run process, counsel review | TinyASR plus permissive downloads | Middle ground; more setup and legal uncertainty. |
+| D. Custom source-available license | e.g. PolyForm Noncommercial / BUSL | No | Permissive models only | Fine for preview; does not solve TinyASR. |
 
-## Recommended path: do not bundle TinyASR
+## What ships in the box today
 
-AlterC already works with zero bundled speech models. For Persian speech, two of Mehdi Allahyari's models are a cleaner fit:
+- AlterC app code and docs: ACRCL-1.0 interim (`LICENSE`), no TinyASR code or weights.
+- Fonts: Vazirmatn and Instrument Sans, SIL OFL 1.1 (`apps/alterc-desktop/assets/fonts/OFL-*.txt`).
+- Embedded Freya 0.5.4 patches in `vendor/`: MIT (`THIRD_PARTY_NOTICES.md`).
+- No speech model weights are bundled. `scripts/voice_worker.py` downloads Shenava Koochik, Whisper Large v3 Turbo, Whisper Small, Nemotron Farsi, or tiny-ava from their original hosts only after the user presses Install in Settings → Voice. Deleting a model removes its directory.
+- Attribution: keep the `SOURCE.txt`/license files written into each model directory. For CC BY 4.0 tiny-ava weights, surface the model author (Mehdi Allahyari) and license link in Settings/docs (already noted in Voice model notes). For any model you later choose to redistribute inside the installer, include its LICENSE/NOTICE and attribution text.
 
-| Piece | What it is | License (checked 2026-12-28) | How AlterC exposes it |
-|---|---|---|---|
-| `mehdi-hf/nemotron-asr-streaming-farsi` | Persian streaming ASR, fine-tuned from NVIDIA Nemotron 0.6B; ~2.5 GB | Training repo `mallahyari/nemotron-asr-streaming-farsi`: Apache-2.0. HF model card lists `other` because the NVIDIA base has its own terms — re-check before redistributing weights | Downloadable row in Settings → Voice (Install / Remove), run locally by `voice_worker.py`; no bundled weights, no ports |
-| Shenava Koochik v1.0 (`Reza2kn/Shenava-Koochik-v1.0-sherpa-onnx`) | ~460 MB Persian ASR, Apache-2.0 | Apache-2.0 (ONNX export of Reza2kn/Shenava-Koochik-v1.0) | Default downloadable Persian model in Settings → Voice |
-| Whisper Small MLX (`mlx-community/whisper-small-mlx`) | ~481 MB multilingual ASR | MIT | Downloadable row in Settings → Voice |
-| **آوا · tiny-ava v2** (`mehdi-hf/tiny-ava`) | ~49 MB TTS assets (ONNX 36 MB + G2P 8.4 MB + lexicon 3.3 MB), Persian + English voices | Repo code/assets Apache-2.0; model weights CC BY 4.0 (attribution required) | Downloadable in Settings → Voice → SPEECH OUTPUT; run locally by `voice_worker.py speak` (ONNX Runtime + numpy via uv), played with afplay; no server/port |
-| `persian-g2p-tiny` | Persian grapheme-to-phoneme helper | MIT (per repo/README) | Used alongside tiny-ava; not integrated directly by AlterC yet |
-| `zir-o-zebar` | Persian vowel/diacritic helpers and fonts | Code MIT; fonts SIL OFL 1.1 | Roadmap: optional Persian reading aid; not bundled |
-| `ghalatyab` | Persian spelling/half-space error highlighting fonts | Code MIT; fonts SIL OFL 1.1 | Roadmap: optional Persian writing aid; not bundled |
+## Ownership tools independent of the code license
 
-This keeps AlterC's own code under its chosen license while respecting every upstream license: Apache-2.0 requires keeping notices; CC BY 4.0 requires attribution to the model author and a link to the license.
+Add copyright headers in source files, a `NOTICE` file, a contributor CLA or DCO, signed release artifacts, and a trademark/Brand terms for "AlterC"/"AlterMode". Those remain yours whether the code is ACRCL-1.0, FSL, or GPL.
 
-## Options for your own code (defend ownership without breaking GPL)
+## If you choose GPL-3.0-or-later for a TinyASR build
 
-Pick one per artifact; copyright, trademark, and trademark registration are separate from the code license and remain yours.
-
-| Option | What it does | Fits |
-|---|---|---|
-| **Keep source-available noncommercial** (current ACRCL-1.0 or standard **PolyForm Noncommercial 1.0.0**) | Nobody may use it commercially; you keep all commercial rights. PolyForm is a well-known standard text. | Private preview, community editions; **only when no GPL code/weights are bundled** |
-| **FSL-1.1-MIT** (Functional Source License) or **FSL-1.1-Apache-2.0** | Source-available with a narrow competing-use restriction; converts to MIT/Apache-2.0 after two years. | A source-available product with a clear open-source end state; still **not compatible with bundling TinyASR** |
-| **BUSL-1.1** | Restricts production use until a change date, then converts to GPL-3.0-or-later / Apache-2.0. | Products with a longer commercial exclusivity window |
-| **GPL-3.0-or-later for the combined app** | The only option if you insist on **bundling or linking TinyASR**. You still own your original code; you can sell services/support and keep brand assets proprietary. | Only if you accept distributing the app's complete corresponding source |
-| **TinyASR as an external, user-installed runner** | App ships without TinyASR; the user installs/runs a separate TinyASR server and points AlterC at it. Include TinyASR's GPL notice and source link in the docs. | Lower-risk middle ground; confirm aggregation vs derivative with counsel |
-
-Whichever license you pick, add these ownership tools: copyright headers in every file, a `NOTICE` file, a contributor CLA or DCO, a trademark for "AlterC" / "AlterMode", signed release artifacts, and explicit third-party notices.
-
-## What is in the box today
-
-- AlterC app code: ACRCL-1.0 (interim; `LICENSE`).
-- Fonts: Vazirmatn and Instrument Sans under SIL OFL 1.1 (`apps/alterc-desktop/assets/fonts/OFL-*.txt`).
-- Embedded Freya 0.5.4 patches in `vendor/`: MIT (see `THIRD_PARTY_NOTICES.md`).
-- No speech model weights, no TinyASR code, and no third-party model weights are redistributed here (including tiny-ava). `scripts/voice_worker.py` downloads Shenava Koochik, Whisper Small, or Nemotron Farsi from Hugging Face only after the user presses Install in Settings → Voice; deleting the model removes its directory.
-
-If you later choose to bundle TinyASR anyway, choose **GPL-3.0-or-later for that distribution**, replace ACRCL-1.0 in that build with GPL-3.0-or-later plus a short copyright notice for your own code, publish the source and build scripts, and keep the brand/website under separate proprietary terms.
+Replace ACRCL-1.0 in that distribution with GPL-3.0-or-later plus a short copyright notice for your own code, publish complete corresponding source and build scripts, keep third-party notices, and keep the website/brand assets under separate terms.

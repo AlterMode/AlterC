@@ -1,6 +1,17 @@
 # AlterC roadmap
 
-Last updated: 2026-12-28. This is a working list, not a promise of dates.
+Last updated: 2026-12-29. This is a working list, not a promise of dates.
+
+## Done in v0.2.6 (2026-12-29)
+
+- Settings → **History & logs**: request/step logs moved out of the floating panel. The panel now shows only the final human-readable report; interim plan text, tool calls, errors, and step timings are saved with history and shown only when **Show request logs** is enabled (off by default). Failure reports show the real provider error instead of the interim plan. Fixed a config migration bug where a missing `privacy.show_logs` field made the entire old `config.json` fail to parse and reset UI language/provider selection to defaults.
+- Settings RTL/layout rebuild: sidebar, headers, rows, segmented controls, and action buttons mirror for RTL; text blocks use flex/min-width wrapping; long labels no longer overlap buttons. Fixed squeezed badges in provider key rows and Voice rows, tightened permission row status grouping, reset scroll position when switching sections, and aligned mixed English/Persian log lines per paragraph. Verified General/Models/Voice/Permissions/Agents & MCP/Privacy/About visually in Persian.
+- **Ollama is opt-in** (`ollama_enabled`, default false). While off, Settings shows an Off card with Enable, probes nothing, and hides the URL/port; enabling mounts the server URL + `/api/tags` model list. Disabling clears an active Ollama planner. Old configs without the field stay offline.
+- Voice: added **Whisper Large v3 Turbo** (~464 MB, MIT, MLX 4-bit, multilingual fa/ar/zh/en + 95 languages); fixed Whisper Small's broken allow-list (missing `weights.npz`); added Arabic and Chinese spoken-language options; installing no longer silently switches the selected model, installed rows show Use. **Automatic** now prefers installed local models (fixes Persian auto being routed to Apple English), and Apple Speech is only a fallback when no local model fits.
+- Agent reliability/perf: streaming planner responses over SSE (OpenAI-compatible + Anthropic, with automatic JSON fallback), retries with backoff, live status line while working, scan-result cache until the next UI mutation, window-id reuse from scan headers, concurrent execution of independent read-only tool calls, per-task permission preflight before spawning UI sidecars (fail-fast with Grant guidance), and step/tool timing metrics saved to history. Tool list now includes `open_settings` and `set_appearance`.
+- Packaging/signing: DMG + ZIP release script (v0.2.5 onward). `bundle_macos.sh` now auto-selects `ALTERC_SIGN_IDENTITY` → Developer ID → Apple Development → ad-hoc, supports hardened runtime, and optional notarization/stapling with `ALTERC_NOTARY_PROFILE`. Still ad-hoc on this Mac because no identity is installed.
+- Recommended multilingual/license path documented: Whisper Large v3 Turbo (MIT) + Shenava (Apache-2.0) + optional Qwen3-ASR 0.6B (Apache-2.0, not wired yet); TinyASR GPL remains unbundled unless the whole distribution moves to GPL-3.0-or-later.
+- Note: a warm persistent sidecar daemon was intentionally not added. Measured `ui-scan` warm model load is only ~30–56 ms while capture+OCR dominates (~0.4–0.55 s), so per-task scan caching, window-id reuse, and preflight give most of the benefit without a resident process.
 
 ## Done in v0.2.5 (2026-12-28)
 
@@ -63,9 +74,9 @@ Last updated: 2026-12-28. This is a working list, not a promise of dates.
 - Verify live microphone capture and interactive pointer selection with TCC permissions on a clean account; add a first-run onboarding sheet if prompts are confusing.
 - Recipe playback: record a short sequence of scan/click/type/wait steps; store/edit recipes as plain files; run with visible progress and cancel.
 - Session UX: auto-scroll the timeline, and a global hotkey for show/hide (done in v0.2.2: collapsible Activity, Report panel, Stop-aware in-flight request polling).
-- Voice: verify the Shenava/Whisper transcription paths with live Persian speech and the microphone/TCC flow end to end; check the Nemotron Farsi HF card's `other` license terms before any redistribution; wire tiny-ava TTS only once it can follow the same install/remove catalog without a manual server.
+- Voice: live microphone/TCC flow with the installed model still needs a manual run on the bundle; evaluate Qwen3-ASR 0.6B (Apache-2.0) and verify Nemotron Farsi terms before any redistribution.
 - Provider polish: model picker/refresh from `/models`, protocol choice for custom endpoints, and per-provider test history.
-- App packaging: Developer ID signing, notarization, Check for Updates that respects privacy, and a real release channel.
+- App packaging: obtain a Developer ID identity, run `ALTERC_SIGN_IDENTITY=... ALTERC_NOTARY_PROFILE=... bundle_macos.sh`, then add Check for Updates that respects privacy and a real release channel.
 - More integration tests around tool dispatch and sidecar output parsing; keep core/llm crates UI-free.
 
 ## Open decision (deferred 2026-12-28): optional TinyASR download in the UI

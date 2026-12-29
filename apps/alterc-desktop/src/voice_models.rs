@@ -29,6 +29,14 @@ pub const LOCAL_MODELS: &[VoiceModelSpec] = &[
         transcribe_deps: &["sherpa-onnx", "soundfile", "numpy"],
     },
     VoiceModelSpec {
+        id: "whisper-large-v3-turbo",
+        title: "Whisper Large v3 Turbo",
+        subtitle: "Multilingual · Persian, Arabic, Chinese, English + 95 more · MLX 4-bit",
+        size_label: "~464 MB",
+        license: "MIT",
+        transcribe_deps: &["mlx-whisper"],
+    },
+    VoiceModelSpec {
         id: "whisper-small",
         title: "Whisper Small",
         subtitle: "Multilingual (Persian + English) · MLX",
