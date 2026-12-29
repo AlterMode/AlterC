@@ -916,6 +916,30 @@ fn tool_lines(result: &str) -> Vec<String> {
     }
 }
 
+/// Session cache for cloud provider keys. Only the T2 provider path calls
+/// this; T0/T1 never touch Keychain. A successful read lives for this process,
+/// so repeated prompts do not re-prompt macOS.
+static KEY_SESSION_CACHE: OnceLock<Mutex<std::collections::HashMap<String, String>>> =
+    OnceLock::new();
+
+fn keychain_get_cached(account: &str) -> Result<Option<String>, String> {
+    let cache = KEY_SESSION_CACHE.get_or_init(|| Mutex::new(std::collections::HashMap::new()));
+    if let Some(key) = cache
+        .lock()
+        .ok()
+        .and_then(|guard| guard.get(account).cloned())
+    {
+        return Ok(Some(key));
+    }
+    let value = config_store::keychain_get_account(account)?;
+    if let Some(key) = &value {
+        if let Ok(mut guard) = cache.lock() {
+            guard.insert(account.to_owned(), key.clone());
+        }
+    }
+    Ok(value)
+}
+
 fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConfig, lang: Lang) {
     let prompt = raw.trim().to_owned();
     if prompt.is_empty() || *handles.running.read() {
@@ -1022,7 +1046,7 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
     } else {
         let key_entry = planner.key.as_ref().expect("cloud target has key metadata");
         let account = config_store::keychain_account(&provider_base.id, &key_entry.id);
-        match config_store::keychain_get_account(&account) {
+        match keychain_get_cached(&account) {
             Ok(Some(key)) => key,
             Ok(None) => {
                 handles.command.set(prompt);

@@ -132,6 +132,67 @@ pub fn tool_specs() -> Vec<ToolSpec> {
     ]
 }
 
+/// T2 slimming: choose a small, stable tool subset from the initial prompt /
+/// context so the stable prompt prefix is cache-friendly and the model is not
+/// offered unrelated tools. Unknown/general tasks keep the full UI set.
+pub fn tool_specs_for_prompt(prompt: &str, context: Option<&str>) -> Vec<ToolSpec> {
+    let text = format!("{} {}", prompt, context.unwrap_or("")).to_lowercase();
+    let has = |keys: &[&str]| keys.iter().any(|key| text.contains(key));
+    let all = tool_specs();
+    let wanted: &[&str] = if has(&["recipe", "دستور", "وصف", "配方"]) {
+        &["list_recipes"]
+    } else if has(&[
+        "setting",
+        "appearance",
+        "dark mode",
+        "light mode",
+        "theme",
+        "system settings",
+        "open_settings",
+        "set_appearance",
+        "تنظیمات",
+        "ظاهر",
+        "تیره",
+        "روشن",
+        "الإعدادات",
+        "المظهر",
+        "设置",
+        "外观",
+        "深色",
+        "浅色",
+    ]) {
+        &["open_settings", "set_appearance", "list_recipes"]
+    } else if has(&[
+        "scan",
+        "ocr",
+        "read screen",
+        "read the window",
+        "اسکن",
+        "بخوان",
+        "اقرأ",
+        "扫描",
+    ]) {
+        &["scan_window", "ax_windows", "list_recipes"]
+    } else {
+        return all;
+    };
+    all.into_iter()
+        .filter(|tool| wanted.iter().any(|name| *name == tool.name))
+        .collect()
+}
+
+/// The single allowed repair hint. A second failed tool call ends the task with
+/// the real error instead of another planner round-trip.
+pub fn repair_hint(error: &str, repairs_used: &mut u8) -> Option<String> {
+    if *repairs_used >= 1 {
+        return None;
+    }
+    *repairs_used = 1;
+    Some(format!(
+        "{error}\n[Repair 1/1: fix this failed step or use an allowed fallback; a second tool failure stops the task with this error.]"
+    ))
+}
+
 fn str_arg(args: &Value, key: &str) -> Option<String> {
     args.get(key)
         .and_then(Value::as_str)
@@ -316,7 +377,10 @@ pub async fn run_task<F: FnMut(AgentEvent)>(
         user_text.push_str(ctx);
     }
     let mut turns = vec![Turn::User(user_text)];
-    let tools = tool_specs();
+    // The subset is fixed from the initial prompt/context so the system+tools
+    // prefix stays identical across steps and can be prompt-cached.
+    let tools = tool_specs_for_prompt(prompt, context);
+    let mut repairs_used: u8 = 0;
 
     // Per-task UI state: TCC is checked once before the first UI sidecar, window
     // ids from scan headers are reused by click/type/key, and a scan result is
@@ -517,6 +581,18 @@ pub async fn run_task<F: FnMut(AgentEvent)>(
                     }
                     scan_cache.insert(key, (ui_generation, content.clone()));
                 }
+                if !ok {
+                    match repair_hint(&content, &mut repairs_used) {
+                        Some(hint) => content = hint,
+                        None => {
+                            emit(AgentEvent::Progress(String::new()));
+                            emit(AgentEvent::Failed(format!(
+                                "{content}\nThe failed step was not repaired; the one allowed repair was already used."
+                            )));
+                            return;
+                        }
+                    }
+                }
                 if !ok
                     && matches!(
                         call.name.as_str(),
@@ -635,6 +711,18 @@ pub async fn run_task<F: FnMut(AgentEvent)>(
                 ui_generation = ui_generation.wrapping_add(1);
                 if matches!(call.name.as_str(), "open_settings" | "app_launch") {
                     window_ids.clear();
+                }
+            }
+            if !ok {
+                match repair_hint(&content, &mut repairs_used) {
+                    Some(hint) => content = hint,
+                    None => {
+                        emit(AgentEvent::Progress(String::new()));
+                        emit(AgentEvent::Failed(format!(
+                            "{content}\nThe failed step was not repaired; the one allowed repair was already used."
+                        )));
+                        return;
+                    }
                 }
             }
 
@@ -804,5 +892,60 @@ mod tests {
         assert_eq!(requests.len(), 2);
         assert!(requests[0].contains("\"stream\":true"));
         assert!(requests[1].contains("\"role\":\"tool\""));
+    }
+
+    #[test]
+    fn t2_tool_subset_is_smaller_for_settings_and_recipes_and_stable() {
+        let full = tool_specs();
+        let full_bytes: usize = full
+            .iter()
+            .map(|t| serde_json::to_string(t).unwrap().len())
+            .sum();
+        let settings = tool_specs_for_prompt(
+            "please open appearance settings and switch to dark mode",
+            None,
+        );
+        let names: Vec<&str> = settings.iter().map(|t| t.name.as_str()).collect();
+        assert_eq!(
+            names,
+            vec!["open_settings", "set_appearance", "list_recipes"]
+        );
+        let settings_bytes: usize = settings
+            .iter()
+            .map(|t| serde_json::to_string(t).unwrap().len())
+            .sum();
+        assert!(
+            settings_bytes * 100 < full_bytes * 40,
+            "{settings_bytes} vs {full_bytes}"
+        );
+        println!(
+            "T2_TOOL_SCHEMA full_tools={} full_bytes={full_bytes} settings_tools={} settings_bytes={settings_bytes}",
+            full.len(),
+            names.len()
+        );
+        let recipes = tool_specs_for_prompt("list my recipes", None);
+        assert_eq!(recipes.len(), 1);
+        assert_eq!(recipes[0].name, "list_recipes");
+        // Same prompt/context always yields the same ordered subset.
+        assert_eq!(
+            tool_specs_for_prompt("please open appearance settings", None)
+                .iter()
+                .map(|t| t.name.clone())
+                .collect::<Vec<_>>(),
+            tool_specs_for_prompt("please open appearance settings", None)
+                .iter()
+                .map(|t| t.name.clone())
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn t2_allows_exactly_one_repair_then_stops_with_real_error() {
+        let mut repairs = 0u8;
+        let first = repair_hint("exit 1", &mut repairs).expect("first repair allowed");
+        assert!(first.contains("Repair 1/1"));
+        assert_eq!(repairs, 1);
+        assert!(repair_hint("exit 2", &mut repairs).is_none());
+        assert_eq!(repairs, 1);
     }
 }
