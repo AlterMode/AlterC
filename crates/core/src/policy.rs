@@ -83,6 +83,8 @@ pub struct Policy {
     pub timeout_ms: u64,
     pub max_retries: u8,
     pub idempotent: bool,
+    /// Snapshot state before running and restore it when a step or verify fails.
+    pub snapshot: bool,
     /// Allowed `uses` values. Empty means the workflow is invalid.
     pub tools: Vec<String>,
     /// Learned workflows with side effects above read-only must be confirmed.
@@ -97,6 +99,7 @@ impl Default for Policy {
             timeout_ms: 10_000,
             max_retries: 1,
             idempotent: true,
+            snapshot: false,
             tools: Vec::new(),
             requires_confirmation: false,
         }

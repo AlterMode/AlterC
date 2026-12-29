@@ -27,6 +27,17 @@ pub trait WorkflowBackend {
     fn relocalize(&mut self, _step: &Step) -> Result<bool, String> {
         Ok(false)
     }
+
+    /// Capture reversible state before execution when `policy.snapshot` is on.
+    fn snapshot(&mut self) -> Result<Option<Value>, String> {
+        Ok(None)
+    }
+
+    /// Restore a snapshot captured above. Returning Err is a hard failure and
+    /// must never be hidden as a successful run.
+    fn restore(&mut self, _snapshot: &Value) -> Result<(), String> {
+        Err("restore is not supported by this backend".to_owned())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -87,6 +98,70 @@ fn emit(emitter: &mut dyn Emitter, event: RunEvent) {
 /// Run one compiled workflow with already-resolved parameters. `started` is
 /// the wall-clock start used for the timeout and `duration_ms`.
 pub fn run_workflow(
+    backend: &mut dyn WorkflowBackend,
+    workflow: &Workflow,
+    params: &BTreeMap<String, String>,
+    lang: &str,
+    emitter: &mut dyn Emitter,
+    started: Instant,
+) -> TaskOutcome {
+    let snapshot = if workflow.policy.snapshot {
+        match backend.snapshot() {
+            Ok(snapshot) => snapshot,
+            Err(err) => {
+                return TaskOutcome {
+                    workflow_id: workflow.id.clone(),
+                    status: OutcomeStatus::Failed,
+                    tier: Tier::T0,
+                    report: format!("Could not snapshot state before `{}`: {err}", workflow.id),
+                    changes: Vec::new(),
+                    evidence: vec![Evidence {
+                        check: "snapshot".to_owned(),
+                        ok: false,
+                        detail: err,
+                    }],
+                    duration_ms: started.elapsed().as_millis() as u64,
+                    token_estimate: 0,
+                    retries: 0,
+                    fallbacks: 0,
+                };
+            }
+        }
+    } else {
+        None
+    };
+    let mut outcome = run_workflow_inner(backend, workflow, params, lang, emitter, started);
+    if !outcome.is_success() && outcome.status != OutcomeStatus::NeedsConfirmation {
+        if let Some(snapshot) = snapshot {
+            match backend.restore(&snapshot) {
+                Ok(()) => {
+                    outcome.evidence.push(Evidence {
+                        check: "restore".to_owned(),
+                        ok: true,
+                        detail: "state restored after failed run".to_owned(),
+                    });
+                    outcome.duration_ms = started.elapsed().as_millis() as u64;
+                }
+                Err(err) => {
+                    outcome.status = OutcomeStatus::Failed;
+                    outcome.evidence.push(Evidence {
+                        check: "restore".to_owned(),
+                        ok: false,
+                        detail: err.clone(),
+                    });
+                    outcome.report = format!(
+                        "{}\nRestore failed: {err}. Check the affected setting manually before retrying.",
+                        outcome.report
+                    );
+                    outcome.duration_ms = started.elapsed().as_millis() as u64;
+                }
+            }
+        }
+    }
+    outcome
+}
+
+fn run_workflow_inner(
     backend: &mut dyn WorkflowBackend,
     workflow: &Workflow,
     params: &BTreeMap<String, String>,
@@ -488,6 +563,9 @@ mod tests {
         executed: Vec<String>,
         predicate_ok: bool,
         calls: usize,
+        snapshots: usize,
+        restores: usize,
+        fail_restore: bool,
     }
     impl WorkflowBackend for Mock {
         fn check_predicate(&mut self, predicate: &Predicate) -> Result<bool, String> {
@@ -498,6 +576,22 @@ mod tests {
                 }
                 _ => Ok(self.predicate_ok),
             }
+        }
+        fn snapshot(&mut self) -> Result<Option<Value>, String> {
+            self.snapshots += 1;
+            Ok(Some(serde_json::json!({"state": self.state})))
+        }
+        fn restore(&mut self, snapshot: &Value) -> Result<(), String> {
+            if self.fail_restore {
+                return Err("simulated restore failure".to_owned());
+            }
+            self.restores += 1;
+            self.state = snapshot
+                .get("state")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+            Ok(())
         }
         fn execute(
             &mut self,
@@ -592,6 +686,9 @@ mod tests {
             executed: vec![],
             predicate_ok: true,
             calls: 0,
+            snapshots: 0,
+            restores: 0,
+            fail_restore: false,
         };
         let outcome = run_workflow(
             &mut backend,
@@ -615,6 +712,9 @@ mod tests {
             executed: vec![],
             predicate_ok: false,
             calls: 0,
+            snapshots: 0,
+            restores: 0,
+            fail_restore: false,
         };
         let outcome = run_workflow(
             &mut backend,
@@ -641,6 +741,9 @@ mod tests {
             executed: vec![],
             predicate_ok: true,
             calls: 0,
+            snapshots: 0,
+            restores: 0,
+            fail_restore: false,
         };
         let outcome = run_workflow(
             &mut backend,
@@ -660,6 +763,65 @@ mod tests {
     }
 
     #[test]
+    fn failed_verify_restores_snapshot_and_reports_restore_failure() {
+        let mut wf = wf();
+        wf.policy.snapshot = true;
+        let mut backend = Mock {
+            fail_first: false,
+            state: "light".into(),
+            executed: vec![],
+            predicate_ok: false,
+            calls: 0,
+            snapshots: 0,
+            restores: 0,
+            fail_restore: false,
+        };
+        let outcome = run_workflow(
+            &mut backend,
+            &wf,
+            &params(),
+            "en",
+            &mut NoopEmitter,
+            Instant::now(),
+        );
+        assert_eq!(outcome.status, OutcomeStatus::Failed);
+        assert_eq!(backend.snapshots, 1);
+        assert_eq!(backend.restores, 1);
+        assert_eq!(backend.state, "light");
+        assert!(
+            outcome
+                .evidence
+                .iter()
+                .any(|e| e.check == "restore" && e.ok)
+        );
+        let mut backend = Mock {
+            fail_first: false,
+            state: "light".into(),
+            executed: vec![],
+            predicate_ok: false,
+            calls: 0,
+            snapshots: 0,
+            restores: 0,
+            fail_restore: true,
+        };
+        let outcome = run_workflow(
+            &mut backend,
+            &wf,
+            &params(),
+            "en",
+            &mut NoopEmitter,
+            Instant::now(),
+        );
+        assert!(outcome.report.contains("Restore failed"));
+        assert!(
+            outcome
+                .evidence
+                .iter()
+                .any(|e| e.check == "restore" && !e.ok)
+        );
+    }
+
+    #[test]
     fn event_stream_has_real_step_numbers() {
         let mut backend = Mock {
             fail_first: false,
@@ -667,6 +829,9 @@ mod tests {
             executed: vec![],
             predicate_ok: true,
             calls: 0,
+            snapshots: 0,
+            restores: 0,
+            fail_restore: false,
         };
         let mut events = Vec::new();
         let _ = run_workflow(

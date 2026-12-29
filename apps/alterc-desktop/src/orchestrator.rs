@@ -118,6 +118,7 @@ fn open_app_workflow(app: &str) -> Workflow {
             timeout_ms: 8000,
             max_retries: 0,
             idempotent: true,
+            snapshot: false,
             tools: vec!["native.open_app".to_owned()],
             requires_confirmation: false,
         },

@@ -67,7 +67,8 @@
       "native.set_appearance",
       "native.open_settings"
     ],
-    "requires_confirmation": false
+    "requires_confirmation": false,
+    "snapshot": true
   },
   "report": {
     "en": "macOS appearance set to dark and verified.",

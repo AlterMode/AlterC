@@ -4,6 +4,7 @@ This build starts the local-first workflow runtime refactor on top of 0.2.7. It 
 
 ## What is in this draft
 
+- Appearance snapshot/restore: workflows with `policy.snapshot` capture appearance before steps and restore it when a step or verify fails; a restore failure is a hard failure with an explicit report line and evidence.
 - Workflow IR and validation in `crates/core` (`workflow.rs`, `policy.rs`, `intent.rs`, `slot.rs`), deterministic runner (`runner.rs`) with bounded retries, fallback, structured `TaskOutcome` and explicit verifier predicates. `TaskOutcome` can be `verified_success`, `partial`, `failed`, `cancelled` or `needs_confirmation`; no success is shown when verification fails.
 - File-backed recipe registry with ten built-in workflows (appearance, privacy, microphone, accessibility, network, sound, keyboard, display settings panes; light and dark appearance). T0 routing is normalized for Persian/Arabic/Persian digits and runs before any provider/Keychain/network call even when a cloud planner is configured. Local reports stay on the dock path and show only the verified template or real error.
 - Settings section `08 Recipes`: lists built-in/user/learned/docs pack workflows, Test validates the IR, non-built-ins can be toggled, learned entries confirmed and user files removed. Trigger/param editing and bench mode are not done yet.

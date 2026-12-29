@@ -123,6 +123,28 @@ impl WorkflowBackend for MacBackend {
         }
     }
 
+    fn snapshot(&mut self) -> Result<Option<serde_json::Value>, String> {
+        Ok(Some(serde_json::json!({ "appearance": get_appearance()? })))
+    }
+
+    fn restore(&mut self, snapshot: &serde_json::Value) -> Result<(), String> {
+        let Some(mode) = snapshot
+            .get("appearance")
+            .and_then(serde_json::Value::as_str)
+        else {
+            return Err("snapshot has no appearance value".to_owned());
+        };
+        sidecars::set_appearance(mode)?;
+        let after = get_appearance()?;
+        if after.eq_ignore_ascii_case(mode) {
+            Ok(())
+        } else {
+            Err(format!(
+                "expected restored appearance {mode}, observed {after}"
+            ))
+        }
+    }
+
     fn execute(
         &mut self,
         uses: &str,
