@@ -297,10 +297,11 @@ pub fn resolve_ir(
 /// opens, wait_text and click/wait traces. Returns None when the trace has no
 /// runnable steps or no verifiable predicate (never save an unverifiable
 /// workflow).
-pub fn learn_from_trace(
+pub fn learned_workflow_from_trace(
     prompt: &str,
     steps: Vec<alterc_core::TraceStep>,
     summary: &str,
+    ordinal: usize,
 ) -> Result<Option<Workflow>, String> {
     let Some((steps, verify)) = alterc_core::normalize_t2_trace(&steps) else {
         return Ok(None);
@@ -311,6 +312,16 @@ pub fn learn_from_trace(
         verify,
         summary: summary.to_owned(),
     };
+    let workflow = alterc_core::compile_learned(&trace, ordinal)?;
+    workflow.validate().map_err(|errors| errors.join("; "))?;
+    Ok(Some(workflow))
+}
+
+pub fn learn_from_trace(
+    prompt: &str,
+    steps: Vec<alterc_core::TraceStep>,
+    summary: &str,
+) -> Result<Option<Workflow>, String> {
     let (mut registry, _) = load_registry();
     let ordinal = registry
         .workflows
@@ -318,8 +329,9 @@ pub fn learn_from_trace(
         .filter(|wf| wf.source == RecipeSource::Learned)
         .count()
         + 1;
-    let workflow = alterc_core::compile_learned(&trace, ordinal)?;
-    workflow.validate().map_err(|errors| errors.join("; "))?;
+    let Some(workflow) = learned_workflow_from_trace(prompt, steps, summary, ordinal)? else {
+        return Ok(None);
+    };
     registry.insert(workflow.clone());
     save_registry(&registry)?;
     Ok(Some(workflow))
@@ -507,5 +519,87 @@ mod tests {
         }];
         assert!(alterc_core::normalize_t2_trace(&trace.steps).is_none());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn t2_trace_normalizes_to_valid_pending_learned_workflow() {
+        use alterc_core::TraceStep;
+        let steps = vec![
+            TraceStep {
+                uses: "scan_window".into(),
+                args: BTreeMap::new(),
+            },
+            TraceStep {
+                uses: "open_settings".into(),
+                args: BTreeMap::from([("pane".to_owned(), serde_json::json!("appearance"))]),
+            },
+            TraceStep {
+                uses: "click_text".into(),
+                args: BTreeMap::from([
+                    ("app".to_owned(), serde_json::json!("System Settings")),
+                    ("text".to_owned(), serde_json::json!("Battery")),
+                    ("exact".to_owned(), serde_json::json!(true)),
+                ]),
+            },
+            TraceStep {
+                uses: "wait_text".into(),
+                args: BTreeMap::from([
+                    ("app".to_owned(), serde_json::json!("System Settings")),
+                    ("text".to_owned(), serde_json::json!("Low Power Mode")),
+                ]),
+            },
+        ];
+        let workflow = learned_workflow_from_trace("open battery", steps, "done", 11)
+            .unwrap()
+            .expect("normalizable trace");
+        assert_eq!(workflow.source, RecipeSource::Learned);
+        assert_eq!(workflow.id, "learned-open-battery-11");
+        assert!(!workflow.enabled && workflow.policy.requires_confirmation);
+        assert_eq!(workflow.status.as_deref(), Some("pending-confirmation"));
+        assert_eq!(
+            workflow
+                .steps
+                .iter()
+                .map(|s| s.uses.as_str())
+                .collect::<Vec<_>>(),
+            vec![
+                "native.open_settings",
+                "native.click_text",
+                "native.wait_text"
+            ]
+        );
+        assert!(
+            workflow.verify.iter().any(
+                |p| matches!(p, Predicate::TextPresent { text, .. } if text == "Low Power Mode")
+            )
+        );
+        assert!(workflow.verify.iter().any(|p| matches!(p, Predicate::AppRunning { bundle_id } if bundle_id == "com.apple.systempreferences")));
+        workflow.validate().unwrap();
+        // Unsupported action tools skip learning instead of saving a broken recipe.
+        let skipped = learned_workflow_from_trace(
+            "type hello",
+            vec![TraceStep {
+                uses: "type_text".into(),
+                args: BTreeMap::from([("text".to_owned(), serde_json::json!("hello"))]),
+            }],
+            "done",
+            12,
+        )
+        .unwrap();
+        assert!(skipped.is_none());
+        // Appearance trace maps to native.set_appearance and verification.
+        let wf = learned_workflow_from_trace(
+            "dark mode",
+            vec![TraceStep {
+                uses: "set_appearance".into(),
+                args: BTreeMap::from([("mode".to_owned(), serde_json::json!("dark"))]),
+            }],
+            "done",
+            13,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(wf.steps[0].uses, "native.set_appearance");
+        assert!(wf.policy.snapshot);
     }
 }
