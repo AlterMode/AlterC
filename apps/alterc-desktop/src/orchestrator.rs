@@ -20,6 +20,7 @@ pub enum LocalRoute {
     Workflow {
         workflow: Box<Workflow>,
         params: BTreeMap<String, String>,
+        tier: alterc_core::Tier,
     },
     NeedsConfirmation {
         candidates: Vec<String>,
@@ -179,6 +180,7 @@ pub fn route_local(input: &str, provider_ready: bool) -> LocalRoute {
             return LocalRoute::Workflow {
                 workflow: Box::new(workflow),
                 params: BTreeMap::new(),
+                tier: alterc_core::Tier::T0,
             };
         }
     }
@@ -206,6 +208,7 @@ pub fn route_local(input: &str, provider_ready: bool) -> LocalRoute {
             return LocalRoute::Workflow {
                 workflow: Box::new(workflow),
                 params: BTreeMap::new(),
+                tier: alterc_core::Tier::T0,
             };
         }
         T0Match::Ambiguous { candidates } => {
@@ -217,14 +220,47 @@ pub fn route_local(input: &str, provider_ready: bool) -> LocalRoute {
         }
         T0Match::None => {}
     }
-    match parse_command(trimmed) {
+    let parsed = parse_command(trimmed);
+    match parsed {
         Command::Help
         | Command::About
         | Command::Recipe { .. }
         | Command::Open { .. }
         | Command::Scan { .. }
-        | Command::Mode { .. } => LocalRoute::Legacy(parse_command(trimmed)),
-        Command::Unknown(_) => LocalRoute::None,
+        | Command::Mode { .. } => return LocalRoute::Legacy(parsed),
+        Command::Unknown(_) => {}
+    }
+    // T1: optional static router, loaded lazily only after explicit Install.
+    // No model (or a broken model) means None and the prompt falls through.
+    if !crate::router::is_installed() {
+        return LocalRoute::None;
+    }
+    use crate::router::T1Match;
+    match crate::router::t1_route(trimmed) {
+        T1Match::One { workflow_id, .. } => {
+            match registry.find(&workflow_id).filter(|wf| wf.enabled).cloned() {
+                Some(workflow) => {
+                    if workflow.validate().is_ok() {
+                        LocalRoute::Workflow {
+                            workflow: Box::new(workflow),
+                            params: BTreeMap::new(),
+                            tier: alterc_core::Tier::T1,
+                        }
+                    } else {
+                        LocalRoute::None
+                    }
+                }
+                None => LocalRoute::None,
+            }
+        }
+        T1Match::Ambiguous { candidates } => {
+            if provider_ready {
+                LocalRoute::None
+            } else {
+                LocalRoute::NeedsConfirmation { candidates }
+            }
+        }
+        T1Match::None => LocalRoute::None,
     }
 }
 
@@ -234,11 +270,13 @@ pub fn run_local(
     workflow: &Workflow,
     params: &BTreeMap<String, String>,
     lang: &str,
+    tier: alterc_core::Tier,
 ) -> (TaskOutcome, Vec<RunEvent>) {
     let mut backend = MacBackend;
     let mut events: Vec<RunEvent> = Vec::new();
     let started = Instant::now();
-    let outcome = run_workflow(&mut backend, workflow, params, lang, &mut events, started);
+    let mut outcome = run_workflow(&mut backend, workflow, params, lang, &mut events, started);
+    outcome.tier = tier;
     (outcome, events)
 }
 

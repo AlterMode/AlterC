@@ -1,0 +1,430 @@
+//! Optional T1 recipe router: static model2vec embeddings for trigger/query
+//! similarity. Never bundled, only loaded after an explicit Install from
+//! Settings → Recipes. T0 keeps working when this model or runtime is absent.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::{Mutex, OnceLock};
+use std::time::Instant;
+
+use alterc_core::{T0Match, WorkflowRegistry, normalize_text};
+use model2vec_rs::model::StaticModel;
+
+use crate::config_store;
+use crate::orchestrator;
+
+pub const MODEL_ID: &str = "blink-multilingual-64M-int8";
+pub const REPO: &str = "minishlab/blink-multilingual-64M-int8";
+pub const REVISION: &str = "6221f95907a4522e78e9e7663ec65bf86edcffa7";
+pub const LICENSE: &str = "MIT";
+const CONFIG_SIZE: usize = 86;
+const SAFETENSORS_SHA: &str = "728507cfe6788644c6186c18d883c3804468cd14fa317d938a596c12b34df88d";
+const TOKENIZER_SHA: &str = "ef35c27d219591f17dede1e0c14f4c5b9ccf5240faad4b1bb24bcbf51470b97d";
+
+/// Cosine threshold and required lead over the runner-up. Calibrated by the
+/// benchmark in `router_benchmark_corpus` (kept conservative: escalation is
+/// cheaper than a wrong local action).
+pub const MIN_SCORE: f32 = 0.80;
+pub const MIN_MARGIN: f32 = 0.03;
+
+pub fn model_dir() -> PathBuf {
+    config_store::data_dir().join("models").join(MODEL_ID)
+}
+
+pub fn is_installed() -> bool {
+    let dir = model_dir();
+    dir.join(".installed").is_file()
+        && dir.join("config.json").is_file()
+        && dir.join("model.safetensors").is_file()
+        && dir.join("tokenizer.json").is_file()
+}
+
+pub fn remove() -> Result<(), String> {
+    let dir = model_dir();
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir)
+            .map_err(|err| format!("Could not remove {}: {err}", dir.display()))?;
+    }
+    Ok(())
+}
+
+fn sha256_file(path: &Path) -> Result<String, String> {
+    let output = Command::new("/usr/bin/shasum")
+        .args(["-a", "256"])
+        .arg(path)
+        .output()
+        .map_err(|err| format!("shasum failed: {err}"))?;
+    if !output.status.success() {
+        return Err(format!("shasum failed for {}", path.display()));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout)
+        .split_whitespace()
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase())
+}
+
+async fn download_file(client: &reqwest::Client, name: &str, dest: &Path) -> Result<(), String> {
+    let url = format!("https://huggingface.co/{REPO}/resolve/{REVISION}/{name}");
+    let response = client
+        .get(&url)
+        .header("User-Agent", "AlterC/0.2.8 optional-model-install")
+        .send()
+        .await
+        .map_err(|err| format!("Download failed for {name}: {err}"))?;
+    if !response.status().is_success() {
+        return Err(format!(
+            "Download {name} returned HTTP {}.",
+            response.status()
+        ));
+    }
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|err| format!("Read failed for {name}: {err}"))?;
+    std::fs::write(dest, &bytes).map_err(|err| format!("Could not write {name}: {err}"))?;
+    Ok(())
+}
+
+/// Explicit Install action. Downloads into a sibling temp directory, verifies
+/// sizes and SHA-256, then swaps atomically; an existing install stays intact
+/// when anything fails.
+pub async fn install() -> Result<(), String> {
+    install_to(&model_dir()).await
+}
+
+pub async fn install_to(target: &Path) -> Result<(), String> {
+    let parent = target.parent().ok_or("model directory has no parent")?;
+    std::fs::create_dir_all(parent).map_err(|err| format!("create {}: {err}", parent.display()))?;
+    let tmp = target.with_extension("installing");
+    if tmp.exists() {
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+    std::fs::create_dir_all(&tmp).map_err(|err| err.to_string())?;
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(180))
+        .build()
+        .map_err(|err| err.to_string())?;
+
+    let result: Result<(), String> = async {
+        // config.json first so we can reject an unexpected schema early.
+        download_file(&client, "config.json", &tmp.join("config.json")).await?;
+        let config_bytes = std::fs::metadata(tmp.join("config.json"))
+            .map(|m| m.len() as usize)
+            .unwrap_or(0);
+        if config_bytes != CONFIG_SIZE {
+            return Err(format!(
+                "config.json size mismatch ({} bytes, expected {CONFIG_SIZE}).",
+                config_bytes
+            ));
+        }
+        download_file(&client, "tokenizer.json", &tmp.join("tokenizer.json")).await?;
+        download_file(&client, "model.safetensors", &tmp.join("model.safetensors")).await?;
+        let tok = sha256_file(&tmp.join("tokenizer.json"))?;
+        if tok != TOKENIZER_SHA {
+            return Err(format!("tokenizer.json SHA-256 mismatch ({tok}). Refusing to install."));
+        }
+        let weights = sha256_file(&tmp.join("model.safetensors"))?;
+        if weights != SAFETENSORS_SHA {
+            return Err(format!("model.safetensors SHA-256 mismatch ({weights}). Refusing to install."));
+        }
+        let _ = download_file(&client, "README.md", &tmp.join("README.md")).await;
+        std::fs::write(
+            tmp.join("SOURCE.txt"),
+            format!(
+                "{MODEL_ID}\nrepo: https://huggingface.co/{REPO}\nrevision: {REVISION}\nlicense: {LICENSE}\nweight sha256: {SAFETENSORS_SHA}\ntokenizer sha256: {TOKENIZER_SHA}\n"
+            ),
+        )
+        .map_err(|err| err.to_string())?;
+        std::fs::write(tmp.join(".installed"), format!("ok\n")).map_err(|err| err.to_string())?;
+        // Keep the previous good install until the verified directory is ready.
+        if target.exists() {
+            let old = target.with_extension("old");
+            if old.exists() {
+                let _ = std::fs::remove_dir_all(&old);
+            }
+            std::fs::rename(target, &old).map_err(|err| format!("swap old model: {err}"))?;
+            match std::fs::rename(&tmp, target) {
+                Ok(()) => {
+                    let _ = std::fs::remove_dir_all(&old);
+                }
+                Err(err) => {
+                    let _ = std::fs::rename(&old, target);
+                    return Err(format!("could not activate new model: {err}"));
+                }
+            }
+        } else {
+            std::fs::rename(&tmp, target).map_err(|err| format!("activate model: {err}"))?;
+        }
+        Ok(())
+    }
+    .await;
+    if result.is_err() {
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+    result
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum T1Match {
+    None,
+    One { workflow_id: String, score: f32 },
+    Ambiguous { candidates: Vec<String> },
+}
+
+static MODEL: OnceLock<Mutex<Option<(PathBuf, StaticModel)>>> = OnceLock::new();
+
+fn load_cached() -> Result<Option<StaticModel>, String> {
+    let Some(dir) = installed_dir() else {
+        return Ok(None);
+    };
+    let cell = MODEL.get_or_init(|| Mutex::new(None));
+    let mut guard = cell.lock().map_err(|_| "router lock poisoned".to_owned())?;
+    if let Some((path, model)) = guard.as_ref() {
+        if path == &dir {
+            return Ok(Some(model.clone()));
+        }
+    }
+    let model = StaticModel::from_pretrained(&dir, None, Some(true), None)
+        .map_err(|err| format!("router model load failed: {err}"))?;
+    *guard = Some((dir, model.clone()));
+    Ok(Some(model))
+}
+
+fn installed_dir() -> Option<PathBuf> {
+    if !is_installed() {
+        return None;
+    }
+    let dir = model_dir();
+    // The checksum is verified at install time; skip a truncated/replaced file.
+    let weights_ok = dir
+        .join("model.safetensors")
+        .metadata()
+        .map(|m| m.len() as usize == 64_000_088)
+        .unwrap_or(false);
+    let tok_ok = dir
+        .join("tokenizer.json")
+        .metadata()
+        .map(|m| m.len() as usize == 11_647_800)
+        .unwrap_or(false);
+    (weights_ok && tok_ok).then_some(dir)
+}
+
+fn cosine(a: &[f32], b: &[f32]) -> f32 {
+    if a.len() != b.len() || a.is_empty() {
+        return -1.0;
+    }
+    let mut dot = 0.0f32;
+    let mut na = 0.0f32;
+    let mut nb = 0.0f32;
+    for (x, y) in a.iter().zip(b) {
+        dot += x * y;
+        na += x * x;
+        nb += y * y;
+    }
+    if na == 0.0 || nb == 0.0 {
+        -1.0
+    } else {
+        dot / (na.sqrt() * nb.sqrt())
+    }
+}
+
+/// Lazy route: returns None unless the optional model is installed and valid.
+pub fn route(input: &str, registry: &WorkflowRegistry) -> T1Match {
+    let model = match load_cached() {
+        Ok(Some(model)) => model,
+        Ok(None) => return T1Match::None,
+        Err(err) => {
+            eprintln!("optional router unavailable: {err}");
+            return T1Match::None;
+        }
+    };
+    route_with_model(&model, input, registry)
+}
+
+pub fn route_with_model(model: &StaticModel, input: &str, registry: &WorkflowRegistry) -> T1Match {
+    let query = normalize_text(input);
+    if query.is_empty() {
+        return T1Match::None;
+    }
+    let q = model.encode_single(&query);
+    let mut scored: Vec<(f32, String)> = Vec::new();
+    for workflow in registry.enabled() {
+        if workflow.params.values().any(|spec| spec.required) {
+            // Slot-filling workflows need T2 even if embeddings look close.
+            continue;
+        }
+        let mut triggers: Vec<String> = workflow
+            .triggers
+            .iter()
+            .map(|t| normalize_text(t))
+            .filter(|t| !t.is_empty())
+            .collect();
+        triggers.sort();
+        triggers.dedup();
+        if triggers.is_empty() {
+            continue;
+        }
+        let refs: Vec<String> = triggers.clone();
+        let embeddings = model.encode(&refs);
+        let best = embeddings
+            .iter()
+            .map(|e| cosine(&q, e))
+            .fold(-1.0f32, f32::max);
+        scored.push((best, workflow.id.clone()));
+    }
+    scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+    let Some((top_score, top_id)) = scored.first().cloned() else {
+        return T1Match::None;
+    };
+    if top_score < MIN_SCORE {
+        return T1Match::None;
+    }
+    let second = scored.get(1).map(|(s, _)| *s).unwrap_or(-1.0);
+    if top_score - second < MIN_MARGIN {
+        let mut candidates = vec![top_id.clone()];
+        for (score, id) in scored.iter().skip(1) {
+            if top_score - *score < MIN_MARGIN {
+                candidates.push(id.clone());
+            }
+        }
+        return T1Match::Ambiguous { candidates };
+    }
+    T1Match::One {
+        workflow_id: top_id,
+        score: top_score,
+    }
+}
+
+/// Registry-level helper used by the orchestrator. Keeps T0 exact matching
+/// first; T1 only runs when no exact/legacy rule fired.
+pub fn t1_route(input: &str) -> T1Match {
+    let (registry, _) = orchestrator::load_registry();
+    route(input, &registry)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cosine_is_bounded_and_handles_shape_mismatch() {
+        assert!((cosine(&[1.0, 0.0], &[1.0, 0.0]) - 1.0).abs() < 1e-6);
+        assert!((cosine(&[1.0, 0.0], &[0.0, 1.0])).abs() < 1e-6);
+        assert_eq!(cosine(&[1.0], &[1.0, 2.0]), -1.0);
+        assert_eq!(cosine(&[], &[]), -1.0);
+    }
+
+    #[test]
+    fn no_router_model_means_no_t1_route() {
+        // On a clean build machine this is None; if the developer installed it,
+        // the call still must never panic or assert a fake match.
+        let registry = WorkflowRegistry::builtin();
+        let _ = route("switch macOS to night theme", &registry);
+    }
+
+    #[test]
+    fn manifest_constants_are_pinned() {
+        assert_eq!(REVISION.len(), 40);
+        assert_eq!(SAFETENSORS_SHA.len(), 64);
+        assert_eq!(TOKENIZER_SHA.len(), 64);
+        assert_eq!(MODEL_ID, "blink-multilingual-64M-int8");
+    }
+
+    /// Explicit benchmark: downloads the pinned optional model into a temp
+    /// directory (not the user's installed models), measures routing latency
+    /// and quality on a fixed fa/en/ar/zh corpus, then removes it. Run with:
+    /// `cargo test -p alterc-desktop --bin alterc-desktop router_benchmark_corpus -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn router_benchmark_corpus() {
+        let dir = std::env::temp_dir().join("alterc-router-bench-blink");
+        let _ = std::fs::remove_dir_all(&dir);
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(install_to(&dir))
+            .expect("download + checksum pin");
+        let load_start = Instant::now();
+        let model = StaticModel::from_pretrained(&dir, None, Some(true), None).expect("load model");
+        let load_ms = load_start.elapsed().as_millis();
+        let registry = WorkflowRegistry::builtin();
+
+        // Paraphrases that are NOT literal triggers, four languages, plus
+        // unrelated sentences that must stay unmatched (T2).
+        let cases: &[(&str, Option<&str>)] = &[
+            (
+                "please open the appearance panel",
+                Some("open-appearance-settings"),
+            ),
+            (
+                "show me where the privacy controls live",
+                Some("open-privacy-settings"),
+            ),
+            (
+                "تنظیمات ظاهر را برایم باز کن",
+                Some("open-appearance-settings"),
+            ),
+            ("می‌خواهم حالت شب را روشن کنم", Some("set-appearance-dark")),
+            ("حالت روز را فعال کن", Some("set-appearance-light")),
+            (
+                "افتح إعدادات الخصوصية من فضلك",
+                Some("open-privacy-settings"),
+            ),
+            (
+                "قم بتبديل المظهر إلى الوضع الداكن",
+                Some("set-appearance-dark"),
+            ),
+            ("请帮我把外观切换到浅色", Some("set-appearance-light")),
+            ("打开键盘设置页面", Some("open-keyboard-settings")),
+            ("open sound preferences", Some("open-sound-settings")),
+            ("where do i change my wifi", Some("open-network-settings")),
+            ("turn on dark appearance", Some("set-appearance-dark")),
+            (
+                "write an email to my manager about the quarterly report",
+                None,
+            ),
+            ("find a good italian restaurant near me", None),
+            ("خرید شیر و نان از سوپرمارکت", None),
+            ("لخّص لي هذا المقال الطويل", None),
+            ("帮我写一段 Python 代码", None),
+        ];
+        let mut passed = 0usize;
+        let mut false_local = 0usize;
+        let mut negatives = 0usize;
+        let mut latencies = Vec::new();
+        for (query, expected) in cases {
+            let start = Instant::now();
+            let got = route_with_model(&model, query, &registry);
+            latencies.push(start.elapsed().as_micros() as u64);
+            let got_id = match &got {
+                T1Match::One { workflow_id, .. } => Some(workflow_id.as_str()),
+                _ => None,
+            };
+            let ok = got_id == *expected;
+            if ok {
+                passed += 1;
+            }
+            if expected.is_none() {
+                negatives += 1;
+                if got_id.is_some() {
+                    false_local += 1;
+                }
+            }
+            println!("BENCH {query:?} => {got:?} expected={expected:?}");
+        }
+        latencies.sort_unstable();
+        let p50 = latencies[latencies.len() / 2] as f64 / 1000.0;
+        let p95 = latencies[(latencies.len() * 95) / 100] as f64 / 1000.0;
+        println!(
+            "ROUTER_BENCH cases={} passed={} false_local={}/{} load_ms={} route_p50_ms={p50:.2} route_p95_ms={p95:.2}",
+            cases.len(),
+            passed,
+            false_local,
+            negatives,
+            load_ms
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

@@ -11,6 +11,7 @@ mod motion;
 mod native;
 mod orchestrator;
 mod palette;
+mod router;
 mod settings;
 mod sidecars;
 mod voice_models;
@@ -929,12 +930,16 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
             kick(handles);
             return;
         }
-        orchestrator::LocalRoute::Workflow { workflow, params } => {
+        orchestrator::LocalRoute::Workflow {
+            workflow,
+            params,
+            tier,
+        } => {
             handles.command.set(String::new());
             handles.overlay.set(Overlay::None);
             handles.closing.set(None);
             handles.notice.set(None);
-            start_local_workflow(prompt, *workflow, params, handles, lang, config);
+            start_local_workflow(prompt, *workflow, params, tier, handles, lang, config);
             return;
         }
         orchestrator::LocalRoute::NeedsConfirmation { candidates } => {
@@ -1436,6 +1441,7 @@ fn start_local_workflow(
     prompt: String,
     workflow: Workflow,
     params: std::collections::BTreeMap<String, String>,
+    tier: Tier,
     mut handles: Handles,
     lang: Lang,
     _config: alterc_core::AppConfig,
@@ -1474,7 +1480,7 @@ fn start_local_workflow(
     spawn_in_window(async move {
         let workflow_id = workflow.id.clone();
         let joined = tokio::task::spawn_blocking(move || {
-            orchestrator::run_local(&workflow, &params, lang_code)
+            orchestrator::run_local(&workflow, &params, lang_code, tier)
         })
         .await;
         let (outcome, events) = match joined {

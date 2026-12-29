@@ -4106,6 +4106,140 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
         p,
         lang,
     ));
+    // Optional T1 router: never bundled, explicit Install/Remove only.
+    let router_installed = crate::router::is_installed();
+    let mut router_rev = revision;
+    let mut router_notice = notice_set;
+    let router_label = if router_installed {
+        tr(
+            lang,
+            "Remove router model",
+            "حذف مدل روتر",
+            "إزالة نموذج الموجّه",
+            "移除路由模型",
+        )
+    } else {
+        tr(
+            lang,
+            "Install router model",
+            "نصب مدل روتر",
+            "تثبيت نموذج الموجّه",
+            "安装路由模型",
+        )
+    };
+    let router_action = action_button(router_label, false, p, move |_| {
+        let mut rev = router_rev;
+        let mut note = router_notice;
+        if router_installed {
+            match crate::router::remove() {
+                Ok(()) => note.set(Some((
+                    true,
+                    tr(
+                        lang,
+                        "Router model removed.",
+                        "مدل روتر حذف شد.",
+                        "تمت إزالة نموذج الموجّه.",
+                        "路由模型已移除。",
+                    )
+                    .to_owned(),
+                ))),
+                Err(err) => note.set(Some((false, err))),
+            }
+            let next = rev.read().wrapping_add(1);
+            rev.set(next);
+        } else {
+            note.set(Some((
+                true,
+                tr(
+                    lang,
+                    "Downloading router model (~76 MB, pinned revision, checksum verified)…",
+                    "در حال دانلود مدل روتر (حدود ۷۶MB، revision ثابت، checksum بررسی می‌شود)…",
+                    "جارٍ تنزيل نموذج الموجّه (‏~76MB، مراجعة مثبتة وتحقق checksum)…",
+                    "正在下载路由模型（约 76 MB，固定 revision，校验 checksum）…",
+                )
+                .to_owned(),
+            )));
+            spawn(async move {
+                let msg = match crate::router::install().await {
+                    Ok(()) => (
+                        true,
+                        tr(
+                            lang,
+                            "Router model installed; T1 routing is now available.",
+                            "مدل روتر نصب شد؛ مسیر T1 فعال است.",
+                            "تم تثبيت نموذج الموجّه؛ توجيه T1 متاح الآن.",
+                            "路由模型已安装，T1 路由可用。",
+                        )
+                        .to_owned(),
+                    ),
+                    Err(err) => (false, err),
+                };
+                note.set(Some(msg));
+                let next = rev.read().wrapping_add(1);
+                rev.set(next);
+            });
+        }
+    });
+    let router_state = if router_installed {
+        tr(
+            lang,
+            "Installed · MIT · 64 MB int8 + 11.6 MB tokenizer",
+            "نصب‌شده · MIT · ۶۴MB int8 + ۱۱٫۶MB توکنایزر",
+            "مثبّت · MIT · 64MB int8 + 11.6MB tokenizer",
+            "已安装 · MIT · 64 MB int8 + 11.6 MB tokenizer",
+        )
+    } else {
+        tr(
+            lang,
+            "Not installed · optional · MIT · ~76 MB · pinned revision, SHA-256 checked",
+            "نصب نشده · اختیاری · MIT · حدود ۷۶MB · revision ثابت و SHA-256 بررسی می‌شود",
+            "غير مثبّت · اختياري · MIT · ‏~76MB · مراجعة مثبتة وفحص SHA-256",
+            "未安装 · 可选 · MIT · 约 76 MB · 固定 revision 并校验 SHA-256",
+        )
+    };
+    let router_row = rect()
+        .width(Size::fill())
+        .padding(Gaps::new(10., 0., 10., 0.))
+        .border(Border::new().fill(p.border).width(BorderWidth {
+            top: 0.,
+            right: 0.,
+            bottom: 1.,
+            left: 0.,
+        }))
+        .child(split_row(
+            rtl,
+            12.,
+            rect()
+                .spacing(2.)
+                .child(
+                    label()
+                        .text(tr(
+                            lang,
+                            "T1 optional router",
+                            "روتر اختیاری T1",
+                            "موجّه T1 اختياري",
+                            "可选 T1 路由",
+                        ))
+                        .font_size(13.)
+                        .line_height(20.0 / 13.0)
+                        .font_weight(FontWeight::MEDIUM)
+                        .color(p.text)
+                        .text_align(align)
+                        .width(Size::fill()),
+                )
+                .child(
+                    label()
+                        .text(router_state)
+                        .font_size(12.)
+                        .line_height(18.0 / 12.0)
+                        .color(p.muted)
+                        .text_align(align)
+                        .width(Size::fill()),
+                )
+                .into_element(),
+            router_action.into_element(),
+        ));
+    view = view.child(router_row);
     if let Some((ok, text)) = notice.read().clone() {
         view = view.child(
             label()

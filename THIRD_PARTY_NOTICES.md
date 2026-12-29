@@ -45,9 +45,9 @@ AlterC bundles Vazirmatn (Copyright 2015 The Vazirmatn Project Authors) and Inst
 
 `apps/alterc-desktop` uses Freya 0.5.4 (MIT) and its transitive Rust dependencies pinned in `Cargo.lock`; rendering goes through Skia via `skia-safe` (BSD-3-Clause for Skia). A complete third-party license bundle should be generated from `Cargo.lock` before a public binary release. The macOS sidecars and the bundled Rocuronium detector keep the notices above.
 
-## Optional workflow router (manifest only in 0.2.8)
+## Optional workflow router (opt-in in 0.2.8)
 
-`apps/alterc-desktop/assets/models.json` lists `minishlab/blink-multilingual-64M-int8` (MIT, 64 MB int8 weights + 11.6 MB tokenizer) pinned at revision `6221f95907a4522e78e9e7663ec65bf86edcffa7` with SHA-256 digests for `model.safetensors` and `tokenizer.json`. The weights are not bundled. The `model2vec-rs` runtime and T1 routing are not enabled in this build; treat the entry as catalog data only. `scripts/voice_worker.py` now pins every Hugging Face download to a fixed revision and every `uv` dependency to an exact version; the pinned revisions and versions are recorded in the same manifest.
+`apps/alterc-desktop/assets/models.json` lists `minishlab/blink-multilingual-64M-int8` (MIT, 64 MB int8 weights + 11.6 MB tokenizer) pinned at revision `6221f95907a4522e78e9e7663ec65bf86edcffa7` with SHA-256 digests for `model.safetensors` and `tokenizer.json`. The weights are not bundled. `model2vec-rs` 0.6.1 (crates.io metadata says license unknown; upstream repository is MIT, https://github.com/MinishLab/model2vec-rs) is compiled in and loads the model lazily only after an explicit Install in Settings → Recipes. T0 is unchanged when the model is absent. `scripts/voice_worker.py` now pins every Hugging Face download to a fixed revision and every `uv` dependency to an exact version; the pinned revisions and versions are recorded in the same manifest.
 
 ## Patched Freya input
 

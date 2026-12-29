@@ -46,7 +46,7 @@ find dist/AlterC.app -type f -size +6M -print
 
 The only files expected above 6 MB are `Contents/MacOS/AlterC` and `Contents/MacOS/alterc-mcp` (plus nothing under `Resources/models` except the 5.2 MB Rocuronium detector already handled by `install.sh`). Optional models stay under `~/Library/Application Support/AlterC/models/<id>`.
 
-`apps/alterc-desktop/assets/models.json` is the manifest for optional models: pinned Hugging Face revisions, allowed files, SHA-256 for the router model files that have published LFS digests, licenses and exact `uv` dependency versions. The Blink multilingual router entry is manifest-only; this build does not include the `model2vec-rs` runtime yet, so T1 routing and its benchmark are still open.
+`apps/alterc-desktop/assets/models.json` is the manifest for optional models: pinned Hugging Face revisions, allowed files, SHA-256 for the router model files that have published LFS digests, licenses and exact `uv` dependency versions. The Blink multilingual router has a `model2vec-rs==0.6.1` local-only runtime in 0.2.8 and explicit Install/Remove in Settings → Recipes. Install checks revision, size and SHA-256 before an atomic swap; nothing downloads on first launch. The measured 17-case paraphrase benchmark scored 8/17 with 0/5 false locals, so T1 is opt-in and conservative; the larger e5/Granite comparison is still open.
 
 ## 3. Build and sign
 
