@@ -6,19 +6,19 @@
 
 AlterC در private preview است. مک اول است؛ ویندوز و لینوکس بعد از آن می‌آیند.
 
-## الان توی ریپو چی هست (نسخهٔ 0.2.6)
+## الان توی ریپو چی هست (نسخهٔ 0.2.7)
 
 | بخش | وضعیت |
 |---|---|
-| `apps/alterc-desktop` | اپ مک روی Freya 0.5.4: پنل dock جوهری بدون حاشیه (Vazirmatn + Instrument Sans)، composer هوشمند با placeholder چرخشی، مینی‌مود، رابط چندزبانه (EN/FA/AR/ZH)، Settings راست‌به‌چپ بدون overlap، Ollama اختیاری و پیش‌فرض خاموش، نصب مدل‌های صوتی، حلقهٔ streaming agent، ورودی صدا و سوییچ MCP |
-| `apps/alterc-desktop/swift/alterc_system.swift` | هلپر Swift برای وضعیت دسترسی‌ها، Apple Speech و ضبط WAV برای رونویسی ابری |
+| `apps/alterc-desktop` | اپ مک روی Freya 0.5.4: یک میزبان جوهری (dock ← ضبط ← puck پرنده ← peek / live panel / report)، صفحه‌گردان با ۱۸ tick، رابط EN/FA/AR/ZH، Settings با توکن‌های روشن/تیره، Ollama اختیاری و پیش‌فرض خاموش، مدل‌های صوتی، حلقهٔ streaming agent و سوییچ MCP |
+| `apps/alterc-desktop/swift/alterc_system.swift` | هلپر Swift برای وضعیت دسترسی‌ها، Apple Speech، ضبط WAV و متر `--levels` روی stderr |
 | `apps/alterc-desktop/src/bin/alterc-mcp.rs` | سرور stdio MCP؛ تا وقتی در Settings روشن نشود درخواست‌ها را رد می‌کند |
 | `crates/core` | config، modeها، پارس دستور، recipe، تشخیص جهت متن و helperها؛ ۱۶ تست |
 | `crates/llm` | کلاینت streaming و معمولی OpenAI-compatible Chat Completions و Anthropic Messages، tool calling، رونویسی ابری و لیست مدل‌های Ollama؛ ۹ تست |
 | `scripts/` — `ui-scan`، `ui-act`، `ui-ax`، `ui-app` | ابزارهای مک v1.2.0: Apple Vision OCR، دیتکتور 5.2MB Core ML، ورودی اسکریپتی، AX و launch/quit |
 | `apps/alterc-desktop/assets/fonts`، `vendor/freya-*` | فونت‌های Vazirmatn و Instrument Sans (SIL OFL 1.1)؛ نسخهٔ patched Freya برای جهت bidi راست‌به‌چپ، شورتکات‌های Cmd/Ctrl مستقل از کیبورد و اصلاح ویرایش متن |
 | `scripts/voice_worker.py` | ورکر داخلی کاتالوگ مدل‌های صوتی (Shenava Koochik، Whisper Large v3 Turbo، Whisper Small، Nemotron Farsi، آوا/tiny-ava)؛ دانلود فقط از تنظیمات → صدا و بدون وزن داخل بسته |
-| `docs/CHECKLIST-v0.2.md`، `docs/ROADMAP.md`، `docs/MODELS.md`، `docs/LICENSING.md` | چک‌لیست، رودمپ، یادداشت مدل‌ها و گزینه‌های لایسنس (TinyASR در برابر مدل‌های مهدی) |
+| `docs/CHECKLIST-v0.2.md`، `docs/ROADMAP.md`، `docs/MODELS.md`، `docs/LICENSING.md`، `docs/design/` | چک‌لیست، رودمپ، یادداشت مدل‌ها و لایسنس، brief هویت صفحه‌گردان (`IDENTITY`، `TOKENS`، `STATES`) و تصاویر وضعیت‌ها در `docs/design/screenshots/` |
 | سورس سایت | ریپوی خصوصی [AlterMode/altermode.xyz](https://github.com/AlterMode/altermode.xyz) |
 
 ## ساخت اپ مک
@@ -38,26 +38,25 @@ open dist/AlterC.app
 اسکریپت bundle باینری‌های `alterc-desktop` و `alterc-mcp` را می‌سازد، `alterc-system` را با `swiftc` کامپایل می‌کند، چهار sidecar و دیتکتور را داخل بسته می‌گذارد، آیکون را از SVG می‌سازد، `Info.plist` را می‌نویسد و سپس zip و DMG را در `dist/` می‌سازد. اگر `ALTERC_SIGN_IDENTITY` یا یک identity از نوع Developer ID/Apple Development روی مک باشد با آن امضا می‌کند؛ در نبودش ad-hoc sign می‌کند و در این حالت TCC بعد از هر rebuild ریست می‌شود. با ست‌کردن `ALTERC_NOTARY_PROFILE` (پروفایل `xcrun notarytool store-credentials`) اپ را notarize و staple هم می‌کند. روی مک فعلی هیچ identity نصب نیست، پس بیلد منتشرشده هنوز ad-hoc است.
 با `apps/alterc-desktop/scripts/release_github.sh` فایل‌های DMG و ZIP در بخش Releases گیت‌هاب منتشر می‌شوند.
 
-روی M1 با رم 8GB و کش گرم: کامپایل release حدود ۱ دقیقه، `.app` حدود 34MB و zip حدود 16MB (`dist/AlterC-0.2.6-macos-arm64.zip`). فونت‌ها قبل از فشرده‌سازی حدود 0.8MB اضافه می‌کنند.
+روی M1 با رم 8GB و کش گرم: کامپایل release حدود ۱ دقیقه، `.app` حدود ۳۵MB و zip حدود ۱۷MB (`dist/AlterC-0.2.7-macos-arm64.zip`). فونت‌ها قبل از فشرده‌سازی حدود 0.8MB اضافه می‌کنند.
 
-## استفاده از نسخهٔ 0.2.6
+## استفاده از نسخهٔ 0.2.7
 
-### پنل
-- پنل شناور بدون حاشیه نزدیک بالای وسط صفحه باز می‌شود؛ با نشان آن جابه‌جایش کن. یک dock جوهری یک‌تکه با گوشه‌های گرد است: بدون border، بدون حاشیهٔ بیرونی و بدون سایه؛ متن کرم گرم و یک رنگ سیگنال vermilion روی زمینهٔ جوهری تیره، در هر دو تم روشن و تیره. Settings بخش‌های تخت و بدون border دارد.
-- حالت idle: لوگو، composer تک‌خطی کوتاه، میکروفون/ارسال، انتخاب ناحیه و تنظیمات. composer خالی در حد چند کلمه است و با تایپ خط‌به‌خط تا حداکثر هفت خط دیده‌شده رشد می‌کند؛ پنل فقط هنگام تایپ یا کار کردن عریض می‌شود.
-- پیام placeholder خالی هر چند ثانیه بدون انیمیشن عوض می‌شود (فقط وقتی پنجره focus دارد و idle است): در حالت System بین فارسی، انگلیسی، عربی و چینی؛ اگر در Settings → General → Language یک زبان انتخاب کنی فقط همان زبان.
-- فونت: Vazirmatn برای فارسی/عربی و Instrument Sans برای لاتین (CJK از فونت سیستم). Enter می‌فرستد و Shift+Enter خط جدید می‌زند.
-- متن فارسی/عربی راست‌چین و راست‌به‌چپ می‌شود. نسخهٔ patched Freya جهت پایهٔ bidi را به Skia می‌دهد، کلیدهای چپ/راست را برای متن RTL جابه‌جا می‌کند و باگ Backspace بعد از کلیک در macOS را بسته است (قبلاً اولین Backspace/فلش بعد از کلیک گم می‌شد).
-- دکمهٔ انتهای composer خالی = میکروفون، دارای متن = ارسال، در حال اجرا = Stop. Stop در میانهٔ درخواست provider هم سریع برمی‌گردد.
-- رابط چندزبانه است (System / English / فارسی / العربية / 中文). فارسی و عربی ردیف اصلی، سایدبار و بخش‌های Settings را آینه می‌کنند؛ متن‌ها تمام‌عرض می‌شکنند و با دکمه‌ها overlap نمی‌کنند. با عوض‌کردن بخش Settings اسکرول به بالای صفحه برمی‌گردد.
-- **مینی‌مود:** وقتی prompt اجرا می‌شود پنجره به یک قرص کوچک قابل‌کشیدن در گوشهٔ انتخابی (Settings → General → Mini mode corner) تبدیل می‌شود و موقعیتش ذخیره می‌شود. کلیک روی قرص پنجره را باز می‌کند و در حین کار یک خط وضعیت زندهٔ streaming را نشان می‌دهد. با تمام‌شدن کار، AlterC خودش باز می‌شود و **فقط پاسخ نهایی و قابل‌فهم** را در گزارش نشان می‌دهد؛ متن‌های میانی و گام‌های ابزار زیر پنل نمایش داده نمی‌شوند. این گام‌ها در Settings → تاریخچه و لاگ‌ها با روشن‌کردن «نمایش لاگ درخواست‌ها» دیده می‌شوند (پیش‌فرض خاموش).
-- ردیف چیپ‌های Voice/Model حذف شد؛ مدل‌ها و صدا از Settings انتخاب می‌شوند تا پنل یک composer جمع‌وجور بماند. چیپ context فقط بعد از انتخاب ناحیه ظاهر می‌شود.
+### میزبان
+- میزبان شناور همیشه جوهری است (`#0C1415`)، در تم روشن و تیره. اول یک dock ۴۲۰×۵۶ است، افقی وسط مانیتورِ زیر نشانگر ماوس و ۱۲px زیر work area. نشان، دستهٔ drag است؛ کلیک روی آن منوی کوچک **Pick Region** و **Settings** را باز می‌کند.
+- dock سه عنصر ثابت دارد: نشان، composer و دکمهٔ دایره‌ای ۳۶px (خالی: میکروفون، دارای متن: ارسال، در حال ضبط: لغو). اولین کاراکتر، dock را یک‌بار در ۱۸۰ms از ۴۲۰ به ۵۶۰px باز می‌کند. composer تا هفت خط دیده‌شده رشد می‌کند و بعد از آن با fade ۱۲px در لبه‌ها و بدون scrollbar اسکرول داخلی دارد.
+- پیام placeholder خالی هر ۴۲۰۰ms بدون انیمیشن عوض می‌شود (فقط وقتی dock فوکوس دارد و idle است): در System بین فارسی، انگلیسی، عربی و چینی؛ در زبان ثابت فقط همان زبان. Enter می‌فرستد و Shift+Enter خط جدید می‌زند؛ کلیدهای IME هنگام composition به خود input method می‌مانند.
+- فونت‌ها: Vazirmatn برای فارسی/عربی، Instrument Sans برای لاتین و فونت سیستم برای CJK. جهت متن از اولین کاراکتر قوی متن تایپ‌شده یا هر پاراگراف گزارش می‌آید؛ جهت چیدمان از زبان رابط می‌آید و ترتیب dock و ردیف‌های Settings را آینه می‌کند. خود صفحه‌گردان هیچ‌وقت آینه نمی‌شود.
+- **ضبط:** کلیک روی میکروفون dock را به recorder تبدیل می‌کند. نشان ۲۸px با needle واقعی ورودی حرکت می‌کند (`90 + (level × 2 − 1) × 50`)؛ پنج bar دوپیکسلی از نمونه‌های smoothed ۶۰ms استفاده می‌کنند و تایمر جدولی `m:ss` نشان می‌دهد. هلپر Swift با `--levels` هر ۳۳ms خط `LV <0..1>` روی stderr می‌نویسد. اگر سطحی نرسد، barها روی ۴px و needle روی ۹۰° ثابت می‌مانند. دکمهٔ مربع یا Esc لغو می‌کند؛ pause یا سکوت ضبط را تمام می‌کند و **Transcribing…** با orbit ۱٫۴ ثانیه نمایش داده می‌شود. متن فقط در composer می‌نشیند و خودکار ارسال نمی‌شود. جزئیات levels و fallback در `docs/design/STATES.md` است.
+- **تسک‌ها:** ارسال به پلنر، dock را در ۱۸۰ms به نشان جمع می‌کند و نشان را با spring ۳۲۰ms به `mini.position` ذخیره‌شده یا گوشهٔ انتخابی به‌صورت puck ۴۸px می‌فرستد. puck صفحه‌گردان ۱۸ مرحله‌ای دارد: تا اولین `Step` tickها خالی‌اند و needle می‌چرخد؛ بعد `k` tick سیگنال می‌گیرند و needle روی tick `k` می‌نشیند. puck را بکش تا جابه‌جا شود؛ موقعیت ذخیره و داخل work area clamp می‌شود.
+- **Peek، live panel و report:** هاور ۱۲۰ms یا نگه‌داشتن ۲۵۰ms، peek ۲۸۰px را با آخرین `Progress` و لایه‌های meta (`m:ss` و بعد `Step k of 18 · m:ss` اگر گام واقعی وجود دارد) باز می‌کند. کلیک روی puck یا متن peek در حین کار live panel ۴۲۰px را باز می‌کند؛ بستنش به puck برمی‌گردد و کار ادامه دارد، Stop کار را لغو می‌کند. موفقیت حلقه را پر می‌کند، needle را با overshoot ۷٪ روی ۴۵° می‌نشاند و report را بعد از ۱۶۰ms خودکار و بدون گرفتن focus باز می‌کند. Stopped و Failed حالت حلقه/needle و متن گزارش خودشان را دارند. گزارش فقط پاسخ نهایی را نشان می‌دهد. بستن گزارش به final puck برمی‌گردد؛ کلیک روی puck همان گزارش را باز می‌کند و هاور Done/Stopped/error را نشان می‌دهد. double-click روی final puck وقتی report باز است، یا Esc روی final puck، به dock برمی‌گردد.
+- اگر درخواست خطا بخورد، گزارش متن واقعی خطا و راهنمای رفع مشکل را نشان می‌دهد. متن‌های میانی، گام‌های پلنر و خروجی ابزار فقط در Settings → History & logs پشت **Show request logs** (پیش‌فرض خاموش) هستند.
 
 ### دستورهای محلی (بدون مدل)
 `help`، `about`، `scan <app>` (پیش‌فرض Finder)، `open <url>`، `recipe list`، `recipe <name>` و `mode <keys|voice|recipe|agents>` محلی اجرا می‌شوند. اگر planner فعال کلید ذخیره‌شده داشته باشد، هر prompt (حتی جمله‌هایی که با `open` یا `scan` شروع می‌شوند) به مدل می‌رود و پارس محلی فقط fallback بدون کلید است.
 
 ### مدل‌ها: Ollama و ارائه‌دهنده‌های ابری
-Settings → Models اول کارت **Ollama (local)** را دارد که **پیش‌فرض خاموش است**: تا وقتی خاموش باشد AlterC هیچ سرور محلی را probe نمی‌کند و آدرس/پورت Ollama را نشان نمی‌دهد. با زدن Enable، آدرس سرور (پیش‌فرض `http://127.0.0.1:11434/v1` و قابل ویرایش) و مدل‌های نصب‌شده از `/api/tags` نمایش داده می‌شوند و با Use انتخاب می‌شوند — بدون کلید API. خاموش‌کردن دوباره، اگر Ollama پلنر فعال بوده باشد انتخابش را هم برمی‌دارد.
+Settings → Models اول ردیف **Ollama (local)** را دارد که **پیش‌فرض خاموش است**: تا وقتی خاموش باشد AlterC هیچ سرور محلی را probe نمی‌کند و آدرس/پورت Ollama را نشان نمی‌دهد. با زدن Enable، آدرس سرور (پیش‌فرض `http://127.0.0.1:11434/v1` و قابل ویرایش) و مدل‌های نصب‌شده از `/api/tags` نمایش داده می‌شوند و با Use انتخاب می‌شوند — بدون کلید API. خاموش‌کردن دوباره، اگر Ollama پلنر فعال بوده باشد انتخابش را هم برمی‌دارد.
 
 بعد ارائه‌دهنده‌های ابری با دکمهٔ **Add** می‌آیند: پنجرهٔ کوچک (عنوان، کلید API، Base URL، مدل)؛ Save کلید را در Keychain و بقیه را در config می‌نویسد. زیر هر ارائه‌دهنده کلیدها با hint، مدل، URL و **Use / Test / Remove** فهرست می‌شوند؛ اولین کلید وقتی planner فعالی نیست خودکار فعال می‌شود.
 
@@ -73,10 +72,10 @@ Settings → Models اول کارت **Ollama (local)** را دارد که **پی
 - رونویسی بدون سرور یا پورت محلی انجام می‌شود: AlterC یک WAV 16kHz می‌نویسد، `voice_worker.py` داخلی را با `uv run` برای مدل انتخابی اجرا می‌کند و JSON خروجی را می‌خواند. اولین استفاده اجازهٔ Microphone و Speech Recognition را از مک می‌گیرد؛ Settings → Permissions & Safety وضعیت زنده را نشان می‌دهد و پنجرهٔ درست System Settings را باز می‌کند.
 
 ### انتخاب ناحیه از صفحه
-دکمهٔ crosshair ابزار `screencapture -i` را اجرا می‌کند تا روی صفحه درگ کنی؛ AlterC همان تصویر را با `ui-scan --image --no-detect` می‌خواند و متنش را به‌عنوان context به prompt بعدی وصل می‌کند. برای این کار Screen Recording برای خود AlterC لازم است.
+**Pick Region** در منوی نشان ابزار `screencapture -i` را اجرا می‌کند تا روی صفحه درگ کنی؛ AlterC همان تصویر را با `ui-scan --image --no-detect` می‌خواند و متنش را به‌عنوان context به prompt بعدی وصل می‌کند. برای این کار Screen Recording برای خود AlterC لازم است.
 
 ### پنجرهٔ Settings
-با gear باز می‌شود (تک‌نمونه؛ وقتی Settings باز است پنل اصلی hide می‌شود و با بستنش برمی‌گردد). هفت بخش: General، Models، Voice، Permissions & Safety، Agents & MCP، History & logs، About. بخش **تاریخچه و لاگ‌ها** درخواست‌ها، پاسخ نهایی، متن PLAN، زمان هر مرحلهٔ پلنر و هر ابزار را محلی ذخیره می‌کند؛ گزینهٔ **نمایش لاگ درخواست‌ها** پیش‌فرض خاموش است و با روشن‌کردنش هر درخواست با لاگ کامل و متریک زمان نمایش داده می‌شود. در Permissions دکمه‌های **Grant Screen Recording** و **Grant Accessibility** مستقیم از پردازش AlterC.app درخواست macOS را صدا می‌زنند و پنجرهٔ درست System Settings را باز می‌کنند؛ وضعیت با فعال‌شدن AlterC خودکار refresh می‌شود و Screen Recording بعد از **Relaunch AlterC** اعمال می‌شود.
+از منوی نشان باز می‌شود (تک‌نمونه؛ تا وقتی Settings باز است میزبان hide می‌شود و با بستنش برمی‌گردد). پنجره ۸۸۰×۶۲۰ است (حداقل ۷۶۰×۵۴۰): sidebar ۲۱۶px با شماره‌های ۰۱–۰۷ و جداکننده بعد از ۰۱، ۰۳ و ۰۵، و ستون محتوا با سقف ۶۴۰px و padding ۳۲px. هفت بخش: General، Models، Voice، Permissions، Agents & MCP، History & logs، About. Settings از `config.theme` با توکن‌های روشن/تیره، کنترل‌های ۳۲px و ردیف‌های تخت بدون کارت، سایه یا gradient پیروی می‌کند؛ بقیهٔ میزبان همیشه جوهری است. عوض‌کردن بخش، اسکرول را به بالا برمی‌گرداند. تغییر گوشهٔ mini، موقعیت ذخیره‌شدهٔ puck را پاک می‌کند. بخش **تاریخچه و لاگ‌ها** درخواست‌ها، پاسخ نهایی، متن PLAN، زمان هر مرحلهٔ پلنر و هر ابزار را محلی ذخیره می‌کند؛ گزینهٔ **نمایش لاگ درخواست‌ها** پیش‌فرض خاموش است. در Permissions دکمه‌های **Grant Screen Recording** و **Grant Accessibility** مستقیم از پردازش AlterC.app درخواست macOS را صدا می‌زنند و پنجرهٔ درست System Settings را باز می‌کنند؛ وضعیت با فعال‌شدن AlterC خودکار refresh می‌شود و Screen Recording بعد از **Relaunch AlterC** اعمال می‌شود.
 
 ### MCP
 سرور `alterc-mcp` در `AlterC.app/Contents/MacOS/alterc-mcp` با stdin/stdout و JSON-RPC کار می‌کند و تا وقتی **Enable MCP server** در Settings روشن نشده درخواست‌ها را رد می‌کند. ابزارها همان sidecarها هستند: `scan_window`، `ax_windows`، `app_launch`، `click_text`، `type_text`، `press_key`، `wait_text`، `open_url`، `list_recipes`. Settings یک snippet آمادهٔ `mcpServers` برای copy دارد. هیچ port شبکه‌ای باز نمی‌شود.
@@ -87,7 +86,7 @@ Settings → Models اول کارت **Ollama (local)** را دارد که **پی
 
 ## محدودیت‌ها
 
-- v0.2.6 فقط macOS arm64 است، ad-hoc sign است و notarize نشده؛ با هر rebuild امضای ad-hoc عوض می‌شود و ممکن است macOS دوباره دسترسی TCC بخواهد. مدل‌های صوتی محلی به `uv` نیاز دارند و وزن‌ها هرگز همراه بسته نیستند. لایسنس موقت ACRCL-1.0 است؛ گزینه‌های لایسنس و TinyASR در `docs/LICENSING.md` آمده‌اند.
+- v0.2.7 فقط macOS arm64 است، ad-hoc sign است و notarize نشده؛ با هر rebuild امضای ad-hoc عوض می‌شود و ممکن است macOS دوباره دسترسی TCC بخواهد. مدل‌های صوتی محلی به `uv` نیاز دارند و وزن‌ها هرگز همراه بسته نیستند. لایسنس موقت ACRCL-1.0 است؛ گزینه‌های لایسنس و TinyASR در `docs/LICENSING.md` آمده‌اند.
 - داخل bundle باید Screen Recording و Accessibility را به خود AlterC بدهی تا `scan`، `click_text` و انتخاب ناحیه کار کنند.
 - حالت autonomous واقعاً کلیک و تایپ می‌کند و تأیید مرحله‌ای نمی‌گیرد؛ مراقب صفحه باش و Stop را دم دست داشته باش.
 - مدل planner باید tool calling داشته باشد؛ مدل فقط متنی می‌تواند جواب دهد ولی کنترل OS را نمی‌تواند اجرا کند.

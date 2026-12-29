@@ -6,12 +6,12 @@
 
 AlterC 目前是 private preview。先支持 macOS，之后支持 Windows 和 Linux。
 
-## 当前仓库内容（v0.2.6）
+## 当前仓库内容（v0.2.7）
 
 | 部分 | 状态 |
 |---|---|
-| `apps/alterc-desktop` | 基于 Freya 0.5.4 的 macOS 应用：无边框墨色 dock 面板（Vazirmatn + Instrument Sans）、自动增高的输入框与轮换提示、迷你模式、EN/FA/AR/ZH 界面、修复后的 RTL Settings、可选 Ollama、本地语音模型、流式自主 agent、MCP 开关 |
-| `apps/alterc-desktop/swift/alterc_system.swift` | Swift 助手：权限状态、Apple Speech、录制 16 kHz WAV |
+| `apps/alterc-desktop` | 基于 Freya 0.5.4 的 macOS 应用：单一墨色宿主（dock → 录音 → 飞行 puck → peek / 实时面板 / 报告）、18 tick 表盘、EN/FA/AR/ZH 界面、明暗 token Settings、可选 Ollama、本地语音模型、流式自主 agent、MCP 开关 |
+| `apps/alterc-desktop/swift/alterc_system.swift` | Swift 助手：权限状态、Apple Speech、录制 16 kHz WAV，并通过 stderr 输出 `--levels` 输入电平 |
 | `apps/alterc-desktop/src/bin/alterc-mcp.rs` | stdio MCP 服务器，在 Settings 开启前拒绝请求 |
 | `crates/core` | 配置、模式、命令解析、recipe、文本方向、摘要工具；16 个测试 |
 | `crates/llm` | 流式与非流式 OpenAI 兼容 Chat Completions / Anthropic Messages、工具调用、云端转录、Ollama 模型列表；9 个测试 |
@@ -38,23 +38,24 @@ apps/alterc-desktop/scripts/release_github.sh
 
 `bundle_macos.sh` 会编译 Rust/Swift 二进制、复制 sidecar 与检测器、生成图标和 `Info.plist`，并生成 `dist/AlterC-<version>-macos-arm64.zip` 与 `.dmg`。签名优先级：`ALTERC_SIGN_IDENTITY` → Developer ID Application → Apple Development → ad-hoc。设置 `ALTERC_NOTARY_PROFILE`（`xcrun notarytool store-credentials` 配置的 profile）后会提交 notarize、staple 并校验。当前构建机没有 Developer ID identity，所以发布产物仍是 ad-hoc 签名；每次 ad-hoc 重建都会改变 CDHash，需要重新授予 Screen Recording / Accessibility。
 
-## 使用 v0.2.6
+## 使用 v0.2.7
 
-### 面板
+### 宿主
 
-- 无边框、无外边距、无阴影的墨色圆角 dock 浮在屏幕上方中间；按住标志可拖动。
-- 空闲时只显示 logo、紧凑输入框、麦克风/发送、选区和设置。输入框随输入逐行增高（最多显示 7 行）。
-- 空输入框提示每几秒轮换（只有窗口聚焦且空闲时），不做淡入动画；System 模式混播波斯语、英语、阿拉伯语、中文，选定语言后固定。
-- 波斯语/阿拉伯语自动 RTL 对齐；修补的 Freya 修正了 bidi 方向、RTL 左右方向键、点击后第一次 Backspace，以及 RTL 文本内的光标位置。
-- **浮动面板只显示最终、可读的答案。** 中间说明、planner 步骤和工具输出不再出现在面板下方；它们随请求保存在本地历史中，只有在 Settings → 历史与日志 打开 **显示请求日志** 后才显示（默认关闭）。
-- 发送后进入迷你可拖动胶囊；点击可展开查看实时流式状态行。完成后自动展开显示最终报告；失败时报告显示真实错误与权限修复提示。
-- 界面 RTL 布局已重做：侧边栏、标题、内容、按钮按 RTL 镜像排列，文本全宽换行且内容区域可收缩，不再重叠；切换 Settings 分页会回到顶部。
+- 浮动宿主始终是墨色（`#0C1415`），明暗主题一致。初始为 420 × 56 的 dock，位于鼠标所在显示器顶部居中、工作区下方 12 px。标志是拖动把手；点击打开 **Pick Region** 与 **Settings** 菜单。
+- dock 只有三个常驻元素：标志、输入框、36 px 圆形动作按钮（空为麦克风、有文字为发送、录音中为取消）。输入第一个字符后 dock 在 180 ms 内从 420 展宽到 560 px（仅一次）。输入框逐行增高至 7 行，之后内部滚动，上下 12 px 边缘渐隐，不显示滚动条。
+- 空白提示每 4200 ms 无动画轮换，只在 dock 聚焦且空闲时运行；System 模式轮流显示波斯语、英语、阿拉伯语、中文，固定语言只显示该语言。Enter 发送，Shift+Enter 换行；输入法组合期间的按键归输入法处理。
+- 字体：波斯语/阿拉伯语用 Vazirmatn，拉丁用 Instrument Sans，CJK 用系统字体。文本方向取首个强字符，布局方向取界面语言；布局和 Settings 行会镜像，表盘本身从不镜像。
+- **录音：** 点击麦克风后 dock 变为录音器。28 px 标志的指针跟随真实输入电平（`90 + (level × 2 − 1) × 50`），五根 2 px 信号条使用 60 ms 平滑采样，计时器为表格数字 `m:ss`。Swift 助手带 `--levels` 每 33 ms 向 stderr 写一行 `LV <0..1>`；读不到电平时五根条固定 4 px、指针固定 90°。方块按钮或 Esc 取消；停顿或静音结束后显示 **Transcribing…** 与 1.4 s 指针旋转。转写只填入输入框，不会自动发送。
+- **任务：** 发送后 dock 在 180 ms 内收拢为标志，再以 320 ms 弹簧飞到已保存的 `mini.position` 或所选角落，成为 48 px puck。puck 显示 18 步表盘：首个 `Step` 前刻度为空、指针旋转；之后前 `k` 个刻度变为信号色，指针停在刻度 `k`。拖动 puck 会保存并限制在工作区内。
+- **Peek、实时面板与报告：** 悬停 120 ms 或按住 250 ms 打开 280 px peek，显示最新 `Progress` 与 meta（`m:ss`，有真实步骤后为 `Step k of 18 · m:ss`）。工作时点击 puck 或 peek 文本打开 420 px 实时面板；关闭回到 puck 且任务继续，Stop 走现有取消路径。成功时圆环填充、指针以 7% 过冲落到 45°，160 ms 后自动打开报告且不抢焦点。Stopped 与 Failed 各有自己的指针/圆环状态和报告正文。报告只显示最终答案；关闭后回到最终 puck，点击重新打开，悬停显示 Done/Stopped/error。报告打开时双击最终 puck，或在最终 puck 上按 Esc，会回到 dock。
+- 失败时报告显示真实错误与权限提示。中间说明、planner 步骤和工具输出只保存在 Settings → 历史与日志 的 **显示请求日志** 后面（默认关闭）。
 
 ### 本地命令与模型
 
 `help`、`about`、`scan <app>`、`open <url>`、`recipe list`、`recipe <name>`、`mode <...>` 不需要模型。配置 planner 后所有文本都交给 planner。
 
-Settings → 模型 的第一张卡片是 **Ollama (local)**，**默认关闭**：关闭时不会探测本机 Ollama，也不显示地址和端口。点击“启用”后才显示服务器地址（默认 `http://127.0.0.1:11434/v1`，可编辑）和 `/api/tags` 里的模型，用“使用”选定，无需 API key。关闭时也会清除活跃的 Ollama planner。
+Settings → 模型 的第一行是 **Ollama (local)**，**默认关闭**：关闭时不会探测本机 Ollama，也不显示地址和端口。点击“启用”后才显示服务器地址（默认 `http://127.0.0.1:11434/v1`，可编辑）和 `/api/tags` 里的模型，用“使用”选定，无需 API key。关闭时也会清除活跃的 Ollama planner。
 
 云 provider 通过 Add 添加密钥：OpenAI、OpenRouter、OpenCode、CommandCode、Anthropic、Custom。密钥只存入 macOS Keychain（`xyz.altermode.alterc`，account `<provider>::<key-id>`），配置文件只保存标题、URL、模型和末四位提示。
 
@@ -70,13 +71,13 @@ Settings → 模型 的第一张卡片是 **Ollama (local)**，**默认关闭**�
 
 ### Settings
 
-由齿轮打开（单实例，打开时隐藏主面板）。七个分页：通用、模型、语音、权限与安全、代理与 MCP、历史与日志、关于。**历史与日志** 保存请求、最终回复、PLAN 文本、planner 每步耗时和工具耗时；**显示请求日志** 默认关闭，打开后按请求显示完整步骤日志与计时指标。权限页的 Grant 按钮直接调用 macOS TCC API 并打开对应设置面板；状态在回到应用时刷新，Screen Recording 需要按“重启 AlterC”。
+从标志菜单打开（单实例，打开时隐藏宿主，关闭后恢复）。窗口 880 × 620（最小 760 × 540）：216 px 侧边栏，编号 01–07，在 01、03、05 后有线，内容列最大 640 px、内边距 32 px。七个分页：通用、模型、语音、权限、代理与 MCP、历史与日志、关于。Settings 按 `config.theme` 使用明暗 token、32 px 控件与平面表格行，不用卡片、阴影或渐变；其余宿主保持墨色。切换分页会回到顶部。更改迷你角落会清除已保存的 puck 位置。**历史与日志** 保存请求、最终回复、PLAN、每步与工具耗时；**显示请求日志** 默认关闭。权限页的 Grant 按钮直接调用 macOS TCC API 并打开对应系统设置面板；状态在回到应用时刷新，Screen Recording 需要重启 AlterC。
 
 MCP 服务器 `alterc-mcp` 通过 stdio 运行；在 Settings → 代理与 MCP 打开前拒绝请求，不开放网络端口。
 
 ## 限制
 
-- v0.2.6 仅支持 macOS arm64。当前产物是 ad-hoc 签名且未 notarize（构建机没有 Developer ID）。设置 `ALTERC_SIGN_IDENTITY` 与 `ALTERC_NOTARY_PROFILE` 即可使用稳定签名与 notarize。
+- v0.2.7 仅支持 macOS arm64。当前产物是 ad-hoc 签名且未 notarize（构建机没有 Developer ID）。设置 `ALTERC_SIGN_IDENTITY` 与 `ALTERC_NOTARY_PROFILE` 即可使用稳定签名与 notarize。
 - 在 bundle 内使用 `scan`、`click_text`、选区前需要给 AlterC 授予 Screen Recording 与 Accessibility。
 - 自主模式会真实点击和输入且不逐步确认；请看着屏幕并随时按 Stop。
 - planner 模型必须支持 tool calling。

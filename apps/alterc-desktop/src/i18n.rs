@@ -3,7 +3,7 @@
 use std::process::Command;
 use std::sync::OnceLock;
 
-use alterc_core::UiLanguage;
+use alterc_core::{TextDirection, UiLanguage, detect_direction};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lang {
@@ -87,6 +87,203 @@ pub fn is_rtl_char(ch: char) -> bool {
             | 0x10800..=0x10FFF
             | 0x1E800..=0x1EFFF
     )
+}
+
+/// Script slot for a character: Latin, Arabic (Persian/Arabic), CJK, or none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Script {
+    Latin,
+    Arabic,
+    Cjk,
+    Neutral,
+}
+
+pub fn script_of_char(ch: char) -> Script {
+    if is_rtl_char(ch) {
+        return Script::Arabic;
+    }
+    let c = ch as u32;
+    if matches!(
+        c,
+        0x2E80..=0x9FFF
+            | 0xA960..=0xA97F
+            | 0xAC00..=0xD7FF
+            | 0xF900..=0xFAFF
+            | 0x20000..=0x2FA1F
+    ) {
+        return Script::Cjk;
+    }
+    if ch.is_alphabetic() {
+        return Script::Latin;
+    }
+    Script::Neutral
+}
+
+/// First strong script in the text (digits, punctuation and emoji are skipped).
+pub fn script_of_text(text: &str) -> Option<Script> {
+    text.chars()
+        .map(script_of_char)
+        .find(|script| *script != Script::Neutral)
+}
+
+/// Line height at 15 px: 22 px for Latin/Persian/Arabic, 24 px for CJK.
+pub fn line_height_for_lang(lang: Lang) -> f32 {
+    if lang == Lang::Zh { 24.0 } else { 22.0 }
+}
+
+/// Line height for free text, chosen from the text's strong script and falling
+/// back to the interface language when the text has no strong character.
+pub fn line_height_for_text(text: &str, ui: Lang) -> f32 {
+    match script_of_text(text) {
+        Some(Script::Cjk) => 24.0,
+        Some(_) => 22.0,
+        None => line_height_for_lang(ui),
+    }
+}
+
+/// Layout direction of the interface chrome. Only this drives mirroring.
+pub fn ui_dir(lang: Lang) -> TextDirection {
+    if is_rtl(lang) {
+        TextDirection::Rtl
+    } else {
+        TextDirection::Ltr
+    }
+}
+
+/// Direction of content from its first strong character. Text without a strong
+/// character (empty, digits only, punctuation, emoji) falls back to `fallback`.
+pub fn content_dir(text: &str, fallback: Lang) -> TextDirection {
+    if text.chars().any(|c| c.is_alphabetic()) {
+        detect_direction(text)
+    } else {
+        ui_dir(fallback)
+    }
+}
+
+pub fn dir_rtl(dir: TextDirection) -> bool {
+    dir == TextDirection::Rtl
+}
+
+/// Logical `start` alignment for a direction: right in RTL, left in LTR.
+pub fn start_align(dir: TextDirection) -> freya::prelude::TextAlign {
+    if dir == TextDirection::Rtl {
+        freya::prelude::TextAlign::Right
+    } else {
+        freya::prelude::TextAlign::Left
+    }
+}
+
+/// Wrap a Latin technical token in LRI…PDI so it keeps its order inside an
+/// RTL sentence. Trailing punctuation must stay outside the isolate.
+pub fn isolate_ltr(token: &str) -> String {
+    format!("\u{2066}{token}\u{2069}")
+}
+
+/// Wrap an RTL token in RLI…PDI when it appears inside an LTR run.
+pub fn isolate_rtl(token: &str) -> String {
+    format!("\u{2067}{token}\u{2069}")
+}
+
+// --- Four-language state copy ------------------------------------------------
+
+pub fn copy_working(lang: Lang) -> &'static str {
+    tr(
+        lang,
+        "Working…",
+        "در حال اجرا…",
+        "قيد التنفيذ…",
+        "正在执行…",
+    )
+}
+
+pub fn copy_transcribing(lang: Lang) -> &'static str {
+    tr(
+        lang,
+        "Transcribing…",
+        "در حال تبدیل گفتار…",
+        "جارٍ تحويل الكلام…",
+        "正在转写…",
+    )
+}
+
+pub fn copy_done(lang: Lang) -> &'static str {
+    tr(lang, "Done", "انجام شد", "تم", "完成")
+}
+
+pub fn copy_stopped(lang: Lang) -> &'static str {
+    tr(lang, "Stopped", "متوقف شد", "تم الإيقاف", "已停止")
+}
+
+pub fn copy_stopped_error(lang: Lang) -> &'static str {
+    tr(
+        lang,
+        "Stopped — error",
+        "متوقف شد — خطا",
+        "تم الإيقاف — خطأ",
+        "已停止 — 出错",
+    )
+}
+
+pub fn copy_report_title(lang: Lang) -> &'static str {
+    tr(lang, "Report", "گزارش", "التقرير", "报告")
+}
+
+pub fn copy_stop(lang: Lang) -> &'static str {
+    tr(lang, "Stop", "توقف", "إيقاف", "停止")
+}
+
+pub fn copy_close(lang: Lang) -> &'static str {
+    tr(lang, "Close", "بستن", "إغلاق", "关闭")
+}
+
+pub fn copy_settings(lang: Lang) -> &'static str {
+    tr(lang, "Settings", "تنظیمات", "الإعدادات", "设置")
+}
+
+pub fn copy_pick_region(lang: Lang) -> &'static str {
+    tr(
+        lang,
+        "Pick Region",
+        "انتخاب ناحیه از صفحه",
+        "تحديد منطقة من الشاشة",
+        "选取屏幕区域",
+    )
+}
+
+pub fn copy_screen_chip(lang: Lang, lines: usize) -> String {
+    match lang {
+        Lang::En => format!("Screen · {lines}"),
+        Lang::Fa => format!("صفحه · {lines}"),
+        Lang::Ar => format!("الشاشة · {lines}"),
+        Lang::Zh => format!("屏幕 · {lines}"),
+    }
+}
+
+pub fn copy_multiline_hint(lang: Lang) -> &'static str {
+    tr(
+        lang,
+        "↵ Send · ⇧↵ New line",
+        "↵ ارسال · ⇧↵ خط جدید",
+        "↵ إرسال · ⇧↵ سطر جديد",
+        "↵ 发送 · ⇧↵ 换行",
+    )
+}
+
+/// `m:ss`, Latin digits, for timers and meta.
+pub fn format_clock(seconds: u64) -> String {
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+/// Meta line for peek/live/final puck. `step` is the completed planner step
+/// count (0 means no step meta even after 10 seconds).
+pub fn copy_step_meta(step: usize, elapsed_secs: u64, lang: Lang) -> String {
+    let clock = format_clock(elapsed_secs);
+    match lang {
+        Lang::En => format!("Step {step} of 18 · {clock}"),
+        Lang::Fa => format!("گام {step} از 18 · {clock}"),
+        Lang::Ar => format!("الخطوة {step} من 18 · {clock}"),
+        Lang::Zh => format!("第 {step} 步，共 18 步 · {clock}"),
+    }
 }
 
 /// Pick the localized string for the resolved interface language.
@@ -237,5 +434,48 @@ mod tests {
         assert_eq!(text_font("سلام", Lang::En), "Vazirmatn");
         assert_eq!(text_font("hello", Lang::En), "Instrument Sans");
         assert_eq!(ui_font(Lang::Fa), "Vazirmatn");
+    }
+
+    #[test]
+    fn content_direction_uses_first_strong_char_with_ui_fallback() {
+        // Rule 1/2/3/4 from TOKENS.md § Direction.
+        assert_eq!(content_dir("سلام", Lang::En), TextDirection::Rtl);
+        assert_eq!(content_dir("hello", Lang::Fa), TextDirection::Ltr);
+        assert_eq!(content_dir("123", Lang::Fa), TextDirection::Rtl);
+        assert_eq!(content_dir("123", Lang::En), TextDirection::Ltr);
+        assert_eq!(content_dir("", Lang::Fa), TextDirection::Rtl);
+        assert_eq!(content_dir("  42 !", Lang::En), TextDirection::Ltr);
+        assert_eq!(content_dir("中文", Lang::Fa), TextDirection::Ltr);
+        assert_eq!(
+            content_dir("English then سلام", Lang::Fa),
+            TextDirection::Ltr
+        );
+        assert_eq!(ui_dir(Lang::Fa), TextDirection::Rtl);
+        assert_eq!(ui_dir(Lang::Ar), TextDirection::Rtl);
+        assert_eq!(ui_dir(Lang::Zh), TextDirection::Ltr);
+    }
+
+    #[test]
+    fn line_heights_follow_script() {
+        assert_eq!(line_height_for_lang(Lang::En), 22.0);
+        assert_eq!(line_height_for_lang(Lang::Fa), 22.0);
+        assert_eq!(line_height_for_lang(Lang::Ar), 22.0);
+        assert_eq!(line_height_for_lang(Lang::Zh), 24.0);
+        assert_eq!(line_height_for_text("hello", Lang::Zh), 22.0);
+        assert_eq!(line_height_for_text("سلام", Lang::Zh), 22.0);
+        assert_eq!(line_height_for_text("中文", Lang::En), 24.0);
+        assert_eq!(line_height_for_text("123", Lang::Zh), 24.0);
+        assert_eq!(line_height_for_text("123", Lang::Fa), 22.0);
+    }
+
+    #[test]
+    fn bidi_isolation_and_clock_copy() {
+        assert_eq!(isolate_ltr("0:24"), "\u{2066}0:24\u{2069}");
+        assert_eq!(format_clock(7), "0:07");
+        assert_eq!(format_clock(65), "1:05");
+        assert_eq!(copy_step_meta(3, 24, Lang::Fa), "گام 3 از 18 · 0:24");
+        assert_eq!(copy_step_meta(3, 24, Lang::En), "Step 3 of 18 · 0:24");
+        assert_eq!(copy_screen_chip(Lang::Fa, 12), "صفحه · 12");
+        assert_eq!(copy_stopped_error(Lang::Zh), "已停止 — 出错");
     }
 }

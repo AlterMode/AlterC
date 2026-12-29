@@ -1,6 +1,26 @@
 # AlterC v0.2 implementation checklist
 
-Status after v0.2.6 (Settings RTL + opt-in Ollama + History & logs + Whisper Large v3 Turbo + streaming/preflight/cache/parallel read-only tools + timing metrics + optional signing/notarization; plus v0.2.5 performance/agent fixes, v0.2.4 dock/RTL caret/tiny-ava). `[x]` means implemented and checked; notes call out anything that still needs a manual permission test.
+Status after v0.2.7 (living-dial host + recording VU + flight/puck/peek/live/report + light/dark Settings + Reduce Motion; built on v0.2.6 Settings RTL + opt-in Ollama + History & logs + Whisper Large v3 Turbo + streaming/preflight/cache/parallel tools). `[x]` means implemented and checked; notes call out anything that still needs a manual permission, hardware or real-provider test.
+
+## v0.2.7 additions
+- [x] Living-dial host: dock (420/560), 7-line composer with internal scroll, 4200 ms prompt rotation, mark menu with Pick Region and Settings, chip/notice rows, RTL layout mirroring without mirroring the dial
+- [x] Recording / transcribing: `alterc-system --levels` emits `LV` on stderr, Rust 60 ms smoothing, five bars + VU needle, timer, cancel, honest static fallback, Transcribing orbit, transcript only fills composer
+- [x] Flight and puck: 180 ms collapse + 320 ms spring, saved `mini.position` / corner fallback, 48 px puck with 18 real ticks, orbit before first Step, needle move per step, drag-to-save
+- [x] Peek / live panel / report: hover and hold dwell, peek meta layers, live Stop/close, success ring fill + pulse + 45° snap, report auto-open without focus, Stopped/Failed states, final peek and click-to-reopen
+- [x] Settings redesign: 880×620, 216 px numbered sidebar with separators, light/dark tokens, 32 px controls, flat rows, 64 px About mark, Settings-coloured light mark, Add key tokens
+- [x] Reduce Motion from macOS preference, real NSScreen work area, platform-neutral layout helpers, one ticker that stops when idle
+- [x] Docs (`docs/design/`), nine screenshots, 34 desktop tests incl. geometry/motion/mark; mock planner end-to-end UI checks; local release bundle 0.2.7
+- [ ] Real microphone recording with `--levels` on a TCC-granted build (permission + helper levels not exercised; old helper fallback showed no speech)
+- [ ] Real Apple Speech / Whisper / Shenava transcription + TTS playback in the final bundle
+- [ ] Pinyin IME composition typing and Enter/Backspace/Esc ownership in the real bundle
+- [ ] CJK 7-line height (236 px) and 100/125/150/200% scale checks on real displays
+- [ ] Live Stop click and Failed/Stopped report check on a real provider (mock success path verified; Stop/Failed covered by code/unit directions only)
+- [ ] Settings section row heights to 52 px everywhere and 140 ms switch travel (currently legacy spacing and instant switch)
+- [ ] Re-grant Screen Recording / Accessibility / Microphone for the ad-hoc 0.2.7 bundle and retest ServerBox snippet with real provider
+- [ ] Developer ID signing + notarization end to end (no identity on this Mac)
+- [ ] Publish GitHub Release v0.2.7 from `docs/RELEASE-v0.2.7.md` after the checks above
+- [ ] Install real Ollama and real Whisper Large v3 Turbo / Nemotron Farsi models on this Mac (mock endpoints only)
+- [ ] Evaluate Qwen3-ASR 0.6B (Apache-2.0) as next multilingual model
 
 ## v0.2.6 additions
 - [x] Request/step logs live in Settings → History & logs behind Show request logs (default off); floating panel shows final report only; Failed event shows real error

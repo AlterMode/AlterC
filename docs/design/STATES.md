@@ -1,0 +1,182 @@
+# AlterC states, layout rules and acceptance
+
+This file describes what the interface does, when, and how it is checked. Values come from `TOKENS.md` and are implemented in `mark.rs`, `motion.rs`, `main.rs` and `settings.rs`.
+
+## State machine
+
+```
+                 type / voice / context
+        ┌──────────────────────────────────────┐
+        ▼                                      │
+   ┌─────────┐  text non-empty  ┌──────────┐   │ empty or dismissed
+   │  IDLE   │ ───────────────▶ │ COMPOSER │───┘
+   │ dock 420│ ◀─────────────── │ 420↔560  │
+   └─────────┘   cleared        └──────────┘
+        │ mic                          │ Enter / Send
+        ▼                              ▼
+   ┌─────────┐  pause / helper   ┌──────────┐  180 ms   ┌──────────┐ 320 ms spring ┌──────┐
+   │RECORDING│ ───────────────▶ │TRANS-     │           │COLLAPSING│ ────────────▶ │ PUCK │
+   │ 420×56  │  cancel → IDLE   │CRIBING    │           └──────────┘               │  48  │
+   └─────────┘                  └──────────┘                                      └──────┘
+                                       │ transcript into composer, no auto-send        │
+                                       ▼                                               │ planner / local run
+                                    COMPOSER                                           ▼
+                                                                                  ┌──────────┐
+                       ┌─────────────────────────────────────────────────────────│ WORKING  │
+                       │ hover 120 ms / hold 250 ms                              │ k = 0..18│
+                       ▼                                                         └──────────┘
+                  ┌──────────┐  click puck / status                ┌──────────────┐   │
+                  │   PEEK   │ ─────────────────────────────────▶ │ LIVE PANEL   │   │
+                  │ 280×64/82│ ◀────────────── close ───────────── │ 420×132/150  │   │
+                  └──────────┘                                       └──────────────┘   │
+                                                                                      │
+                 ┌────────────────────────────────────────────────────────────────────┘
+                 │ Finished / Stopped / Failed
+                 ▼
+          ┌─────────────┐  close / Esc  ┌─────────────┐  hover  ┌──────────────┐
+          │ REPORT CARD │ ────────────▶ │ FINAL PUCK  │ ──────▶ │ FINAL PEEK   │
+          │ 420, ≤420   │ ◀──────────── │ done/stopped│ click   │ Done/Stopped │
+          └─────────────┘  click puck   │ /error      │         │ /error       │
+                 ▲                       └─────────────┘         └──────────────┘
+                 │ local command (no flight), anchored top-centre of the dock
+```
+
+The mark menu (`Pick Region`, `Settings`) sits above the dock idle state; Esc, an outside click or choosing an item closes it. Pick Region uses `screencapture -i`, OCRs the selection, attaches up to 36 lines as the context chip, and never opens a separate picker window.
+
+## Events and transitions
+
+| From | Trigger | Duration / curve | To | What is drawn |
+|---|---|---|---|---|
+| Idle | first non-empty character | width 420 → 560 in 180 ms, once; then no tween | Composer | Mark, text, send button; 10 px gaps; no jumping buttons |
+| Composer | text cleared | width 560 → 420 in 180 ms, once | Idle | Placeholder resumes when focused/idle |
+| Either | Enter / send with text or a local command | immediate | Local command or submitting | Local commands do not collapse or fly |
+| Idle/Composer | action button when empty | — | Recording | Dock stays 420 × 56; mark 28 px; bars/timer replace text; stop button |
+| Recording | action button / Esc | immediate cancellation | Idle/Composer | Helper process killed; no report; notice cleared |
+| Recording | helper finishes (pause/silence) | — | Transcribing | Orbit 1.4 s starts; timer/bars disappear; action hidden |
+| Transcribing | transcript arrives | — | Composer | Text inserted at end; notice "Transcript added…"; never auto-sent |
+| Transcribing | helper fails | — | Composer | Real error notice; empty text stays |
+| Composer | send to planner | collapse 180 ms, flight 320 ms spring | Puck at saved/corner position | Content gathers to mark, spin, flight, 48 px tile |
+| Puck (working, k = 0) | before first `Step` | orbit 2.4 s linear | Puck | Empty ticks, needle orbit, no fake step |
+| Puck (working, k) | `AgentEvent::Step{step}` | needle 160 ms | Puck | Ticks 0..k-1 signal; needle on tick k; no orbit afterwards |
+| Working | hover 120 ms or hold 250 ms | peek opens | Peek | Status from latest `Progress` (trim, newlines collapsed, middle truncation 160 chars, max 2 lines); empty → "Working…"; meta layers below |
+| Peek | pointer leaves / release | closes after 200 ms | Puck | No state lost |
+| Puck or Peek | click | 260 ms open | Live panel | Anchored to puck edge; same status; close returns to puck and work continues |
+| Live panel / Peek | Stop | existing cancel path | Working → Stopped | Stop uses the same cancel token; no new confirmation |
+| Working | `Finished` | 240 ms success, wait 160 ms, report opens 260 ms | Report → Final puck | Gap fills signal, pulse 1.0 → 1.06 → 1.0, needle snaps 45° (6–8% overshoot); report opens automatically from same anchor without focusing/activating; TTS keeps playing |
+| Working | `Stopped` | needle 200 ms to 45°, wait 160 ms, report opens 260 ms | Report (`Stopped.`) → Final puck | Gap stays open; no success animation; no synthetic partial summary |
+| Working | `Failed` | needle 240 ms to 135°, ring alpha 40%, wait 160 ms, report opens 260 ms | Report (real error text) → Final puck | Header/body real error + permission hint when present; no generic replacement |
+| Working | Stop from Report/peek/live | — | Stopped path | Same as above |
+| Report | Close button / Esc / outside? | close 120 ms | Final puck | Only Close/Esc/puck click cycle; report card closes to final puck |
+| Final puck | hover/click | 260 ms | Final peek / Report | Done: "Done" + final time (+ "Step k of 18 · m:ss" when k ≥ 1); Stopped: "Stopped"; Failed: "Stopped — error", ring alpha 40%, needle 135°; click reopens same report |
+| Any working puck | drag | live | New position | Position saved as `mini.position`; clamped to work area; changing Mini mode corner clears saved position |
+
+The state machine lives in `main.rs`. `agent.rs` and the planner protocol are not changed by this pass: the UI consumes the existing `Progress`, `Plan`, `Step`, `ToolStarted`, `ToolFinished`, `AssistantText`, `Finished`, `Failed` and `Stopped` events.
+
+## Peek meta layers
+
+| Elapsed since task start | k | Text after the status line |
+|---|---:|---|
+| < 3 s | any | none (status + Stop only) |
+| ≥ 3 s | any | `m:ss` |
+| ≥ 10 s | k ≥ 1 | `Step k of 18 · m:ss` |
+| ≥ 10 s | k = 0 | `m:ss` |
+
+Digits are Latin, tabular and bidi-isolated. No percentage and no synthetic progress bar. The live panel shows the same status and meta with a 16 px gap, mark 24 px, title "Working…", close 28 × 28 and Stop 32 px.
+
+## Final report and local commands
+
+- The report body is only the final human-readable answer (`report_text`): a `Finished` summary, the `Stopped.` line, or the real error text. Interim narration, `Plan`, `Step`, tool output and logs are never drawn in the floating host. They are stored in `history.json`; Settings → History & logs shows them only when **Show request logs** is on.
+- Report card: 420 px wide, max 420 px high, internal scrolling when longer, 12 px edge fades, no scrollbar. Header "Report" + close. Footer "Close" button. No Activity toggle, planner step, tool call or log.
+- A task with a puck opens and closes the report from the same puck anchor, never by jumping to the top of the screen. If the puck is near a screen edge, the report is edge-aligned to the puck on the nearest side and clamped to the work area.
+- Local commands (`help`, `about`, `scan <app>`, `open <url>`, `recipe list`, `recipe <name>`, `mode <…>`) without a planner open a 420 px report card anchored at the horizontal centre of the dock at the top, with no flight and no puck. `mode` / unknown input keeps the existing v0.2.6 behaviour.
+- TTS: when enabled and installed, the finished report is read with `afplay` independently of whether the report card is open.
+
+## Recording, VU and transcribing
+
+- Swift helper (`swift/alterc_system.swift`) gets an optional `--levels` flag for `record` and `listen`. Without changing the final JSON output, it writes `LV <0..1>` lines to stderr roughly every 33 ms (level derived from the input RMS, same audio tap as recording).
+- Rust spawns the helper with piped stderr for recording and reads `LV` lines. Level smoothing: 60 ms moving average at 30 Hz. Needle angle = `90 + (level × 2 − 1) × 50` degrees; bars use five consecutive 60 ms samples, each height `4 + 14 × level` px, bars 2 px wide with 4 px gap, signal fill.
+- If a real level cannot be read for a path (helper not emitting, permission denied, Apple listen path without levels), the fallback is honest and static: five bars at 4 px height and the needle fixed at 90°. No fake movement and no invented levels. The fallback is documented in the deviation log below.
+- Timer `0:07` is 13/18, tabular, LTR and centred. Stop/cancel button sits where the action button is, shows the stop square, and cancels recording (not "finish"). Esc during recording also cancels. A completed recording does not auto-send; the transcript is appended to the composer and reported with the existing "Transcript added to the composer." notice.
+- While transcribing, the mark needle orbits once per 1.4 s and the label is "Transcribing…". No partial/fake transcript is drawn.
+
+## Layout, anchoring and OS layer
+
+- Default dock position: horizontally centred on the monitor containing the cursor, 12 px below the top of that monitor's work area. The mark is the drag handle; drag distance over 4 px separates dragging the window from a click that opens the mark menu.
+- The mark, mark menu and dial are never mirrored in RTL. Dock children mirror: mark on the right, text right-aligned, action button on the left.
+- Saved puck position (`mini.position`) wins over the `MiniCorner` preset and is clamped inside the work area. Changing the corner in Settings clears the saved position. Dragging the puck saves its new physical position when released. A saved position that no longer intersects a display falls back to the chosen corner preset with 16 px margin (and the existing top clear offset so it never falls under the menu bar).
+- Peek placement: 280 px wide, on the side of the puck nearest the horizontal centre of the screen, vertically centred on the puck, 8 px gap, clamped inside the work area. It flips side when there is not enough room.
+- Live panel and report: 420 px wide. The card edge nearest the puck (or the previously open panel) aligns to that puck edge horizontally and vertically, then the rectangle is clamped inside the work area. Opening/closing from the anchor is 260 ms / 120 ms.
+- Scale: logical sizes × monitor `scale_factor`; test 100 / 125 / 150 / 200%. Layout code uses logical pixels; window geometry converts to physical pixels only at the OS boundary.
+- Work area: monitor position + size minus the OS reserved bands (macOS menu bar ~26 px; taskbar/panel on Windows/Linux later). The geometry helpers take work-area rectangles and do not import macOS-only types; the macOS-first implementation resolves the work area from winit/AppKit and keeps the clamp functions platform-neutral and unit-tested.
+- Window flags: always on top, borderless, transparent background, no shadow, no activation on automatic report opening. Hover, peek, live panel, report and final puck never take keyboard focus from the user's app.
+- No new tray/menu-bar icon, no global hotkey listener, no auto-pause on input, no in-peek confirmation and no mode switcher in this pass.
+
+## Input and focus rules
+
+- Enter sends; Shift+Enter inserts a newline; while an IME composition is active, Enter/Backspace/Esc belong to the IME, not the app.
+- Esc priority when the AlterC window is focused: close the mark menu, then peek, then live panel/report back to puck; during recording Esc cancels; during IME Esc goes to the IME. No global Esc listener.
+- Clicking outside the mark menu closes it. In Settings, clicking outside a destructive armed control disarms it.
+- Focus is taken only when the user clicks the composer or Settings. Auto-opening a report never calls activate/focus; it only changes the window geometry and content.
+- Reduce Motion: flight → 120 ms fade at destination (no spring, no overshoot); no permanent orbit; no pulse; height/angle changes step without tween; peek uses a 120 ms fade. Text and shape still carry every state.
+
+## Settings states
+
+- Seven sections with the existing names: `01 General`, `02 Models`, `03 Voice`, `04 Permissions`, `05 Agents & MCP`, `06 History & logs`, `07 About`. No new sections.
+- Window 880 × 620, min 760 × 540; sidebar 216 px; content max 640 px with 32 px padding. Switching sections resets scroll to the top. No cards/shadows/gradients/hero headers; data is in table-like rows with 52 px height and hairlines.
+- Controls: switches 34 × 20 with a 16 px knob and 140 ms travel; inputs/segmented buttons 32 px; focus border 2 px signal with no glow; hover 140 ms; primary/secondary button styles as in `TOKENS.md`.
+- Destructive actions (`Clear history`, `Remove model`, `Remove key`, etc.) use a secondary button. First click arms it and the label becomes `Sure? {label}` (Persian: `مطمئنی؟ {label}`); second click executes; outside click, Esc or 3 s without action disarms. No modal confirmation.
+- General: Appearance, Language (`System` + native names), Mini mode corner with the saved-drag reset note, Launch at login, composer description. Behaviour unchanged.
+- Models: Ollama is a table row and **off by default** (`ollama_enabled = false`). While off there is no probe and no URL/port shown; Enable reveals an editable URL (default `http://127.0.0.1:11434/v1`) and installed models from `/api/tags` with Use. Disable clears an active Ollama planner. Cloud providers with Add; keys stay in Keychain; each key row shows model/URL/masked key and Use/Test/Remove. Add key stays a separate 560 × 560 window.
+- Voice: STT table + separate SPEECH OUTPUT table (آوا) with real state and Install/Use/Remove. Installing never auto-selects. Installed rows show Use when not selected. Automatic language selection prefers installed local models first (Persian UI: Shenava → Whisper Large v3 Turbo → Nemotron Farsi → Whisper Small; English/other: Whisper Large v3 Turbo → Whisper Small; Apple Speech only as fallback when no local model and not Arabic/Chinese). Installing/removing models never changes the speech language.
+- Permissions: status = 6 px dot + text word (never colour alone) + existing Grant/Relaunch buttons; status refreshes when the app becomes active; Screen Recording needs Relaunch.
+- Agents & MCP: Enable is off by default; copyable `mcpServers` snippet; no listening port.
+- History & logs: two switch rows, `Save local history` and `Show request logs` (off by default); explicit note that the floating panel shows only the final report; count + data path; Clear history with in-place arming; the request list is shown only when both history saving and Show request logs are on. Log blocks are LTR monospace with bidi isolation.
+- About: mark 64 px + AlterC + version + existing About lines.
+
+## v0.2.6 behaviour that must keep working
+
+Report-only floating panel; logs in Settings behind Show request logs (default off); clicking a working puck opens the live panel; finishing opens the report automatically from the puck anchor without taking focus; mini mode position persists and corner preset resets it; recording cancel by second click/window button, pause/silence finish, transcript added without auto-send; Pick Region via `screencapture -i` + OCR context chip attached to the next prompt (now reachable from the mark menu, not a dock button); `MAX_STEPS = 18`, retry/backoff, streaming → JSON fallback, per-task permission preflight, scan cache, parallel read-only tool calls, real errors and permission hints; Ollama off/no probe; keys only in Keychain; MCP off; launch at login; Add key window; TTS playback.
+
+## Acceptance checks
+
+- Dock: idle 420 × 56 with three permanent children; Settings/Pick only in the mark menu; chip/notice per height formulas; default position top-centre + 12 px below work area; mark 24 px, button 36 px.
+- Typing: width changes 420 ↔ 560 once per transition in 180 ms; 1 → 2 and 2 → 7 lines grow/collapse smoothly; 7-line cap with 12 px top/bottom scroll fades and no scrollbar; CJK 24 px line height yields 236 px at 7 lines; RTL/LTR do not jump; Pinyin IME; Enter/Shift+Enter correct.
+- Prompt: 4200 ms instant swap, only focused + empty + idle, System cycles four languages, locked language stays, at most one timer.
+- Recording: real VU 30 Hz / 60 ms smoothing; cancel via button; pause/silence finish; real transcribing orbit 1.4 s; no auto-send; no fake data/text.
+- Send planner: 180 ms collapse + 320 ms spring flight, total < 500 ms to the saved/corner puck; drag/save; clamp; no overlap with menu bar/taskbar.
+- Puck: 18 real ticks; before first Step orbit 2.4 s; with Step ticks signal and needle on tick k in 160 ms; done gap fill + pulse + 45° snap with 6–8% overshoot in 240 ms; no fake percentage/ticks.
+- Peek: 280 × 64/82, hover 120 ms / hold 250 ms, 8 px gap, closes 200 ms, real status max 2 lines + Stop 24 px; meta layers 0–3 / 3–10 / > 10 s; no Activity/log.
+- Live panel: click working puck → 420 × 132/150 from anchor; close → puck; Stop → Stopped report; finish → report; automatic 260 ms report without focus; report card 420 px, max 420 px, report-only, internal scroll, Close, back to final puck, correct final peek; Stopped is exactly `Stopped.`; Failed shows real message + ring 40% + needle 135°; TTS continues.
+- Local commands: report 420 from top-centre dock anchor, no flight; scan/open/help/recipe/about work.
+- Settings: seven sections with current names/logic; 880 × 620 / 760 × 540; sidebar 216; numbering/separators; rows 52; controls 32/8/34 × 20; hover/focus/armed; History & logs defaults; Ollama off/no probe; separate Add key; no cards/shadows/gradients/new danger colour.
+- Preserved features: pointer pick + chip, MCP, Keychain, launch at login, voice catalog + TTS, tool permissions, retries/cache/parallel, real error messages, System/locked language, mini corner + drag position.
+- Multilingual/accessibility: EN/FA/AR/ZH + pseudo-locale +40% + mixed report + RTL mid-string typing/deleting + 100/125/150/200%; contrast table; click targets ≥ 24 px (peek Stop) and 28/32 px elsewhere; no colour-only state; the eight direction checks in `TOKENS.md`.
+- Resources: idle has no frame ticker (one 4200 ms sleep only); while working/recording one ticker; transitions smooth on M1 8 GB; no blur/shadow/heavy assets.
+- Tests: `cargo test --workspace` green, with unit tests for mark angles/tick count, height formulas, spring/easing/reduce-motion, palette contrast and direction/line-height rules.
+
+## Implementation status and deviation log
+
+Updated as phases land.
+
+| Phase | Scope | Status |
+|---|---|---|
+| 0 | Skills installed; code read; `docs/design/{IDENTITY,TOKENS,STATES}.md`; role-based `palette.rs` tokens + contrast tests | done |
+| 1 | `mark.rs` geometry/ticks/optical variants + `motion.rs` timing/easing/spring/ticker primitives + tests | done |
+| 2 | Dock three-element layout, mark menu, optional rows, multiline growth/scroll, prompt timing, recording VU (`--levels`) and transcribing | done |
+| 3 | Collapse/flight, puck/peek/live panel/report state machine, anchoring, drag/save, final puck | done |
+| 4 | Report card, Settings redesign, Add key window, Reduce Motion, work-area/scale layer | done |
+| 5 | Visual/multilingual/performance checks, `impeccable` critique/delight/distill/polish, screenshots, deviation report | done (screenshots under `docs/design/screenshots/`) |
+
+Known deviations and decisions:
+
+- Flight spring (`k = 320, c = 26, m = 1`) is underdamped (~3.6% overshoot). For long flight distances that exceeds 4 px, so `motion::spring_flight` clamps the overshoot to 4 px. If zero overshoot is required instead, set damping to `2 * sqrt(320) ≈ 35.78`; the brief's numbers are kept and the clamp is the minimal deviation to honour both constraints.
+- Settings light muted contrast is 5.07 : 1 by standard sRGB luminance (the brief lists 4.82 : 1); both are above 4.5 : 1 and the brief's hex values are used unchanged.
+- Work area and scale helpers stay platform-neutral. On macOS `Screen` comes from `NSScreen.visibleFrame` (real work area, including menu bar/Dock), while non-macOS builds fall back to a fixed default screen until their platform resolver lands. No tray, global hotkey, mode switcher or global input listener was added.
+- CJK uses the system fallback font (`PingFang SC` is registered as a fallback in `main.rs`; other OS fallbacks are selected by Skia font matching).
+- Gradients are forbidden by the brief, so the 12 px edge fades on long reports and on the 7-line composer cap are four 3 px flat ink strips with decreasing alpha (stacked solid fills — no LinearGradient).
+- Freya's `line_height` is a multiplier of the font size, not pixels. `label_ui` / `label_content` divide the token's pixel line height by the font size, and `vendor/freya-components/src/input.rs` receives the same ratio plus `show_scrollbar`.
+- The mark menu is a real focus/click surface while compositing: the composer `Input` is disabled while the menu is open so the first click outside closes the menu instead of being swallowed by the input; the second click edits. Hover rows use `Button` hover fills.
+- The brief defines no way to start a second task once the final puck is reached: report Close/Esc returns to the final puck and clicking it only reopens the report. As a small escape hatch, double-clicking the final puck while the report is open, or pressing Esc with the host focused on the final puck, returns to the idle dock. Everything else stays on the final puck.
+- Settings and Add key now use the light/dark token tables, the 216 px numbered sidebar with 8×2 px signal tick and separators after 01/03/05, flat table helpers, 32 px controls, 6 px status dots and the 64 px About mark. The legacy v0.2.6 section bodies were not individually re-measured row by row to exactly 52 px, and switch knobs keep the existing instant state change instead of a 140 ms travel animation. All seven sections, saved values and behaviours are unchanged.
+- `swift/alterc_system.swift --levels` is implemented and compiled into the bundle. The Swift helper emits `LV <0..1>` on stderr every 33 ms; when no LV line arrives (permission denied, Apple listen path, old helper), the dock draws the documented static fallback (five 4 px bars and a 90° needle) and never invents movement. Real microphone/Apple Speech/VU levels still need a TCC-granted run on each machine.
+- `vendor/freya-components/src/input.rs` carries three small patches: `line_height` / `show_scrollbar` builders and an IME guard that ignores Enter/Backspace/Esc while a composition preedit is active (`has_preedit()`), keeping composition keys with the input method.

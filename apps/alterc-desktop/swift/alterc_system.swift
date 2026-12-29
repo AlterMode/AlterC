@@ -35,6 +35,64 @@ func writeOutput(_ object: [String: Any], outPath: String?) {
     fflush(stdout)
 }
 
+/// Optional live input level meter. With `--levels`, writes one
+/// `LV <0..1>` line to stderr roughly every 33 ms without touching the
+/// final JSON written to stdout or --out.
+final class LevelMeter {
+    private let enabled: Bool
+    private let lock = NSLock()
+    private var sumSquares = 0.0
+    private var frames = 0
+    private var timer: DispatchSourceTimer?
+
+    init(enabled: Bool) {
+        self.enabled = enabled
+    }
+
+    func add(_ buffer: AVAudioPCMBuffer) {
+        guard enabled, let channel = buffer.floatChannelData?[0] else { return }
+        let count = Int(buffer.frameLength)
+        if count == 0 { return }
+        var sum = 0.0
+        for i in 0..<count {
+            let sample = Double(channel[i])
+            sum += sample * sample
+        }
+        lock.lock()
+        sumSquares += sum
+        frames += count
+        lock.unlock()
+    }
+
+    func start() {
+        guard enabled else { return }
+        let source = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
+        source.schedule(deadline: .now() + .milliseconds(33), repeating: .milliseconds(33))
+        source.setEventHandler { [weak self] in
+            self?.emit()
+        }
+        source.resume()
+        timer = source
+    }
+
+    func stop() {
+        timer?.cancel()
+        timer = nil
+    }
+
+    private func emit() {
+        lock.lock()
+        let rms = frames > 0 ? sqrt(sumSquares / Double(frames)) : 0.0
+        sumSquares = 0.0
+        frames = 0
+        lock.unlock()
+        // Speech RMS sits around 0.02–0.15; 0.083 maps to full scale.
+        let level = min(1.0, max(0.0, rms * 12.0))
+        let line = String(format: "LV %.3f\n", level)
+        FileHandle.standardError.write(Data(line.utf8))
+    }
+}
+
 func statusCommand() {
     let micStatus = AVCaptureDevice.authorizationStatus(for: .audio).rawValue
     let speechStatus = SFSpeechRecognizer.authorizationStatus().rawValue
@@ -92,7 +150,7 @@ func resolvedLocale(_ requested: String) -> String {
     return requested
 }
 
-func listenCommand(locale rawLocale: String, maxSeconds: Double, outPath: String?) {
+func listenCommand(locale rawLocale: String, maxSeconds: Double, outPath: String?, levels: Bool = false) {
     let localeId = resolvedLocale(rawLocale)
     guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: localeId)) else {
         writeOutput(["error": "Speech recognition is not available for locale \(localeId)."], outPath: outPath)
@@ -163,9 +221,11 @@ func listenCommand(locale rawLocale: String, maxSeconds: Double, outPath: String
 
     let silenceSeconds = 1.15
     let maxDuration = max(3.0, min(maxSeconds, 30.0))
+    let levelMeter = LevelMeter(enabled: levels)
 
     input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
         request.append(buffer)
+        levelMeter.add(buffer)
         guard let channel = buffer.floatChannelData?[0] else { return }
         let frames = Int(buffer.frameLength)
         if frames == 0 { return }
@@ -190,6 +250,7 @@ func listenCommand(locale rawLocale: String, maxSeconds: Double, outPath: String
         writeOutput(["error": "Could not start microphone: \(error.localizedDescription)"], outPath: outPath)
         return
     }
+    levelMeter.start()
 
     let signals = [SIGINT, SIGTERM].map { sig -> DispatchSourceSignal in
         let source = DispatchSource.makeSignalSource(signal: sig, queue: .main)
@@ -244,6 +305,7 @@ func listenCommand(locale rawLocale: String, maxSeconds: Double, outPath: String
 
     input.removeTap(onBus: 0)
     engine.stop()
+    levelMeter.stop()
     request.endAudio()
     RunLoop.current.run(until: Date().addingTimeInterval(0.15))
     task.cancel()
@@ -265,7 +327,7 @@ func listenCommand(locale rawLocale: String, maxSeconds: Double, outPath: String
 
 // Record speech to a 16 kHz mono PCM WAV file for cloud transcription.
 // Stops after ~1.15s of silence, 6s with no speech, or maxSeconds.
-func recordCommand(maxSeconds: Double, outPath: String?, wavPath: String) {
+func recordCommand(maxSeconds: Double, outPath: String?, wavPath: String, levels: Bool = false) {
     guard requestMicrophone() else {
         writeOutput(["error": "Microphone permission is missing. Grant it to AlterC in System Settings → Privacy & Security → Microphone."], outPath: outPath)
         return
@@ -298,8 +360,10 @@ func recordCommand(maxSeconds: Double, outPath: String?, wavPath: String) {
     var cancelled = false
     let silenceSeconds = 1.15
     let maxDuration = max(3.0, min(maxSeconds, 30.0))
+    let levelMeter = LevelMeter(enabled: levels)
 
     input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+        levelMeter.add(buffer)
         guard let channel = buffer.floatChannelData?[0] else { return }
         let frames = Int(buffer.frameLength)
         if frames == 0 { return }
@@ -341,6 +405,7 @@ func recordCommand(maxSeconds: Double, outPath: String?, wavPath: String) {
         writeOutput(["error": "Could not start microphone: \(error.localizedDescription)"], outPath: outPath)
         return
     }
+    levelMeter.start()
 
     let signals = [SIGINT, SIGTERM].map { sig -> DispatchSourceSignal in
         let source = DispatchSource.makeSignalSource(signal: sig, queue: .main)
@@ -379,6 +444,7 @@ func recordCommand(maxSeconds: Double, outPath: String?, wavPath: String) {
 
     input.removeTap(onBus: 0)
     engine.stop()
+    levelMeter.stop()
     _ = signals
     let seconds = Date().timeIntervalSince(startedAt)
     var payload: [String: Any] = ["wav": wavPath, "seconds": seconds]
@@ -399,6 +465,7 @@ if args.first == "status" || args.first == "--status" {
     var locale = "auto"
     var maxSeconds = 15.0
     var outPath: String? = nil
+    var levels = false
     var index = 1
     while index < args.count {
         switch args[index] {
@@ -408,16 +475,19 @@ if args.first == "status" || args.first == "--status" {
             if index + 1 < args.count, let value = Double(args[index + 1]) { maxSeconds = value; index += 1 }
         case "--out":
             if index + 1 < args.count { outPath = args[index + 1]; index += 1 }
+        case "--levels":
+            levels = true
         default:
             break
         }
         index += 1
     }
-    listenCommand(locale: locale, maxSeconds: maxSeconds, outPath: outPath)
+    listenCommand(locale: locale, maxSeconds: maxSeconds, outPath: outPath, levels: levels)
 } else if args.first == "record" || args.first == "--record" {
     var maxSeconds = 15.0
     var outPath: String? = nil
     var wavPath = "/tmp/alterc-voice.wav"
+    var levels = false
     var index = 1
     while index < args.count {
         switch args[index] {
@@ -427,12 +497,14 @@ if args.first == "status" || args.first == "--status" {
             if index + 1 < args.count { outPath = args[index + 1]; index += 1 }
         case "--wav":
             if index + 1 < args.count { wavPath = args[index + 1]; index += 1 }
+        case "--levels":
+            levels = true
         default:
             break
         }
         index += 1
     }
-    recordCommand(maxSeconds: maxSeconds, outPath: outPath, wavPath: wavPath)
+    recordCommand(maxSeconds: maxSeconds, outPath: outPath, wavPath: wavPath, levels: levels)
 } else {
-    print("usage: alterc-system status | listen [--locale auto|fa-IR|en-US] [--max-seconds 15] [--out file] | record [--max-seconds 15] [--out file] [--wav file]")
+    print("usage: alterc-system status | listen [--locale auto|fa-IR|en-US] [--max-seconds 15] [--out file] [--levels] | record [--max-seconds 15] [--out file] [--wav file] [--levels]")
 }

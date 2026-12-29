@@ -2,6 +2,16 @@
 
 Last updated: 2026-12-29. This is a working list, not a promise of dates.
 
+## Done in v0.2.7 (2026-12-29)
+
+- One ink host for dock, recorder, flight puck, peek, live panel and report in `main.rs`, with geometry in `host.rs` and render math in `mark.rs` / `motion.rs`. Dock idle 420×56, active 560, optional chip/notice rows, 7-line internal scroll, 4200 ms prompt timer; mark menu with Pick Region and Settings.
+- Flight and puck: 180 ms collapse plus 320 ms spring flight to saved `mini.position` or the mini corner; 48 px puck with 18 real step ticks, 2.4 s orbit before the first `Step`, 160 ms needle move per step, drag-to-save position. Peek (hover 120 ms / hold 250 ms), live panel, and report follow the same anchor and close back to the puck.
+- Outcomes: success fills the ring signal, pulses the mark and snaps the needle to 45° with 7% overshoot before the report auto-opens after 160 ms without focus; Stopped and Failed use their own needle/ring states and real report bodies. Final puck hover shows Done / Stopped / Stopped — error; click reopens the report. Double-click on the final puck while the report is open, or Esc on the final puck, returns to the dock.
+- Recording: Swift helper `--levels` emits `LV <0..1>` at 30 Hz on stderr; Rust smooths 60 ms samples into five bars and VU needle. No levels means the documented static fallback (4 px bars, 90° needle) with no invented data. Transcribing uses a 1.4 s orbit and never auto-sends.
+- Settings: 880×620 window, 216 px numbered sidebar (01–07, separators after 01/03/05), active 8×2 px signal tick, light/dark token palette, 32 px controls, 6 px permission dots, 64 px mark on About, flat table helpers and an ink-free light mark (Settings text + light signal, never `#FF7A3D`). Add key uses the same tokens.
+- Motion/resources: one ticker only while animating, recording or a live m:ss clock needs it; idle has no frame ticker. Reduce Motion is read once from macOS and disables spring/orbit/pulse/overshoot. macOS work area comes from `NSScreen.visibleFrame`; `host.rs` stays platform-neutral. `agent.rs` and planner protocol unchanged.
+- Docs and captures: `docs/design/{IDENTITY,TOKENS,STATES}.md` plus nine state screenshots in `docs/design/screenshots/`. Tests: 16 core, 34 desktop bin, 9 MCP. Full task flow, live panel, report, final peek and Settings dark/light RTL were checked with a local mock planner.
+
 ## Done in v0.2.6 (2026-12-29)
 
 - Settings → **History & logs**: request/step logs moved out of the floating panel. The panel now shows only the final human-readable report; interim plan text, tool calls, errors, and step timings are saved with history and shown only when **Show request logs** is enabled (off by default). Failure reports show the real provider error instead of the interim plan. Fixed a config migration bug where a missing `privacy.show_logs` field made the entire old `config.json` fail to parse and reset UI language/provider selection to defaults.

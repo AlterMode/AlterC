@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use crate::config_store;
 use crate::i18n::{Lang, is_rtl, placeholder_lang, resolve, text_font, tr, ui_font};
 use crate::icons;
+use crate::mark;
 use crate::palette::{Palette, alpha, palette};
 use crate::sidecars;
 use crate::voice_models;
@@ -80,8 +81,8 @@ pub fn open_settings_window(main_window_id: freya::winit::window::WindowId, _con
             .launch_window(
                 WindowConfig::new(settings_app)
                     .with_title("AlterC Settings")
-                    .with_size(880., 640.)
-                    .with_min_size(780., 540.)
+                    .with_size(880., 620.)
+                    .with_min_size(760., 540.)
                     .with_on_close(move |_, _| {
                         SETTINGS_OPEN.store(false, Ordering::SeqCst);
                         Platform::get().with_window(main_window_id, |window| {
@@ -131,6 +132,26 @@ pub fn open_add_key_window(target: ProviderConfig) {
     });
 }
 
+fn settings_mark_palette(p: Palette) -> Palette {
+    if p.dark {
+        p
+    } else {
+        // On light Settings surfaces the dial uses Settings text + light
+        // signal, never #FF7A3D.
+        Palette {
+            bone: p.text,
+            host_signal: p.signal,
+            host_on_signal: p.on_signal,
+            ..p
+        }
+    }
+}
+
+fn settings_mark(size: f32, p: Palette) -> Rect {
+    let mp = settings_mark_palette(p);
+    mark::mark(mark::MarkView::static_at(size, mark::ANGLE_REST), mp)
+}
+
 fn settings_app() -> impl IntoElement {
     use_init_theme(light_theme);
     let rx = config_store::subscribe();
@@ -157,9 +178,21 @@ fn settings_app() -> impl IntoElement {
             .show_scrollbar(true)
             .child(
                 rect()
+                    .horizontal()
                     .width(Size::fill())
-                    .padding(Gaps::new(30., 34., 32., 34.))
-                    .child(section_view(active, &config, p, lang)),
+                    .padding(Gaps::new(30., 32., 32., 32.))
+                    .content(Content::Flex)
+                    .main_align(if rtl {
+                        Alignment::End
+                    } else {
+                        Alignment::Start
+                    })
+                    .child(
+                        rect()
+                            .width(Size::fill())
+                            .max_width(Size::px(640.))
+                            .child(section_view(active, &config, p, lang)),
+                    ),
             ),
     );
 
@@ -178,15 +211,13 @@ fn settings_app() -> impl IntoElement {
         shell = shell.child(sidebar).child(content);
     }
 
-    let root = rect()
+    rect()
         .expanded()
         .background(p.bg)
         .font_family(font)
         .font_size(13.)
         .color(p.text)
-        .child(shell);
-
-    root
+        .child(shell)
 }
 
 fn render_sidebar(
@@ -197,130 +228,139 @@ fn render_sidebar(
     font: &'static str,
     mut section_state: State<Section>,
 ) -> Rect {
-    let side_bg = if p.dark {
-        (22, 20, 18)
-    } else {
-        (243, 238, 228)
-    };
-    let selected_bg = if p.dark { p.surface_2 } else { p.surface };
     let align = align_for(lang);
-    let brand = rect()
+    let version = env!("CARGO_PKG_VERSION");
+    let logo = rect()
+        .width(Size::px(24.))
+        .height(Size::px(24.))
+        .center()
+        .child(settings_mark(24., p));
+    let brand_text = rect()
+        .vertical()
+        .spacing(0.)
+        .width(Size::flex(1.))
+        .child(
+            label()
+                .text("AlterC")
+                .font_family("Instrument Sans")
+                .font_size(15.)
+                .line_height(22.0 / 15.0)
+                .font_weight(FontWeight::SEMI_BOLD)
+                .color(p.text)
+                .text_align(align)
+                .width(Size::fill()),
+        )
+        .child(
+            label()
+                .text(format!("v{version}"))
+                .font_family("Instrument Sans")
+                .font_size(11.)
+                .line_height(16.0 / 11.0)
+                .color(p.muted)
+                .text_align(align)
+                .width(Size::fill()),
+        );
+    let mut brand = rect()
         .horizontal()
         .width(Size::fill())
         .content(Content::Flex)
         .cross_align(Alignment::Center)
-        .spacing(7.);
-    let logo = rect()
-        .width(Size::px(20.))
-        .height(Size::px(20.))
-        .corner_radius(6.)
-        .background(p.logo_bg)
-        .center()
-        .child(
-            SvgViewer::new(icons::LOGO_ON_INK)
-                .width(Size::px(15.))
-                .height(Size::px(15.))
-                .show_loader(false),
-        );
-    let wordmark = label()
-        .text("AlterC")
-        .font_family("Instrument Sans")
-        .font_size(14.)
-        .font_weight(FontWeight::BOLD)
-        .color(p.text)
-        .width(Size::flex(1.))
-        .text_align(align);
-    let brand = if rtl {
-        brand.child(wordmark).child(logo)
+        .spacing(8.);
+    if rtl {
+        brand = brand.child(brand_text).child(logo);
     } else {
-        brand.child(logo).child(wordmark)
-    };
+        brand = brand.child(logo).child(brand_text);
+    }
     let header = rect()
         .width(Size::fill())
-        .padding(Gaps::new(0., 8., 14., 8.))
-        .spacing(2.)
+        .padding(Gaps::new(2., 8., 16., 8.))
+        .spacing(6.)
         .child(brand)
         .child(
             label()
                 .text(tr(lang, "Settings", "تنظیمات", "الإعدادات", "设置"))
                 .font_family(font)
-                .font_size(11.)
-                .color(p.faint)
+                .font_size(12.)
+                .line_height(18.0 / 12.0)
+                .color(p.muted)
                 .text_align(align)
                 .width(Size::fill()),
         );
 
-    rect()
-        .width(Size::px(202.))
-        .height(Size::fill())
-        .background(side_bg)
-        .padding(Gaps::new(22., 14., 0., 14.))
-        .spacing(3.)
-        .child(header)
-        .children(Section::ALL.into_iter().map(move |item| {
-            let selected = item == active;
-            let bar = rect()
-                .width(Size::px(3.))
-                .height(Size::px(13.))
-                .corner_radius(1.5)
-                .background(p.accent);
-            let text = label()
-                .text(item.label(lang))
-                .font_family(font)
-                .font_size(12.5)
-                .font_weight(if selected {
-                    FontWeight::MEDIUM
-                } else {
-                    FontWeight::NORMAL
-                })
-                .color(if selected { p.text } else { p.muted })
-                .text_align(align)
-                .width(Size::flex(1.));
-            let mut item_row = rect()
-                .horizontal()
-                .width(Size::fill())
-                .content(Content::Flex)
-                .cross_align(Alignment::Center)
-                .spacing(8.);
-            if rtl {
-                // Label at the right, selection bar hugging the right edge.
-                item_row = item_row.child(text);
-                if selected {
-                    item_row = item_row.child(bar);
-                }
+    let mut list = rect().width(Size::fill()).vertical().spacing(0.);
+    for (index, item) in Section::ALL.into_iter().enumerate() {
+        let selected = item == active;
+        let tick_slot = rect()
+            .width(Size::px(8.))
+            .height(Size::px(2.))
+            .corner_radius(1.)
+            .background(if selected {
+                alpha(p.signal, 255)
             } else {
-                if selected {
-                    item_row = item_row.child(bar);
-                }
-                item_row = item_row.child(text);
-            }
+                alpha(p.bg, 0)
+            });
+        let number = label()
+            .text(format!("{:02}", index + 1))
+            .font_family("Instrument Sans")
+            .font_size(11.)
+            .line_height(16.0 / 11.0)
+            .color(if selected { p.text } else { p.muted })
+            .width(Size::px(22.));
+        let text = label()
+            .text(item.label(lang))
+            .font_family(font)
+            .font_size(13.)
+            .line_height(20.0 / 13.0)
+            .font_weight(if selected {
+                FontWeight::BOLD
+            } else {
+                FontWeight::NORMAL
+            })
+            .color(if selected { p.text } else { p.muted })
+            .text_align(align)
+            .width(Size::flex(1.));
+        let mut row = rect()
+            .horizontal()
+            .width(Size::fill())
+            .content(Content::Flex)
+            .cross_align(Alignment::Center)
+            .spacing(8.);
+        if rtl {
+            row = row.child(text).child(number).child(tick_slot);
+        } else {
+            row = row.child(tick_slot).child(number).child(text);
+        }
+        list = list.child(
             Button::new()
                 .flat()
-                .background(if selected { selected_bg } else { side_bg })
-                .hover_background(if p.dark {
-                    (30, 27, 24)
-                } else {
-                    (236, 230, 218)
-                })
-                .border_fill(if selected { selected_bg } else { side_bg })
-                .corner_radius(squircle(8., 0.3))
+                .background(alpha(p.bg, 255))
+                .hover_background(alpha(p.surface_2, 255))
+                .border_fill(alpha(p.bg, 0))
+                .corner_radius(CornerRadius::new_all(6.))
                 .width(Size::fill())
-                .height(Size::px(33.))
-                .padding(Gaps::new(0., 10., 0., 10.))
+                .height(Size::px(44.))
+                .padding(Gaps::new(0., 6., 0., 6.))
                 .on_press(move |_| section_state.set(item))
-                .child(item_row)
-        }))
-        .child(rect().width(Size::fill()).height(Size::flex(1.)))
-        .child(
-            label()
-                .text(format!("AlterC {}", env!("CARGO_PKG_VERSION")))
-                .font_family("Menlo")
-                .font_size(9.5)
-                .color(p.faint)
-                .text_align(align)
-                .width(Size::fill())
-                .padding(Gaps::new(8., 8., 10., 8.)),
-        )
+                .child(row),
+        );
+        if matches!(item, Section::General | Section::Voice | Section::Mcp) {
+            list = list.child(
+                rect()
+                    .width(Size::fill())
+                    .height(Size::px(1.))
+                    .background(p.border),
+            );
+        }
+    }
+
+    rect()
+        .width(Size::px(216.))
+        .height(Size::fill())
+        .background(p.bg)
+        .padding(Gaps::new(20., 12., 12., 12.))
+        .spacing(0.)
+        .child(header)
+        .child(list)
 }
 
 // Each section is its own component so its hooks live in an independent scope;
@@ -454,8 +494,8 @@ fn section_view(section: Section, config: &AppConfig, p: Palette, lang: Lang) ->
 
 // --- Shared helpers -----------------------------------------------------------
 
-fn squircle(radius: f32, smoothing: f32) -> CornerRadius {
-    CornerRadius::new_all(radius).with_smoothing(smoothing)
+fn squircle(radius: f32, _smoothing: f32) -> CornerRadius {
+    CornerRadius::new_all(radius)
 }
 
 fn align_for(lang: Lang) -> TextAlign {
@@ -479,12 +519,14 @@ fn section_header(title: &str, subtitle: &str, p: Palette, lang: Lang) -> Rect {
     let align = align_for(lang);
     rect()
         .width(Size::fill())
+        .padding(Gaps::new(0., 0., 6., 0.))
         .spacing(4.)
         .child(
             label()
                 .text(title.to_owned())
-                .font_size(22.)
-                .font_weight(FontWeight::BOLD)
+                .font_size(15.)
+                .line_height(22.0 / 15.0)
+                .font_weight(FontWeight::SEMI_BOLD)
                 .color(p.text)
                 .text_align(align)
                 .width(Size::fill()),
@@ -492,28 +534,21 @@ fn section_header(title: &str, subtitle: &str, p: Palette, lang: Lang) -> Rect {
         .child(
             label()
                 .text(subtitle.to_owned())
-                .font_size(12.5)
+                .font_size(12.)
+                .line_height(18.0 / 12.0)
                 .color(p.muted)
                 .text_align(align)
                 .width(Size::fill()),
         )
 }
 
-fn card(p: Palette) -> Rect {
-    rect()
-        .width(Size::fill())
-        .background(if p.dark { p.surface } else { (255, 255, 253) })
-        .corner_radius(squircle(14., 0.3))
-        .padding(Gaps::new(16., 18., 16., 18.))
-        .spacing(9.)
+/// Sections are tables/lists, not cards: transparent, full width, no radius.
+fn card(_p: Palette) -> Rect {
+    rect().width(Size::fill()).spacing(0.)
 }
 
-fn list_surface(p: Palette) -> Rect {
-    rect()
-        .width(Size::fill())
-        .background(if p.dark { p.surface } else { (255, 255, 253) })
-        .corner_radius(squircle(14., 0.3))
-        .spacing(0.)
+fn list_surface(_p: Palette) -> Rect {
+    rect().width(Size::fill()).spacing(0.)
 }
 
 /// A horizontal row with a flexible text/content block and a fixed action.
@@ -541,8 +576,9 @@ fn split_row(rtl: bool, spacing: f32, content: Element, action: Element) -> Rect
 fn card_title(text: &str, p: Palette, lang: Lang) -> Label {
     label()
         .text(text.to_owned())
-        .font_size(13.5)
-        .font_weight(FontWeight::BOLD)
+        .font_size(13.)
+        .line_height(20.0 / 13.0)
+        .font_weight(FontWeight::MEDIUM)
         .color(p.text)
         .text_align(align_for(lang))
         .width(Size::fill())
@@ -552,6 +588,7 @@ fn card_note(text: &str, p: Palette, lang: Lang) -> Label {
     label()
         .text(text.to_owned())
         .font_size(12.)
+        .line_height(18.0 / 12.0)
         .color(p.muted)
         .text_align(align_for(lang))
         .width(Size::fill())
@@ -567,13 +604,13 @@ fn settings_input(
         .placeholder(placeholder)
         .flat()
         .width(Size::fill())
-        .height(Size::px(35.))
-        .background(p.surface_2)
-        .focus_background(p.surface_2)
-        .border_fill(alpha(p.surface_2, 0))
-        .focus_border_fill(p.accent)
+        .height(Size::px(32.))
+        .background(p.surface)
+        .focus_background(p.surface)
+        .border_fill(p.border)
+        .focus_border_fill(p.signal)
         .color(p.text)
-        .placeholder_color(p.faint)
+        .placeholder_color(p.muted)
         .corner_radius(8.)
         .padding(Gaps::new(0., 10., 0., 10.))
         .text_align(align_for(lang))
@@ -583,7 +620,8 @@ fn field_label(text: &str, p: Palette, lang: Lang) -> Label {
     label()
         .text(text.to_owned())
         .font_size(11.)
-        .font_weight(FontWeight::BOLD)
+        .line_height(16.0 / 11.0)
+        .font_weight(FontWeight::MEDIUM)
         .color(p.muted)
         .text_align(align_for(lang))
         .width(Size::fill())
@@ -595,48 +633,42 @@ fn pill_button(
     p: Palette,
     on_press: impl FnMut(Event<PressEventData>) + 'static,
 ) -> Button {
-    // Ink selected segment on a quiet surface track: one accent (vermilion) is
-    // reserved for primary actions, not for every selected option.
-    let selected_bg = alpha(p.text, 255);
-    let unselected_bg = alpha(p.surface_2, 255);
-    let unselected_hover = alpha(p.surface_3, 255);
+    let bg = if selected {
+        alpha(p.surface_2, 255)
+    } else {
+        alpha(p.bg, 0)
+    };
+    let border = if selected { p.signal } else { p.border };
+    let fg = if selected { p.signal } else { p.muted };
     Button::new()
         .flat()
-        .background(if selected { selected_bg } else { unselected_bg })
-        .hover_background(if selected {
-            selected_bg
-        } else {
-            unselected_hover
-        })
-        .border_fill(if selected {
-            selected_bg
-        } else {
-            alpha(p.surface_2, 255)
-        })
-        .corner_radius(squircle(8., 0.25))
-        .height(Size::px(28.))
-        .padding(Gaps::new(0., 11., 0., 11.))
+        .background(bg)
+        .hover_background(p.surface_2)
+        .border_fill(border)
+        .corner_radius(8.)
+        .height(Size::px(32.))
+        .padding(Gaps::new(0., 12., 0., 12.))
         .on_press(on_press)
         .child(
             label()
                 .text(text.to_owned())
-                .font_size(11.5)
+                .font_size(13.)
+                .line_height(20.0 / 13.0)
                 .font_weight(if selected {
                     FontWeight::MEDIUM
                 } else {
                     FontWeight::NORMAL
                 })
-                .color(if selected { p.bg } else { p.muted }),
+                .color(fg),
         )
 }
 
 fn segmented_track(p: Palette) -> Rect {
     rect()
         .horizontal()
-        .spacing(2.)
-        .padding(Gaps::new_all(3.))
-        .background(p.surface_2)
-        .corner_radius(squircle(10., 0.3))
+        .spacing(6.)
+        .padding(Gaps::new_all(0.))
+        .background(alpha(p.bg, 0))
 }
 
 /// Segmented control whose option order is mirrored for RTL languages.
@@ -654,8 +686,7 @@ fn segmented_choice(rtl: bool, p: Palette, buttons: Vec<Button>) -> Rect {
     track
 }
 
-/// A row of buttons aligned to the trailing edge in reading order. In RTL the
-/// first primary action ends up on the left, matching a right-to-left page.
+/// A row of buttons aligned to the trailing edge in reading order.
 fn action_row(rtl: bool, spacing: f32, buttons: Vec<Button>) -> Rect {
     let mut row = rect()
         .horizontal()
@@ -682,32 +713,35 @@ fn action_button(
     p: Palette,
     on_press: impl FnMut(Event<PressEventData>) + 'static,
 ) -> Button {
-    let (bg, hover, fg) = if primary {
+    let (bg, hover, fg, border) = if primary {
         (
-            alpha(p.accent, 255),
-            alpha(p.accent_hover, 255),
-            alpha(p.on_accent, 255),
+            alpha(p.signal, 255),
+            alpha(p.signal_hover, 255),
+            alpha(p.on_signal, 255),
+            alpha(p.signal, 255),
         )
     } else {
         (
+            alpha(p.bg, 0),
             alpha(p.surface_2, 255),
-            alpha(p.surface_3, 255),
             alpha(p.text, 255),
+            alpha(p.border, 255),
         )
     };
     Button::new()
         .flat()
         .background(bg)
         .hover_background(hover)
-        .border_fill(bg)
-        .corner_radius(squircle(8., 0.3))
-        .height(Size::px(30.))
+        .border_fill(border)
+        .corner_radius(8.)
+        .height(Size::px(32.))
         .padding(Gaps::new(0., 12., 0., 12.))
         .on_press(on_press)
         .child(
             label()
                 .text(text.to_owned())
-                .font_size(12.)
+                .font_size(13.)
+                .line_height(20.0 / 13.0)
                 .font_weight(FontWeight::MEDIUM)
                 .color(fg),
         )
@@ -720,27 +754,29 @@ fn icon_text_button(
     p: Palette,
     on_press: impl FnMut(Event<PressEventData>) + 'static,
 ) -> Button {
-    let (bg, hover, fg) = if primary {
+    let (bg, hover, fg, border) = if primary {
         (
-            alpha(p.accent, 255),
-            alpha(p.accent_hover, 255),
-            alpha(p.on_accent, 255),
+            alpha(p.signal, 255),
+            alpha(p.signal_hover, 255),
+            alpha(p.on_signal, 255),
+            alpha(p.signal, 255),
         )
     } else {
         (
+            alpha(p.bg, 0),
             alpha(p.surface_2, 255),
-            alpha(p.surface_3, 255),
             alpha(p.text, 255),
+            alpha(p.border, 255),
         )
     };
     Button::new()
         .flat()
         .background(bg)
         .hover_background(hover)
-        .border_fill(bg)
-        .corner_radius(squircle(8., 0.3))
-        .height(Size::px(30.))
-        .padding(Gaps::new(0., 11., 0., 9.))
+        .border_fill(border)
+        .corner_radius(8.)
+        .height(Size::px(32.))
+        .padding(Gaps::new(0., 12., 0., 10.))
         .on_press(on_press)
         .child(
             rect()
@@ -751,7 +787,8 @@ fn icon_text_button(
                 .child(
                     label()
                         .text(text.to_owned())
-                        .font_size(12.)
+                        .font_size(13.)
+                        .line_height(20.0 / 13.0)
                         .font_weight(FontWeight::MEDIUM)
                         .color(fg),
                 ),
@@ -760,10 +797,10 @@ fn icon_text_button(
 
 fn status_dot(ok: bool, p: Palette) -> Rect {
     rect()
-        .width(Size::px(8.))
-        .height(Size::px(8.))
-        .corner_radius(4.)
-        .background(if ok { p.success } else { p.danger })
+        .width(Size::px(6.))
+        .height(Size::px(6.))
+        .corner_radius(3.)
+        .background(if ok { p.text } else { p.signal })
 }
 
 fn permission_word_ok(ok: bool, lang: Lang) -> String {
@@ -947,7 +984,7 @@ fn general_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                                 "当前使用你拖动保存的位置，而不是角落预设。",
                             ))
                             .font_size(11.5)
-                            .color(p.accent_text)
+                            .color(p.signal)
                             .text_align(align)
                             .width(Size::fill()),
                     )
@@ -990,7 +1027,7 @@ fn general_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                         label()
                             .text(msg.1)
                             .font_size(12.)
-                            .color(if msg.0 { p.success } else { p.danger_text })
+                            .color(if msg.0 { p.text } else { p.signal })
                             .text_align(align)
                             .width(Size::fill()),
                     )
@@ -1273,7 +1310,7 @@ impl Component for OllamaCard {
                                 )
                                 .font_family("Menlo")
                                 .font_size(9.)
-                                .color(p.accent_text),
+                                .color(p.signal),
                         )
                     }),
             )
@@ -1322,9 +1359,19 @@ impl Component for OllamaCard {
             .into_element();
         let mut card_el = rect()
             .width(Size::fill())
-            .background(p.surface)
-            .corner_radius(squircle(12., 0.3))
-            .padding(Gaps::new(14., 16., 14., 16.))
+            .background(alpha(p.surface, 0))
+            .border(
+                Border::new()
+                    .fill(p.border)
+                    .width(BorderWidth {
+                        top: 0.,
+                        right: 0.,
+                        bottom: 1.,
+                        left: 0.,
+                    })
+                    .alignment(BorderAlignment::Inner),
+            )
+            .padding(Gaps::new(12., 0., 12., 0.))
             .spacing(9.)
             .child(split_row(rtl, 10., content, actions));
 
@@ -1443,7 +1490,7 @@ impl Component for OllamaCard {
                                 )
                                 .font_family("Menlo")
                                 .font_size(9.)
-                                .color(p.accent_text)
+                                .color(p.signal)
                                 .into_element()
                         } else {
                             action_button(
@@ -1477,7 +1524,7 @@ impl Component for OllamaCard {
                             .into_element()
                         };
                         let row = split_row(rtl, 8., name_label, action)
-                            .background(if is_active { p.accent_soft } else { p.surface_2 })
+                            .background(if is_active { p.signal_soft } else { p.surface_2 })
                             .corner_radius(squircle(8., 0.25))
                             .padding(Gaps::new(8., 10., 8., 10.));
                         list = list.child(row);
@@ -1589,7 +1636,7 @@ impl Component for ProviderCard {
                         .text(tr(lang, "PLANNER", "پلنر", "المخطط", "主力").to_ascii_uppercase())
                         .font_family("Menlo")
                         .font_size(9.)
-                        .color(p.accent_text),
+                        .color(p.signal),
                 )
             })
             .into_element();
@@ -1603,9 +1650,19 @@ impl Component for ProviderCard {
         .into_element();
         let mut block = rect()
             .width(Size::fill())
-            .background(p.surface)
-            .corner_radius(squircle(12., 0.3))
-            .padding(Gaps::new(14., 16., 14., 16.))
+            .background(alpha(p.surface, 0))
+            .border(
+                Border::new()
+                    .fill(p.border)
+                    .width(BorderWidth {
+                        top: 0.,
+                        right: 0.,
+                        bottom: 1.,
+                        left: 0.,
+                    })
+                    .alignment(BorderAlignment::Inner),
+            )
+            .padding(Gaps::new(12., 0., 12., 0.))
             .spacing(8.)
             .child(split_row(rtl, 8., content, add));
         if has_keys {
@@ -1684,12 +1741,12 @@ impl Component for ProviderKeyRow {
             .width(Size::px(28.))
             .height(Size::px(28.))
             .corner_radius(squircle(8., 0.3))
-            .background(if self.active { p.surface } else { p.surface_3 })
+            .background(if self.active { p.surface } else { p.surface_2 })
             .center()
             .child(icons::icon(
                 icons::KEY,
                 13.,
-                if self.active { p.accent_text } else { p.muted },
+                if self.active { p.signal } else { p.muted },
             ))
             .into_element();
 
@@ -1722,7 +1779,7 @@ impl Component for ProviderKeyRow {
                                 )
                                 .font_family("Menlo")
                                 .font_size(9.)
-                                .color(p.accent_text),
+                                .color(p.signal),
                         )
                     }),
             )
@@ -1827,7 +1884,7 @@ impl Component for ProviderKeyRow {
             Button::new()
                 .flat()
                 .background(alpha(p.surface, 0))
-                .hover_background(alpha(p.danger, 28))
+                .hover_background(alpha(p.signal, 28))
                 .border_fill(alpha(p.surface, 0))
                 .corner_radius(squircle(8., 0.3))
                 .width(Size::px(30.))
@@ -1868,7 +1925,7 @@ impl Component for ProviderKeyRow {
             .spacing(10.)
             .cross_align(Alignment::Center)
             .background(if self.active {
-                p.accent_soft
+                p.signal_soft
             } else {
                 p.surface_2
             })
@@ -1891,7 +1948,7 @@ impl Component for ProviderKeyRow {
                 label()
                     .text(message)
                     .font_size(11.)
-                    .color(if ok { p.muted } else { p.danger_text })
+                    .color(if ok { p.muted } else { p.signal })
                     .text_align(align)
                     .width(Size::fill())
                     .padding(Gaps::new(0., 6., 2., 6.)),
@@ -1960,8 +2017,9 @@ fn add_key_app_view(target: ProviderConfig) -> Rect {
                             tr(lang, "Add key", "افزودن کلید", "إضافة مفتاح", "添加密钥"),
                             provider_label
                         ))
-                        .font_size(19.)
-                        .font_weight(FontWeight::BOLD)
+                        .font_size(15.)
+                        .line_height(22.0 / 15.0)
+                        .font_weight(FontWeight::SEMI_BOLD)
                         .color(p.text)
                         .text_align(align)
                         .width(Size::fill()),
@@ -2041,7 +2099,7 @@ fn add_key_app_view(target: ProviderConfig) -> Rect {
                     .text(msg.1)
                     .font_family(font)
                     .font_size(11.5)
-                    .color(p.danger_text)
+                    .color(p.signal)
                     .text_align(align)
                     .width(Size::fill()),
             )
@@ -2139,7 +2197,7 @@ fn radio_dot(selected: bool, p: Palette) -> Rect {
         .width(Size::px(17.))
         .height(Size::px(17.))
         .corner_radius(9.)
-        .background(if selected { p.accent } else { p.surface_3 })
+        .background(if selected { p.signal } else { p.surface_2 })
         .center()
         .maybe_child(selected.then(|| {
             rect()
@@ -2191,7 +2249,7 @@ fn voice_builtin_row(
                 .text(meta.to_owned())
                 .font_family(if rtl { ui_font(lang) } else { "Menlo" })
                 .font_size(9.5)
-                .color(if meta_ok { p.success } else { p.faint })
+                .color(if meta_ok { p.text } else { p.faint })
                 .text_align(align)
                 .width(Size::fill()),
         )
@@ -2201,7 +2259,7 @@ fn voice_builtin_row(
             .text(tr(lang, "SELECTED", "انتخاب‌شده", "محدّد", "已选").to_ascii_uppercase())
             .font_family("Menlo")
             .font_size(9.)
-            .color(p.accent_text)
+            .color(p.signal)
             .into_element()
     } else {
         action_button(
@@ -2278,7 +2336,7 @@ impl Component for VoiceModelRow {
                     )
                     .font_family("Menlo")
                     .font_size(9.)
-                    .color(p.accent_text)
+                    .color(p.signal)
                     .into_element(),
             );
         } else if self.installed {
@@ -2287,7 +2345,7 @@ impl Component for VoiceModelRow {
                     .text(tr(lang, "INSTALLED", "نصب‌شده", "مثبّت", "已安装").to_ascii_uppercase())
                     .font_family("Menlo")
                     .font_size(9.)
-                    .color(p.success)
+                    .color(p.text)
                     .into_element(),
             );
         }
@@ -2372,7 +2430,7 @@ impl Component for VoiceModelRow {
                 Button::new()
                     .flat()
                     .background(alpha(p.surface, 0))
-                    .hover_background(alpha(p.danger, 26))
+                    .hover_background(alpha(p.signal, 26))
                     .border_fill(alpha(p.surface, 0))
                     .corner_radius(squircle(8., 0.3))
                     .width(Size::px(30.))
@@ -2433,17 +2491,17 @@ impl Component for VoiceModelRow {
                     .background(if busy_now {
                         alpha(p.surface_2, 255)
                     } else {
-                        alpha(p.accent, 255)
+                        alpha(p.signal, 255)
                     })
                     .hover_background(if busy_now {
                         alpha(p.surface_2, 255)
                     } else {
-                        alpha(p.accent_hover, 255)
+                        alpha(p.signal_hover, 255)
                     })
                     .border_fill(if busy_now {
                         alpha(p.surface_2, 255)
                     } else {
-                        alpha(p.accent, 255)
+                        alpha(p.signal, 255)
                     })
                     .corner_radius(squircle(8., 0.3))
                     .height(Size::px(30.))
@@ -2474,7 +2532,7 @@ impl Component for VoiceModelRow {
                             .text(label_text)
                             .font_size(12.)
                             .font_weight(FontWeight::MEDIUM)
-                            .color(if busy_now { p.muted } else { p.on_accent }),
+                            .color(if busy_now { p.muted } else { p.on_signal }),
                     )
                     .into_element(),
             );
@@ -2528,7 +2586,7 @@ impl Component for VoiceModelRow {
                     .text(text)
                     .font_family(ui_font(lang))
                     .font_size(11.)
-                    .color(if ok { p.success } else { p.danger_text })
+                    .color(if ok { p.text } else { p.signal })
                     .text_align(align)
                     .width(Size::fill())
                     .padding(Gaps::new(0., 14., 10., 14.)),
@@ -2627,8 +2685,7 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
 
     let mut list = rect()
         .width(Size::fill())
-        .background(p.surface)
-        .corner_radius(squircle(13., 0.3))
+        .background(alpha(p.surface, 0))
         .spacing(0.)
         .child(voice_builtin_row(
             "auto",
@@ -2702,8 +2759,7 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
 
     let mut tts_list = rect()
         .width(Size::fill())
-        .background(p.surface)
-        .corner_radius(squircle(13., 0.3))
+        .background(alpha(p.surface, 0))
         .spacing(0.);
     for model in voice_models::TTS_MODELS {
         let installed = voice_models::is_installed(model.id);
@@ -2926,7 +2982,7 @@ fn permission_row(
         .text(state_text)
         .font_family(if rtl { ui_font(lang) } else { "Menlo" })
         .font_size(10.)
-        .color(if ok { p.success } else { p.danger_text })
+        .color(if ok { p.text } else { p.signal })
         .max_lines(1)
         .into_element();
     let mut info = rect()
@@ -3227,7 +3283,7 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
                 .width(Size::fill())
                 .padding(Gaps::new(9., 12., 9., 12.))
                 .spacing(8.)
-                .background(if ok { p.accent_soft } else { p.surface_2 })
+                .background(if ok { p.signal_soft } else { p.surface_2 })
                 .corner_radius(squircle(9., 0.3))
                 .child(
                     label()
@@ -3878,11 +3934,15 @@ fn about_section(p: Palette, lang: Lang) -> Rect {
         ))
         .child(
             card(p)
+                .padding(Gaps::new(0., 0., 14., 0.))
+                .spacing(8.)
+                .child(settings_mark(64., p))
                 .child(
                     label()
                         .text(format!("AlterC {}", env!("CARGO_PKG_VERSION")))
-                        .font_size(24.)
-                        .font_weight(FontWeight::BOLD)
+                        .font_size(15.)
+                        .line_height(22.0 / 15.0)
+                        .font_weight(FontWeight::SEMI_BOLD)
                         .color(p.text)
                         .text_align(align)
                         .width(Size::fill()),

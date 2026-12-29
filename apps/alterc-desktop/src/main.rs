@@ -1,43 +1,42 @@
-//! AlterC v0.2.2 — paper-and-ink floating command bar, multilingual composer,
-//! rotating prompts, mini mode, and a collapsible activity log.
+//! AlterC v0.2.7 — the living dial host: dock, recorder, flight, puck,
+//! peek, live panel and report share one ink window and one state machine.
 
 mod agent;
 mod config_store;
+mod host;
 mod i18n;
 mod icons;
+mod mark;
+mod motion;
 mod palette;
 mod settings;
 mod sidecars;
 mod voice_models;
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use agent::{AgentEvent, ProviderRuntime};
 use alterc_core::{
-    Command, MiniCorner, MiniPosition, ProviderConfig, TextDirection, about_lines,
-    detect_direction, estimate_lines, find_recipe, help_lines, normalize_open_target,
-    parse_command, recipe_lines, recipe_list_lines, summarize,
+    Command, MiniCorner, MiniPosition, ProviderConfig, TextDirection, about_lines, find_recipe,
+    help_lines, normalize_open_target, parse_command, recipe_lines, recipe_list_lines, summarize,
 };
 use freya::prelude::*;
 use freya::sdk::use_track_watcher;
-use freya::winit::dpi::{LogicalSize, PhysicalPosition};
+use freya::winit::dpi::{LogicalPosition, LogicalSize};
 use freya::winit::window::{Window, WindowLevel};
-use i18n::{Lang, is_rtl, placeholder_lang, placeholder_sequence, resolve, text_font, tr, ui_font};
+use host::{Rect as HRect, Screen};
+use i18n::{
+    Lang, Script, content_dir, copy_close, copy_done, copy_multiline_hint, copy_pick_region,
+    copy_report_title, copy_screen_chip, copy_settings, copy_step_meta, copy_stop, copy_stopped,
+    copy_stopped_error, copy_transcribing, copy_working, dir_rtl, format_clock, is_rtl,
+    isolate_ltr, line_height_for_text, placeholder_lang, placeholder_sequence, resolve,
+    script_of_text, start_align, text_font, tr, ui_dir, ui_font,
+};
 use keyboard_types::{Key, Modifiers, NamedKey};
 use palette::{Palette, alpha, palette};
 use serde_json::Value;
-
-const WIDTH_IDLE: f64 = 520.0;
-const WIDTH_ACTIVE: f64 = 664.0;
-const MINI_WIDTH: f64 = 184.0;
-const MINI_HEIGHT: f64 = 48.0;
-/// No outer margin, border or shadow: the window is the ink dock itself.
-const DOCK_PAD_X: f32 = 12.0;
-const DOCK_PAD_Y: f32 = 9.0;
-const MINI_MARGIN: f64 = 12.0;
-const INITIAL_HEIGHT: f64 = 54.0;
 
 fn main() {
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -88,7 +87,7 @@ fn main() {
             .with_window(
                 WindowConfig::new(app)
                     .with_title("AlterC")
-                    .with_size(WIDTH_IDLE, INITIAL_HEIGHT)
+                    .with_size(host::DOCK_W_IDLE as f64, host::DOCK_H_SINGLE as f64)
                     .with_decorations(false)
                     .with_transparency(true)
                     .with_background(Color::TRANSPARENT)
@@ -96,14 +95,10 @@ fn main() {
                         attrs.with_window_level(WindowLevel::AlwaysOnTop)
                     })
                     .with_window_handle(|window| {
-                        if let Some(monitor) = window.current_monitor() {
-                            let scale = monitor.scale_factor();
-                            let size = monitor.size();
-                            let width = WIDTH_IDLE * scale;
-                            let x = ((size.width as f64 - width) / 2.0).max(0.0);
-                            let y = (size.height as f64 * 0.15).max(48.0 * scale);
-                            window.set_outer_position(PhysicalPosition::new(x as i32, y as i32));
-                        }
+                        let screen = cursor_screen();
+                        let dock = host::dock_rect(screen, host::DOCK_W_IDLE, host::DOCK_H_SINGLE);
+                        window
+                            .set_outer_position(LogicalPosition::new(dock.x as f64, dock.y as f64));
                     }),
             ),
     );
@@ -139,63 +134,757 @@ enum LogEntry {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Menu {
-    Model,
-    Voice,
+enum HostPhase {
+    Dock,
+    Collapsing {
+        start: Instant,
+        dock: HRect,
+        /// 48 px tile centred on the dock mark at the moment of collapse.
+        from: HRect,
+        target: HRect,
+    },
+    Flying {
+        start: Instant,
+        from: HRect,
+        target: HRect,
+    },
+    Puck,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Overlay {
+    None,
+    Menu,
+    Peek { opened: Instant },
+    Live { opened: Instant },
+    Report { opened: Instant, from_dock: bool },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Outcome {
+    None,
+    Working,
+    Done,
+    Stopped,
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Needle {
+    Orbit {
+        origin: Instant,
+    },
+    Tween {
+        from: f32,
+        to: f32,
+        start: Instant,
+        duration_ms: u64,
+    },
+    Snap {
+        from: f32,
+        to: f32,
+        start: Instant,
+    },
+}
+
+fn needle_angle(needle: Needle, now: Instant, reduced: bool) -> f32 {
+    match needle {
+        Needle::Orbit { origin } => {
+            if reduced {
+                0.0
+            } else {
+                motion::orbit(0.0, ms_since(origin, now), motion::ORBIT_PUCK_MS)
+            }
+        }
+        Needle::Tween {
+            from,
+            to,
+            start,
+            duration_ms,
+        } => {
+            if reduced {
+                to
+            } else {
+                motion::tween_angle(from, to, ms_since(start, now), duration_ms)
+            }
+        }
+        Needle::Snap { from, to, start } => {
+            if reduced {
+                to
+            } else {
+                motion::snap_angle(from, to, ms_since(start, now), motion::D_SNAP_MS)
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Default)]
+struct VuState {
+    /// Most recent raw RMS samples (for the 60 ms moving average).
+    raw: Vec<f32>,
+    /// Smoothed levels feeding the five bars, oldest first.
+    bars: Vec<f32>,
+    /// True once the helper has actually emitted a real level.
+    live: bool,
+}
+
+impl VuState {
+    fn push(&mut self, level: f32) {
+        self.live = true;
+        self.raw.push(level.clamp(0.0, 1.0));
+        if self.raw.len() > 3 {
+            self.raw.remove(0);
+        }
+        let smoothed = motion::average_level(&self.raw);
+        self.bars.push(smoothed);
+        if self.bars.len() > motion::VU_BARS {
+            self.bars.remove(0);
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct DimsAnim {
+    from_w: f32,
+    to_w: f32,
+    from_h: f32,
+    to_h: f32,
+    start: Instant,
 }
 
 #[derive(Clone, Copy)]
 struct Handles {
     command: State<String>,
     entries: State<Vec<LogEntry>>,
-    /// Activity/log details. Closed by default; never auto-opened.
-    details_open: State<bool>,
-    /// Final report card after a task ends or a local command runs.
-    result_open: State<bool>,
+    phase: State<HostPhase>,
+    overlay: State<Overlay>,
+    closing: State<Option<Instant>>,
+    outcome: State<Outcome>,
+    outcome_at: State<Option<Instant>>,
+    task_started: State<Option<Instant>>,
+    step_k: State<usize>,
+    needle: State<Needle>,
+    /// Latest raw planner Progress line (normalised at draw time).
+    progress: State<Option<String>>,
     running: State<bool>,
     cancel: State<Arc<AtomicBool>>,
     notice: State<Option<Notice>>,
     context: State<Option<String>>,
     recording: State<bool>,
+    transcribing: State<bool>,
     picking: State<bool>,
-    menu: State<Option<Menu>>,
     mic_busy: State<bool>,
-    /// Mini corner puck while a task runs.
-    mini: State<bool>,
-    /// Live planner text for the running strip; cleared on step completion.
-    progress: State<Option<String>>,
+    rec_started: State<Option<Instant>>,
+    vu: State<VuState>,
+    hover_due: State<Option<Instant>>,
+    hold_due: State<Option<Instant>>,
+    peek_close_due: State<Option<Instant>>,
+    hold_opened: State<bool>,
+    final_peek_ready: State<bool>,
+    dock_anchor: State<Option<(f32, f32)>>,
+    dock_rect: State<HRect>,
+    dock_screen: State<Screen>,
+    puck_screen: State<Option<Screen>>,
+    dims: State<Option<DimsAnim>>,
+    last_target: State<Option<(f32, f32)>>,
+    kick: State<Arc<tokio::sync::Notify>>,
+    appeared: State<Instant>,
 }
 
-#[derive(Clone, PartialEq)]
-struct WindowRequest {
-    width: f64,
-    height: f64,
-    mini: bool,
-    mini_cfg: alterc_core::MiniConfig,
+fn kick(handles: Handles) {
+    handles.kick.read().notify_one();
+}
+
+fn ms_since(start: Instant, now: Instant) -> u64 {
+    now.saturating_duration_since(start).as_millis() as u64
+}
+
+fn secs_since(start: Instant, now: Instant) -> u64 {
+    now.saturating_duration_since(start).as_secs()
+}
+
+fn elapsed_at(start: Instant, now: Instant) -> u64 {
+    ms_since(start, now)
+}
+
+fn flight_ms(reduced: bool) -> u64 {
+    if reduced {
+        motion::D_MICRO_MS
+    } else {
+        motion::D_FLIGHT_MS
+    }
+}
+
+fn final_wait_ms(outcome: Outcome) -> u64 {
+    match outcome {
+        Outcome::Done => motion::D_SNAP_MS + motion::REPORT_WAIT_MS,
+        Outcome::Stopped => motion::D_STOP_MS + motion::REPORT_WAIT_MS,
+        Outcome::Failed => motion::D_FAIL_MS + motion::REPORT_WAIT_MS,
+        _ => 0,
+    }
+}
+
+/// Reduce Motion comes from the OS accessibility preference, read once.
+fn reduce_motion() -> bool {
+    static VALUE: OnceLock<bool> = OnceLock::new();
+    *VALUE.get_or_init(|| {
+        std::process::Command::new("/usr/bin/defaults")
+            .args(["read", "com.apple.universalaccess", "reduceMotion"])
+            .output()
+            .map(|out| String::from_utf8_lossy(&out.stdout).trim() == "1")
+            .unwrap_or(false)
+    })
+}
+
+// --- macOS work area ---------------------------------------------------------
+
+#[cfg(target_os = "macos")]
+fn mac_screens() -> Vec<(Screen, (f32, f32, f32, f32))> {
+    use objc2_app_kit::NSScreen;
+    use objc2_foundation::MainThreadMarker;
+
+    let Some(mtm) = MainThreadMarker::new() else {
+        return Vec::new();
+    };
+    let list = NSScreen::screens(mtm);
+    let count = list.count();
+    if count == 0 {
+        return Vec::new();
+    }
+    // NSScreen coordinates are in points, bottom-left origin, relative to the
+    // primary display. Winit window positions are top-left points.
+    let primary_h = list.objectAtIndex(0).frame().size.height as f32;
+    let mut out = Vec::with_capacity(count);
+    for i in 0..count {
+        let s = list.objectAtIndex(i);
+        let f = s.frame();
+        let v = s.visibleFrame();
+        let fx = f.origin.x as f32;
+        let fy = primary_h - (f.origin.y + f.size.height) as f32;
+        let fw = f.size.width as f32;
+        let fh = f.size.height as f32;
+        let vx = v.origin.x as f32;
+        let vy = primary_h - (v.origin.y + v.size.height) as f32;
+        let screen = Screen {
+            x: vx,
+            y: vy,
+            w: v.size.width as f32,
+            h: v.size.height as f32,
+            scale: s.backingScaleFactor() as f32,
+        };
+        out.push((screen, (fx, fy, fw, fh)));
+    }
+    out
+}
+
+#[cfg(not(target_os = "macos"))]
+fn mac_screens() -> Vec<(Screen, (f32, f32, f32, f32))> {
+    vec![(
+        Screen {
+            x: 0.0,
+            y: 0.0,
+            w: 1440.0,
+            h: 900.0,
+            scale: 1.0,
+        },
+        (0.0, 0.0, 1440.0, 900.0),
+    )]
+}
+
+fn fallback_screen() -> Screen {
+    mac_screens()
+        .into_iter()
+        .next()
+        .map(|(s, _)| s)
+        .unwrap_or(Screen {
+            x: 0.0,
+            y: 26.0,
+            w: 1440.0,
+            h: 874.0,
+            scale: 1.0,
+        })
+}
+
+/// Screen whose full frame contains the global logical point.
+fn screen_at(x: f32, y: f32) -> Option<Screen> {
+    let screens = mac_screens();
+    for (s, (fx, fy, fw, fh)) in &screens {
+        if x >= *fx && x <= *fx + *fw && y >= *fy && y <= *fy + *fh {
+            return Some(*s);
+        }
+    }
+    screens.first().map(|(s, _)| *s)
+}
+
+/// Monitor containing the cursor (launch default / corner presets).
+fn cursor_screen() -> Screen {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_app_kit::{NSEvent, NSScreen};
+        use objc2_foundation::MainThreadMarker;
+        if let Some(mtm) = MainThreadMarker::new() {
+            let list = NSScreen::screens(mtm);
+            if list.count() > 0 {
+                let primary_h = list.objectAtIndex(0).frame().size.height as f32;
+                let p = NSEvent::mouseLocation();
+                let cx = p.x as f32;
+                let cy = primary_h - p.y as f32;
+                return screen_at(cx, cy).unwrap_or_else(fallback_screen);
+            }
+        }
+    }
+    fallback_screen()
+}
+
+/// Convert a saved physical puck position to logical coordinates on the screen
+/// whose frame contains it. Winit reports logical points × monitor scale.
+fn saved_on_screen(pos: MiniPosition) -> Option<(Screen, (f32, f32))> {
+    for (s, (fx, fy, fw, fh)) in mac_screens() {
+        let scale = s.scale.max(1.0);
+        let lx = pos.x as f32 / scale;
+        let ly = pos.y as f32 / scale;
+        if lx >= fx && lx <= fx + fw && ly >= fy && ly <= fy + fh {
+            return Some((s, (lx, ly)));
+        }
+    }
+    None
+}
+
+/// Resolve the puck tile: saved position wins when it still intersects the
+/// work area, otherwise the chosen corner preset on the fallback screen.
+fn puck_rect_for(config: &alterc_core::AppConfig, fallback: Screen) -> (Screen, HRect) {
+    if let Some(pos) = config.mini.position {
+        if let Some((screen, logical)) = saved_on_screen(pos) {
+            return (
+                screen,
+                host::resolve_puck(screen, config.mini.corner, Some(logical)),
+            );
+        }
+    }
+    (
+        fallback,
+        host::resolve_puck(fallback, config.mini.corner, None),
+    )
+}
+
+/// Apply a logical window rectangle through winit. Everything inside the app
+/// stays in logical pixels; this is the only place that touches the OS window.
+fn apply_window_rect(target: HRect) {
+    Platform::get().with_window(Platform::window_id(), move |window| {
+        let scale = window.scale_factor() as f32;
+        let current = window.inner_size();
+        let cur_w = current.width as f32 / scale.max(0.001);
+        let cur_h = current.height as f32 / scale.max(0.001);
+        if (cur_w - target.w).abs() > 0.5 || (cur_h - target.h).abs() > 0.5 {
+            let _ = window.request_inner_size(LogicalSize::new(
+                target.w.max(1.0) as f64,
+                target.h.max(1.0) as f64,
+            ));
+        }
+        match window.outer_position() {
+            Ok(pos) => {
+                let lx = pos.x as f32 / scale.max(0.001);
+                let ly = pos.y as f32 / scale.max(0.001);
+                if (lx - target.x).abs() > 0.5 || (ly - target.y).abs() > 0.5 {
+                    window
+                        .set_outer_position(LogicalPosition::new(target.x as f64, target.y as f64));
+                }
+            }
+            Err(_) => {
+                window.set_outer_position(LogicalPosition::new(target.x as f64, target.y as f64));
+            }
+        }
+    });
+}
+
+fn reset_outcome(handles: &mut Handles) {
+    handles.outcome.set(Outcome::None);
+    handles.outcome_at.set(None);
+    handles.task_started.set(None);
+    handles.step_k.set(0);
+    handles.needle.set(Needle::Orbit {
+        origin: Instant::now(),
+    });
+    handles.progress.set(None);
+    handles.final_peek_ready.set(false);
+    handles.hover_due.set(None);
+    handles.hold_due.set(None);
+    handles.peek_close_due.set(None);
+    handles.hold_opened.set(false);
+}
+
+fn ticker_active(handles: &Handles, now: Instant) -> bool {
+    let reduced = reduce_motion();
+    match *handles.phase.read() {
+        HostPhase::Collapsing { start, .. } => {
+            if elapsed_at(start, now) < motion::D_COLLAPSE_MS + 4 {
+                return true;
+            }
+        }
+        HostPhase::Flying { start, .. } => {
+            if elapsed_at(start, now) < flight_ms(reduced) + 4 {
+                return true;
+            }
+        }
+        HostPhase::Dock | HostPhase::Puck => {}
+    }
+    let phase_now = *handles.phase.read();
+    if matches!(phase_now, HostPhase::Dock)
+        && elapsed_at(*handles.appeared.read(), now) < motion::D_MICRO_MS + 4
+    {
+        return true;
+    }
+    if let Some(anim) = *handles.dims.read() {
+        if elapsed_at(anim.start, now) < motion::D_LINE_MS + 4 {
+            return true;
+        }
+    }
+    if *handles.recording.read() {
+        return true;
+    }
+    if *handles.transcribing.read() && !reduced {
+        return true;
+    }
+    if let Some(due) = *handles.hover_due.read() {
+        if now <= due + Duration::from_millis(4) {
+            return true;
+        }
+    }
+    if let Some(due) = *handles.hold_due.read() {
+        if now <= due + Duration::from_millis(4) {
+            return true;
+        }
+    }
+    if let Some(due) = *handles.peek_close_due.read() {
+        if now <= due + Duration::from_millis(4) {
+            return true;
+        }
+    }
+    if let Some(start) = *handles.closing.read() {
+        if elapsed_at(start, now) < motion::D_MICRO_MS + 4 {
+            return true;
+        }
+    }
+    match *handles.overlay.read() {
+        Overlay::Peek { opened } => {
+            if elapsed_at(opened, now) < motion::D_MICRO_MS + 4 {
+                return true;
+            }
+        }
+        Overlay::Live { opened } | Overlay::Report { opened, .. } => {
+            if elapsed_at(opened, now) < motion::D_BLOOM_MS + 4 {
+                return true;
+            }
+        }
+        Overlay::None | Overlay::Menu => {}
+    }
+    match *handles.needle.read() {
+        Needle::Tween {
+            start, duration_ms, ..
+        } => {
+            if elapsed_at(start, now) < duration_ms + 4 {
+                return true;
+            }
+        }
+        Needle::Snap { start, .. } => {
+            if elapsed_at(start, now) < motion::D_SNAP_MS + 4 {
+                return true;
+            }
+        }
+        Needle::Orbit { origin } => {
+            let outcome = *handles.outcome.read();
+            let phase = *handles.phase.read();
+            if outcome == Outcome::Working
+                && *handles.step_k.read() == 0
+                && matches!(phase, HostPhase::Flying { .. } | HostPhase::Puck)
+                && !reduced
+            {
+                // Orbit runs continuously while k = 0.
+                let _ = origin;
+                return true;
+            }
+        }
+    }
+    let outcome = *handles.outcome.read();
+    let phase = *handles.phase.read();
+    if matches!(outcome, Outcome::Done | Outcome::Stopped | Outcome::Failed)
+        && matches!(phase, HostPhase::Puck)
+        && handles.closing.read().is_none()
+        && !*handles.final_peek_ready.read()
+    {
+        if let Some(at) = *handles.outcome_at.read() {
+            if elapsed_at(at, now) < final_wait_ms(outcome) + 4 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn can_open_peek(handles: &Handles, phase: HostPhase, overlay: Overlay, outcome: Outcome) -> bool {
+    matches!(phase, HostPhase::Puck)
+        && matches!(overlay, Overlay::None)
+        && handles.closing.read().is_none()
+        && (outcome == Outcome::Working
+            || (matches!(outcome, Outcome::Done | Outcome::Stopped | Outcome::Failed)
+                && *handles.final_peek_ready.read()))
+}
+
+/// One controller runs on the window runtime. It only wakes when kicked, and
+/// sleeps at 16 ms while something is actually animating (33 ms while merely
+/// recording the VU/timer). Idle = zero ticks.
+fn advance(mut handles: Handles, now: Instant) {
+    let reduced = reduce_motion();
+
+    // Collapse → flight → puck.
+    let phase = *handles.phase.read();
+    match phase {
+        HostPhase::Collapsing {
+            start,
+            from,
+            target,
+            ..
+        } => {
+            if elapsed_at(start, now) >= motion::D_COLLAPSE_MS {
+                if reduced {
+                    handles.phase.set(HostPhase::Flying {
+                        start: now,
+                        from: target,
+                        target,
+                    });
+                } else {
+                    handles.phase.set(HostPhase::Flying {
+                        start: now,
+                        from,
+                        target,
+                    });
+                }
+            }
+        }
+        HostPhase::Flying { start, target, .. } => {
+            if elapsed_at(start, now) >= flight_ms(reduced) {
+                handles.phase.set(HostPhase::Puck);
+                let _ = target;
+            }
+        }
+        HostPhase::Dock | HostPhase::Puck => {}
+    }
+
+    // Card close: 120 ms shrink back to the anchor, then drop the overlay.
+    let closing_start = *handles.closing.read();
+    if let Some(start) = closing_start {
+        if elapsed_at(start, now) >= motion::D_CLOSE_MS {
+            handles.closing.set(None);
+            let overlay = *handles.overlay.read();
+            match overlay {
+                Overlay::Report { from_dock, .. } => {
+                    handles.overlay.set(Overlay::None);
+                    if from_dock {
+                        let mut h = handles;
+                        reset_outcome(&mut h);
+                    } else {
+                        handles.final_peek_ready.set(true);
+                    }
+                }
+                Overlay::Live { .. } => {
+                    handles.overlay.set(Overlay::None);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    let phase = *handles.phase.read();
+    let overlay = *handles.overlay.read();
+    let outcome = *handles.outcome.read();
+
+    // Hover / hold dwell opens the peek.
+    let hover_start = *handles.hover_due.read();
+    if let Some(due) = hover_start {
+        if now >= due {
+            handles.hover_due.set(None);
+            if can_open_peek(&handles, phase, overlay, outcome) {
+                handles.overlay.set(Overlay::Peek { opened: now });
+                handles.peek_close_due.set(None);
+            }
+        }
+    }
+    let hold_start = *handles.hold_due.read();
+    if let Some(due) = hold_start {
+        if now >= due {
+            handles.hold_due.set(None);
+            if can_open_peek(&handles, phase, overlay, outcome) {
+                handles.hold_opened.set(true);
+                handles.overlay.set(Overlay::Peek { opened: now });
+                handles.peek_close_due.set(None);
+            }
+        }
+    }
+    let peek_due_start = *handles.peek_close_due.read();
+    if let Some(due) = peek_due_start {
+        if now >= due {
+            handles.peek_close_due.set(None);
+            if matches!(*handles.overlay.read(), Overlay::Peek { .. }) {
+                handles.overlay.set(Overlay::None);
+                handles.hold_opened.set(false);
+            }
+        }
+    }
+
+    // Finished / Stopped / Failed: wait, then open the report automatically.
+    let phase = *handles.phase.read();
+    let overlay = *handles.overlay.read();
+    let outcome = *handles.outcome.read();
+    let closing = *handles.closing.read();
+    if matches!(phase, HostPhase::Puck)
+        && closing.is_none()
+        && matches!(overlay, Overlay::None | Overlay::Peek { .. })
+        && matches!(outcome, Outcome::Done | Outcome::Stopped | Outcome::Failed)
+        && !*handles.final_peek_ready.read()
+    {
+        if let Some(at) = *handles.outcome_at.read() {
+            if elapsed_at(at, now) >= final_wait_ms(outcome) {
+                let has_report = report_text(&handles.entries.read()).is_some();
+                if has_report {
+                    handles.overlay.set(Overlay::Report {
+                        opened: now,
+                        from_dock: false,
+                    });
+                    handles.hover_due.set(None);
+                    handles.hold_due.set(None);
+                    handles.peek_close_due.set(None);
+                    handles.hold_opened.set(false);
+                } else {
+                    handles.final_peek_ready.set(true);
+                }
+            }
+        }
+    }
+}
+
+fn request_close_overlay(mut handles: Handles) {
+    let overlay = *handles.overlay.read();
+    match overlay {
+        Overlay::Report { .. } | Overlay::Live { .. } => {
+            if handles.closing.read().is_none() {
+                handles.closing.set(Some(Instant::now()));
+                handles.hover_due.set(None);
+                handles.hold_due.set(None);
+                handles.peek_close_due.set(None);
+                handles.hold_opened.set(false);
+                kick(handles);
+            }
+        }
+        Overlay::Peek { .. } | Overlay::Menu => {
+            handles.overlay.set(Overlay::None);
+            handles.hover_due.set(None);
+            handles.peek_close_due.set(None);
+            handles.hold_opened.set(false);
+            kick(handles);
+        }
+        Overlay::None => {}
+    }
+}
+
+fn return_to_dock(mut handles: Handles, now: Instant) {
+    handles.phase.set(HostPhase::Dock);
+    handles.overlay.set(Overlay::None);
+    handles.closing.set(None);
+    reset_outcome(&mut handles);
+    handles.running.set(false);
+    handles.command.set(String::new());
+    handles.notice.set(None);
+    handles.context.set(None);
+    handles.dock_anchor.set(None);
+    handles.hold_opened.set(false);
+    handles.appeared.set(now);
+    kick(handles);
 }
 
 #[derive(Default)]
-struct WindowMemory {
-    last_size: Option<(f64, f64)>,
-    was_mini: bool,
-    /// Top-centre position of the full panel before it shrank into mini mode.
-    full_pos: Option<(i32, i32)>,
+struct PressState {
+    /// Pointer-down origin on the dock mark (logical window coordinates).
+    mark_down: Option<(f32, f32)>,
+    /// Pointer-down origin on the puck.
+    puck_down: Option<(f32, f32)>,
+    dragging: bool,
+    last_esc: Option<Instant>,
+    last_puck_click: Option<Instant>,
 }
 
-#[derive(Clone, Copy)]
-struct SizeInput<'a> {
-    text: &'a str,
-    details_open: bool,
-    result_open: bool,
-    report_present: bool,
-    report: Option<&'a str>,
-    running: bool,
-    mini: bool,
-    menu: Option<Menu>,
-    notice: bool,
-    context: bool,
-    active_extra: bool,
-    provider_count: usize,
+fn press_dedupe_escape(press: &Arc<Mutex<PressState>>) -> bool {
+    let mut guard = press.lock().unwrap();
+    let now = Instant::now();
+    if let Some(last) = guard.last_esc {
+        guard.last_esc = Some(now);
+        if now.saturating_duration_since(last).as_millis() < 40 {
+            return false;
+        }
+    } else {
+        guard.last_esc = Some(now);
+    }
+    true
+}
+
+/// Esc priority: IME → cancelling recording → menu → peek → live/report →
+/// final puck (back to the dock). Only called while the host window has focus.
+fn handle_escape(handles: Handles, press: &Arc<Mutex<PressState>>) {
+    if !press_dedupe_escape(press) {
+        return;
+    }
+    let mut handles = handles;
+    if *handles.recording.read() {
+        cancel_voice(handles);
+        return;
+    }
+    let overlay = *handles.overlay.read();
+    match overlay {
+        Overlay::Menu => {
+            handles.overlay.set(Overlay::None);
+            kick(handles);
+        }
+        Overlay::Peek { .. } => {
+            handles.overlay.set(Overlay::None);
+            handles.hover_due.set(None);
+            handles.peek_close_due.set(None);
+            handles.hold_opened.set(false);
+            kick(handles);
+        }
+        Overlay::Live { .. } | Overlay::Report { .. } => {
+            request_close_overlay(handles);
+        }
+        Overlay::None => {
+            if matches!(*handles.phase.read(), HostPhase::Puck)
+                && matches!(
+                    *handles.outcome.read(),
+                    Outcome::Done | Outcome::Stopped | Outcome::Failed
+                )
+            {
+                return_to_dock(handles, Instant::now());
+            }
+        }
+    }
+}
+
+fn cancel_running(mut handles: Handles, _lang: Lang) {
+    if *handles.running.read() {
+        handles.cancel.read().store(true, Ordering::SeqCst);
+        kick(handles);
+    }
+}
+
+/// Text wrapping state for width/height tweens. Width changes once per
+/// empty/non-empty transition; height changes when line count or rows change.
+fn current_dims(handles: &Handles, now: Instant) -> (f32, f32) {
+    if let Some(anim) = *handles.dims.read() {
+        let p = motion::progress(elapsed_at(anim.start, now), motion::D_LINE_MS);
+        (
+            motion::lerp(anim.from_w, anim.to_w, p),
+            motion::lerp(anim.from_h, anim.to_h, p),
+        )
+    } else {
+        (*handles.last_target.read()).unwrap_or((host::DOCK_W_IDLE, host::DOCK_H_SINGLE))
+    }
 }
 
 fn tool_lines(result: &str) -> Vec<String> {
@@ -211,127 +900,6 @@ fn tool_lines(result: &str) -> Vec<String> {
         lines
     }
 }
-
-fn resize_window(width: f64, height: f64) {
-    Platform::get().with_window(Platform::window_id(), move |window| {
-        let scale = window.scale_factor();
-        let old = window.outer_size();
-        let pos = window
-            .outer_position()
-            .unwrap_or(PhysicalPosition::new(0, 0));
-        let _ = window.request_inner_size(LogicalSize::new(width, height));
-        let new_width = (width * scale) as i32;
-        let diff = new_width - old.width as i32;
-        if diff.abs() > 4 {
-            let x = (pos.x - diff / 2).max(0);
-            window.set_outer_position(PhysicalPosition::new(x, pos.y));
-        }
-    });
-}
-
-fn mini_target_position(
-    window: &Window,
-    corner: MiniCorner,
-    saved: Option<MiniPosition>,
-    width: f64,
-    height: f64,
-) -> PhysicalPosition<i32> {
-    let scale = window.scale_factor();
-    if let Some(pos) = saved {
-        // Keep a saved drag only if it still intersects the current display.
-        if let Some(monitor) = window.current_monitor() {
-            let origin = monitor.position();
-            let size = monitor.size();
-            let w = (width * scale) as i32;
-            let h = (height * scale) as i32;
-            let inside = pos.x + w > origin.x
-                && pos.y + h > origin.y
-                && pos.x < origin.x + size.width as i32
-                && pos.y < origin.y + size.height as i32;
-            if inside {
-                return PhysicalPosition::new(pos.x, pos.y);
-            }
-        }
-    }
-    if let Some(monitor) = window.current_monitor() {
-        let scale = monitor.scale_factor();
-        let origin = monitor.position();
-        let size = monitor.size();
-        let w = (width * scale) as i32;
-        let h = (height * scale) as i32;
-        let margin = (MINI_MARGIN * scale) as i32;
-        let top_clear = ((MINI_MARGIN + 26.0) * scale) as i32;
-        let x = match corner {
-            MiniCorner::TopLeft | MiniCorner::BottomLeft => origin.x + margin,
-            MiniCorner::TopRight | MiniCorner::BottomRight => {
-                origin.x + size.width as i32 - w - margin
-            }
-        };
-        let y = match corner {
-            MiniCorner::TopLeft | MiniCorner::TopRight => origin.y + top_clear,
-            MiniCorner::BottomLeft | MiniCorner::BottomRight => {
-                origin.y + size.height as i32 - h - margin
-            }
-        };
-        PhysicalPosition::new(x, y)
-    } else {
-        PhysicalPosition::new(0, 0)
-    }
-}
-
-fn composer_metrics(text: &str) -> (f32, f32) {
-    let lines = if text.trim().is_empty() {
-        1
-    } else {
-        estimate_lines(text, 60).min(7)
-    };
-    let input_h = 24.0 + 20.0 * (lines.saturating_sub(1)) as f32;
-    let row_h = input_h.max(36.0);
-    (input_h, row_h)
-}
-
-fn report_height(text: &str) -> f32 {
-    let lines = estimate_lines(text, 66).min(8);
-    22.0 + lines as f32 * 20.0
-}
-
-fn desired_window_size(input: SizeInput<'_>) -> (f64, f64) {
-    if input.mini {
-        return (MINI_WIDTH, MINI_HEIGHT);
-    }
-    let typing = !input.text.trim().is_empty();
-    let working_full = input.running && !input.mini;
-    let active = typing
-        || input.context
-        || input.notice
-        || input.active_extra
-        || input.result_open
-        || input.details_open
-        || input.running
-        || input.menu.is_some();
-    let width = if active { WIDTH_ACTIVE } else { WIDTH_IDLE };
-    let (_, row_h) = composer_metrics(input.text);
-    let mut height = DOCK_PAD_Y as f64 * 2.0 + row_h as f64;
-    if input.context && !input.notice && !working_full {
-        height += 6.0 + 26.0;
-    }
-    if input.notice {
-        height += 6.0 + 20.0;
-    }
-    if input.menu.is_some() {
-        height += 6.0 + 30.0 * input.provider_count as f64;
-    }
-    if working_full {
-        height += 6.0 + 36.0;
-    }
-    if input.result_open && !input.running && input.report_present {
-        let rep = input.report.unwrap_or("");
-        height += 8.0 + 46.0 + report_height(rep) as f64;
-    }
-    (width, height.clamp(54.0, 860.0))
-}
-
-// --- Submission --------------------------------------------------------------
 
 fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConfig, lang: Lang) {
     let prompt = raw.trim().to_owned();
@@ -356,9 +924,11 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                 | Command::Scan { .. }
         ) {
             handles.command.set(String::new());
-            handles.menu.set(None);
+            handles.overlay.set(Overlay::None);
+            handles.closing.set(None);
             handles.notice.set(None);
             run_local_command(prompt, handles, ui_lang);
+            kick(handles);
             return;
         }
         let provider = config.active_provider().cloned();
@@ -388,14 +958,14 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
         return;
     }
 
-    let target = target.expect("provider ready");
-    let provider_base = target.provider.clone();
+    let planner = target.expect("provider ready");
+    let provider_base = planner.provider.clone();
     let runtime_provider = ProviderConfig {
         id: provider_base.id.clone(),
         label: provider_base.label.clone(),
         protocol: provider_base.protocol,
-        base_url: target.base_url.clone(),
-        model: target.model.clone(),
+        base_url: planner.base_url.clone(),
+        model: planner.model.clone(),
         keys: Vec::new(),
         local: provider_base.local,
     };
@@ -403,7 +973,7 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
         // Ollama and other local runtimes do not use API keys.
         String::new()
     } else {
-        let key_entry = target.key.as_ref().expect("cloud target has key metadata");
+        let key_entry = planner.key.as_ref().expect("cloud target has key metadata");
         let account = config_store::keychain_account(&provider_base.id, &key_entry.id);
         match config_store::keychain_get_account(&account) {
             Ok(Some(key)) => key,
@@ -437,14 +1007,24 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
         }
     };
 
-    handles.command.set(String::new());
-    handles.menu.set(None);
-    handles.notice.set(None);
-    handles.result_open.set(false);
-    handles.details_open.set(false);
-    handles.progress.set(None);
+    let now = Instant::now();
     let context = handles.context.read().clone();
     handles.context.set(None);
+    handles.command.set(String::new());
+    handles.overlay.set(Overlay::None);
+    handles.closing.set(None);
+    handles.notice.set(None);
+    handles.hover_due.set(None);
+    handles.hold_due.set(None);
+    handles.peek_close_due.set(None);
+    handles.hold_opened.set(false);
+    handles.final_peek_ready.set(false);
+    handles.progress.set(None);
+    handles.step_k.set(0);
+    handles.needle.set(Needle::Orbit { origin: now });
+    handles.outcome.set(Outcome::Working);
+    handles.outcome_at.set(None);
+    handles.task_started.set(Some(now));
 
     {
         let mut entries = handles.entries.write();
@@ -454,7 +1034,35 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
     let cancel_flag = Arc::new(AtomicBool::new(false));
     handles.cancel.set(cancel_flag.clone());
     handles.running.set(true);
-    handles.mini.set(true);
+
+    // Destination puck: saved mini position or corner preset on the monitor
+    // containing the cursor. The dock mark centre is the flight origin.
+    let screen = cursor_screen();
+    handles.puck_screen.set(Some(screen));
+    let (_, target_rect) = puck_rect_for(&config, screen);
+    let dock = *handles.dock_rect.read();
+    let (cx, cy) = host::dock_mark_center(dock, is_rtl(lang));
+    let from = HRect::new(
+        cx - host::PUCK_SIZE / 2.0,
+        cy - host::PUCK_SIZE / 2.0,
+        host::PUCK_SIZE,
+        host::PUCK_SIZE,
+    );
+    if reduce_motion() {
+        handles.phase.set(HostPhase::Flying {
+            start: now,
+            from: target_rect,
+            target: target_rect,
+        });
+    } else {
+        handles.phase.set(HostPhase::Collapsing {
+            start: now,
+            dock,
+            from,
+            target: target_rect,
+        });
+    }
+    kick(handles);
 
     let runtime = ProviderRuntime {
         provider: runtime_provider,
@@ -463,14 +1071,23 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
     let mut entries = handles.entries;
     let mut running = handles.running;
     let mut cancel_state = handles.cancel;
-    let mut mini_state = handles.mini;
-    let mut result_state = handles.result_open;
-    let mut details_state = handles.details_open;
     let mut notice_state = handles.notice;
+    let mut outcome_state = handles.outcome;
+    let mut outcome_at_state = handles.outcome_at;
+    let mut needle_state = handles.needle;
+    let mut step_state = handles.step_k;
+    let mut overlay_state = handles.overlay;
+    let mut closing_state = handles.closing;
+    let mut progress_state = handles.progress;
+    let mut hover_due = handles.hover_due;
+    let mut hold_due = handles.hold_due;
+    let mut peek_close_due = handles.peek_close_due;
+    let mut hold_opened = handles.hold_opened;
+    let mut final_peek_ready = handles.final_peek_ready;
+    let mut kick_state = handles.kick;
     let tts_model = config.voice.tts_model.trim().to_owned();
     let prompt_for_task = prompt.clone();
-    let mut progress_state = handles.progress;
-    let task_started = Instant::now();
+    let task_started = now;
 
     spawn_in_window(async move {
         agent::run_task(
@@ -483,14 +1100,14 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     if text.trim().is_empty() {
                         progress_state.set(None);
                     } else {
-                        // Keep only the latest line so the strip stays one line.
-                        let tail = text
-                            .lines()
-                            .rev()
-                            .find(|line| !line.trim().is_empty())
-                            .unwrap_or("");
-                        progress_state.set(Some(sidecars::truncate(tail.trim(), 160)));
+                        progress_state.set(Some(text));
                     }
+                    kick_state.read().notify_one();
+                    let _ = &mut hover_due;
+                    let _ = &mut hold_due;
+                    let _ = &mut peek_close_due;
+                    let _ = &mut hold_opened;
+                    let _ = &mut final_peek_ready;
                 }
                 AgentEvent::Plan(text) => {
                     progress_state.set(None);
@@ -499,7 +1116,19 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     }
                 }
                 AgentEvent::Step { step, elapsed_ms } => {
+                    let now = Instant::now();
+                    let old = *needle_state.read();
+                    let from = needle_angle(old, now, reduce_motion());
+                    let k = step.min(mark::TICK_COUNT);
+                    step_state.set(k);
+                    needle_state.set(Needle::Tween {
+                        from,
+                        to: mark::step_angle(k),
+                        start: now,
+                        duration_ms: motion::D_STATE_MS,
+                    });
                     entries.write().push(LogEntry::Step { step, elapsed_ms });
+                    kick_state.read().notify_one();
                 }
                 AgentEvent::AssistantText(text) => {
                     let duplicate = matches!(entries.read().last(), Some(LogEntry::Assistant(prev)) if prev.trim() == text.trim());
@@ -522,7 +1151,13 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     let target = list.iter_mut().rev().find(|entry| {
                         matches!(entry, LogEntry::Tool { name: n, result: None, .. } if *n == name)
                     });
-                    if let Some(LogEntry::Tool { result: slot, duration_ms, started_at, .. }) = target {
+                    if let Some(LogEntry::Tool {
+                        result: slot,
+                        duration_ms,
+                        started_at,
+                        ..
+                    }) = target
+                    {
                         *slot = Some((ok, lines));
                         *duration_ms = started_at.map(|at| at.elapsed().as_millis() as u64);
                     } else if name != "planner" || !ok {
@@ -540,14 +1175,29 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     if !last_same && !summary.trim().is_empty() {
                         entries.write().push(LogEntry::Assistant(summary.clone()));
                     }
-                    // Reporting starts: leave mini mode and show the result.
+                    let now = Instant::now();
+                    let reduced = reduce_motion();
+                    let from = needle_angle(*needle_state.read(), now, reduced);
+                    needle_state.set(Needle::Snap {
+                        from,
+                        to: mark::ANGLE_REST,
+                        start: now,
+                    });
                     progress_state.set(None);
-                    cancel_state.set(Arc::new(AtomicBool::new(false)));
+                    let fresh = Arc::new(AtomicBool::new(false));
+                    cancel_state.set(fresh);
                     running.set(false);
-                    mini_state.set(false);
-                    details_state.set(false);
-                    result_state.set(true);
+                    outcome_state.set(Outcome::Done);
+                    outcome_at_state.set(Some(now));
+                    overlay_state.set(Overlay::None);
+                    closing_state.set(None);
+                    hover_due.set(None);
+                    hold_due.set(None);
+                    peek_close_due.set(None);
+                    hold_opened.set(false);
+                    final_peek_ready.set(false);
                     notice_state.set(None);
+                    kick_state.read().notify_one();
                     if !tts_model.is_empty()
                         && voice_models::is_tts(&tts_model)
                         && voice_models::is_installed(&tts_model)
@@ -560,18 +1210,42 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     }
                 }
                 AgentEvent::Stopped => {
+                    let now = Instant::now();
+                    let from = needle_angle(*needle_state.read(), now, reduce_motion());
+                    needle_state.set(Needle::Tween {
+                        from,
+                        to: mark::ANGLE_REST,
+                        start: now,
+                        duration_ms: motion::D_STOP_MS,
+                    });
                     progress_state.set(None);
                     entries.write().push(LogEntry::Assistant(
                         tr(lang, "Stopped.", "متوقف شد.", "تم الإيقاف.", "已停止。").to_owned(),
                     ));
-                    cancel_state.set(Arc::new(AtomicBool::new(false)));
+                    let fresh = Arc::new(AtomicBool::new(false));
+                    cancel_state.set(fresh);
                     running.set(false);
-                    mini_state.set(false);
-                    details_state.set(false);
-                    result_state.set(true);
+                    outcome_state.set(Outcome::Stopped);
+                    outcome_at_state.set(Some(now));
+                    overlay_state.set(Overlay::None);
+                    closing_state.set(None);
+                    hover_due.set(None);
+                    hold_due.set(None);
+                    peek_close_due.set(None);
+                    hold_opened.set(false);
+                    final_peek_ready.set(false);
                     notice_state.set(None);
+                    kick_state.read().notify_one();
                 }
                 AgentEvent::Failed(error) => {
+                    let now = Instant::now();
+                    let from = needle_angle(*needle_state.read(), now, reduce_motion());
+                    needle_state.set(Needle::Tween {
+                        from,
+                        to: mark::ANGLE_ERROR,
+                        start: now,
+                        duration_ms: motion::D_FAIL_MS,
+                    });
                     progress_state.set(None);
                     let message = format!(
                         "{}\n\n{}",
@@ -585,22 +1259,41 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                         error
                     );
                     entries.write().push(LogEntry::Assistant(message));
-                    cancel_state.set(Arc::new(AtomicBool::new(false)));
+                    let fresh = Arc::new(AtomicBool::new(false));
+                    cancel_state.set(fresh);
                     running.set(false);
-                    mini_state.set(false);
-                    details_state.set(false);
-                    result_state.set(true);
+                    outcome_state.set(Outcome::Failed);
+                    outcome_at_state.set(Some(now));
+                    overlay_state.set(Overlay::None);
+                    closing_state.set(None);
+                    hover_due.set(None);
+                    hold_due.set(None);
+                    peek_close_due.set(None);
+                    hold_opened.set(false);
+                    final_peek_ready.set(false);
                     notice_state.set(None);
+                    kick_state.read().notify_one();
                 }
             },
         )
         .await;
         progress_state.set(None);
         if *running.read() {
+            let now = Instant::now();
+            let from = needle_angle(*needle_state.read(), now, reduce_motion());
+            needle_state.set(Needle::Snap {
+                from,
+                to: mark::ANGLE_REST,
+                start: now,
+            });
             running.set(false);
-            mini_state.set(false);
-            result_state.set(true);
+            outcome_state.set(Outcome::Done);
+            outcome_at_state.set(Some(now));
+            overlay_state.set(Overlay::None);
+            closing_state.set(None);
+            final_peek_ready.set(false);
             notice_state.set(None);
+            kick_state.read().notify_one();
         }
         let lines = entries_to_history_lines(&entries.read());
         let summary = history_summary(&entries.read());
@@ -672,15 +1365,30 @@ fn report_text(entries: &[LogEntry]) -> Option<String> {
     }
 }
 
+fn show_local_report(mut handles: Handles) {
+    if report_text(&handles.entries.read()).is_some() {
+        handles.outcome.set(Outcome::None);
+        handles.outcome_at.set(None);
+        handles.task_started.set(None);
+        handles.closing.set(None);
+        handles.overlay.set(Overlay::Report {
+            opened: Instant::now(),
+            from_dock: true,
+        });
+        handles.final_peek_ready.set(false);
+        kick(handles);
+    }
+}
+
 fn run_local_command(prompt: String, mut handles: Handles, ui_lang: Lang) {
     {
         let mut entries = handles.entries.write();
         entries.clear();
         entries.push(LogEntry::User(prompt.clone()));
     }
-    handles.details_open.set(false);
-    handles.mini.set(false);
-    handles.result_open.set(true);
+    handles.closing.set(None);
+    handles.overlay.set(Overlay::None);
+    let mut scanned = false;
     match parse_command(&prompt) {
         Command::Help => {
             for line in help_lines() {
@@ -736,6 +1444,7 @@ fn run_local_command(prompt: String, mut handles: Handles, ui_lang: Lang) {
             })),
         },
         Command::Scan { app } => {
+            scanned = true;
             handles.running.set(true);
             handles.entries.write().push(LogEntry::Tool {
                 name: "ui-scan".to_owned(),
@@ -744,10 +1453,7 @@ fn run_local_command(prompt: String, mut handles: Handles, ui_lang: Lang) {
                 duration_ms: None,
                 result: None,
             });
-            let mut entries = handles.entries;
-            let mut running = handles.running;
-            let mut notice = handles.notice;
-            let mut result_state = handles.result_open;
+            let mut all = handles;
             spawn_in_window(async move {
                 let result = tokio::task::spawn_blocking(move || sidecars::scan_app(&app))
                     .await
@@ -756,20 +1462,21 @@ fn run_local_command(prompt: String, mut handles: Handles, ui_lang: Lang) {
                     Ok(outcome) => (outcome.ok, outcome.lines.join("\n")),
                     Err(err) => (false, err),
                 };
-                let mut list = entries.write();
-                if let Some(LogEntry::Tool {
-                    result: slot,
-                    duration_ms,
-                    started_at,
-                    ..
-                }) = list.last_mut()
                 {
-                    *slot = Some((ok, tool_lines(&text)));
-                    *duration_ms = started_at.map(|at| at.elapsed().as_millis() as u64);
+                    let mut list = all.entries.write();
+                    if let Some(LogEntry::Tool {
+                        result: slot,
+                        duration_ms,
+                        started_at,
+                        ..
+                    }) = list.last_mut()
+                    {
+                        *slot = Some((ok, tool_lines(&text)));
+                        *duration_ms = started_at.map(|at| at.elapsed().as_millis() as u64);
+                    }
                 }
-                drop(list);
                 if !ok {
-                    notice.set(Some(Notice {
+                    all.notice.set(Some(Notice {
                         ok: false,
                         text: tr(
                             ui_lang,
@@ -781,11 +1488,18 @@ fn run_local_command(prompt: String, mut handles: Handles, ui_lang: Lang) {
                         .to_owned(),
                     }));
                 }
-                running.set(false);
-                result_state.set(true);
-                let lines = entries_to_history_lines(&entries.read());
-                let summary = history_summary(&entries.read());
-                let elapsed_ms = entries
+                all.running.set(false);
+                // A scan with no assistant text has no report body; a real
+                // notice/log entry stays in the dock.
+                if report_text(&all.entries.read()).is_some() {
+                    show_local_report(all);
+                } else {
+                    kick(all);
+                }
+                let lines = entries_to_history_lines(&all.entries.read());
+                let summary = history_summary(&all.entries.read());
+                let elapsed_ms = all
+                    .entries
                     .read()
                     .iter()
                     .filter_map(|entry| match entry {
@@ -809,6 +1523,9 @@ fn run_local_command(prompt: String, mut handles: Handles, ui_lang: Lang) {
             ));
         }
     }
+    if !scanned {
+        show_local_report(handles);
+    }
 }
 
 // --- Pointer pick --------------------------------------------------------------
@@ -818,7 +1535,9 @@ fn start_pointer_pick(mut handles: Handles, lang: Lang) {
         return;
     }
     handles.picking.set(true);
-    handles.menu.set(None);
+    if matches!(*handles.overlay.read(), Overlay::Menu) {
+        handles.overlay.set(Overlay::None);
+    }
     handles.notice.set(Some(Notice {
         ok: true,
         text: tr(
@@ -1213,24 +1932,26 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig, lang: Lang)
         }
     }
 
+    let now = Instant::now();
     handles.recording.set(true);
-    handles.menu.set(None);
-    handles.notice.set(Some(Notice {
-        ok: true,
-        text: tr(
-            lang,
-            "Listening… speak, pause to finish.",
-            "گوش می‌دهم… حرف بزن، برای پایان مکث کن.",
-            "أستمع… تحدّث ثم توقّف لإنهاء التسجيل.",
-            "正在听… 说话后停顿即可结束。",
-        )
-        .to_owned(),
-    }));
+    handles.transcribing.set(false);
+    handles.rec_started.set(Some(now));
+    handles.vu.set(VuState::default());
+    if matches!(*handles.overlay.read(), Overlay::Menu) {
+        handles.overlay.set(Overlay::None);
+    }
+    handles.closing.set(None);
+    handles.notice.set(None);
+    kick(handles);
 
     let mut recording = handles.recording;
+    let mut transcribing = handles.transcribing;
     let mut mic_busy = handles.mic_busy;
     let mut command = handles.command;
     let mut notice = handles.notice;
+    let mut vu = handles.vu;
+    let mut rec_started = handles.rec_started;
+    let mut kick_state = handles.kick;
     let json_path = std::env::temp_dir().join(format!("alterc-voice-{}.json", std::process::id()));
     let json_string = json_path.to_string_lossy().into_owned();
     let wav_path = std::env::temp_dir().join(format!("alterc-voice-{}.wav", std::process::id()));
@@ -1251,6 +1972,7 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig, lang: Lang)
                 "15",
                 "--out",
                 &json_string,
+                "--levels",
             ]);
         } else {
             cmd.args([
@@ -1261,25 +1983,49 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig, lang: Lang)
                 &json_string,
                 "--wav",
                 &wav_string,
+                "--levels",
             ]);
         }
         cmd.stdout(std::process::Stdio::null());
-        cmd.stderr(std::process::Stdio::null());
+        cmd.stderr(std::process::Stdio::piped());
         let child = cmd.spawn();
         let mut child = match child {
             Ok(child) => child,
             Err(err) => {
                 recording.set(false);
+                rec_started.set(None);
                 mic_busy.set(false);
                 notice.set(Some(Notice {
                     ok: false,
                     text: format!("Could not start voice helper: {err}"),
                 }));
+                kick_state.read().notify_one();
                 return;
             }
         };
         VOICE_PID.store(child.id().unwrap_or(0) as i32, Ordering::SeqCst);
-        let wait_result = child.wait().await;
+        let stderr = child.stderr.take();
+        let wait_result;
+        {
+            use tokio::io::{AsyncBufReadExt, BufReader};
+            let reader = async {
+                if let Some(stderr) = stderr {
+                    let mut lines = BufReader::new(stderr).lines();
+                    while let Ok(Some(line)) = lines.next_line().await {
+                        if let Some(rest) = line.trim().strip_prefix("LV ") {
+                            if let Ok(v) = rest.trim().parse::<f32>() {
+                                let mut state = vu.read().clone();
+                                state.push(v.clamp(0.0, 1.0));
+                                vu.set(state);
+                            }
+                        }
+                    }
+                }
+            };
+            let waiter = async { child.wait().await };
+            let (wait, _) = tokio::join!(waiter, reader);
+            wait_result = wait;
+        }
         VOICE_PID.store(0, Ordering::SeqCst);
         let was_cancelled = !*recording.read();
         recording.set(false);
@@ -1290,36 +2036,44 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig, lang: Lang)
         let wav_str = wav_string.clone();
         if was_cancelled {
             sidecars::remove_file_quiet(&wav_str);
+            transcribing.set(false);
             mic_busy.set(false);
             notice.set(None);
+            kick_state.read().notify_one();
             return;
         }
         if let Err(err) = wait_result {
             sidecars::remove_file_quiet(&wav_str);
+            transcribing.set(false);
             mic_busy.set(false);
             notice.set(Some(Notice {
                 ok: false,
                 text: format!("Voice helper failed: {err}"),
             }));
+            kick_state.read().notify_one();
             return;
         }
         let Some(value) = parsed else {
             sidecars::remove_file_quiet(&wav_str);
+            transcribing.set(false);
             mic_busy.set(false);
             notice.set(Some(Notice {
                 ok: false,
                 text: "Voice helper returned no result. Check Microphone and Speech permissions."
                     .to_owned(),
             }));
+            kick_state.read().notify_one();
             return;
         };
         if let Some(err) = value.get("error").and_then(Value::as_str) {
             sidecars::remove_file_quiet(&wav_str);
+            transcribing.set(false);
             mic_busy.set(false);
             notice.set(Some(Notice {
                 ok: false,
                 text: err.to_owned(),
             }));
+            kick_state.read().notify_one();
             return;
         }
         let mut transcript = value
@@ -1328,6 +2082,10 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig, lang: Lang)
             .unwrap_or("")
             .trim()
             .to_owned();
+        // The helper has finished: from here until the transcript is ready the
+        // dock shows the honest "Transcribing…" orbit. No fake partial text.
+        transcribing.set(true);
+        kick_state.read().notify_one();
         if transcript.is_empty() && !engine_use_apple {
             let session = format!(
                 "alterc-voice-{}",
@@ -1358,11 +2116,13 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig, lang: Lang)
             match attempt {
                 Ok(text) => transcript = text,
                 Err(err) => {
+                    transcribing.set(false);
                     mic_busy.set(false);
                     notice.set(Some(Notice {
                         ok: false,
                         text: err,
                     }));
+                    kick_state.read().notify_one();
                     return;
                 }
             }
@@ -1370,6 +2130,7 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig, lang: Lang)
             sidecars::remove_file_quiet(&wav_str);
         }
         mic_busy.set(false);
+        transcribing.set(false);
         if transcript.trim().is_empty() {
             notice.set(Some(Notice {
                 ok: false,
@@ -1382,6 +2143,7 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig, lang: Lang)
                 )
                 .to_owned(),
             }));
+            kick_state.read().notify_one();
             return;
         }
         let existing = command.read().clone();
@@ -1402,6 +2164,7 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig, lang: Lang)
             )
             .to_owned(),
         }));
+        kick_state.read().notify_one();
     });
 }
 
@@ -1410,6 +2173,7 @@ fn cancel_voice(mut handles: Handles) {
         return;
     }
     handles.recording.set(false);
+    handles.rec_started.set(None);
     let pid = VOICE_PID.load(Ordering::SeqCst);
     if pid > 0 {
         let _ = std::process::Command::new("/bin/kill")
@@ -1417,12 +2181,1651 @@ fn cancel_voice(mut handles: Handles) {
             .status();
     }
     handles.notice.set(None);
+    kick(handles);
 }
 
+// --- Shared UI helpers ---------------------------------------------------------
+
+fn at(r: HRect, origin_x: f32, origin_y: f32) -> Rect {
+    rect()
+        .position(
+            Position::new_absolute()
+                .left(r.x - origin_x)
+                .top(r.y - origin_y),
+        )
+        .width(Size::px(r.w))
+        .height(Size::px(r.h))
+}
+
+fn lerp_rect(a: HRect, b: HRect, t: f32) -> HRect {
+    HRect::new(
+        motion::lerp(a.x, b.x, t),
+        motion::lerp(a.y, b.y, t),
+        motion::lerp(a.w, b.w, t),
+        motion::lerp(a.h, b.h, t),
+    )
+}
+
+fn eased(t: f32) -> f32 {
+    motion::ease_standard(t.clamp(0.0, 1.0))
+}
+
+fn is_token_char(c: char) -> bool {
+    c.is_ascii_alphanumeric()
+        || matches!(
+            c,
+            '/' | ':' | '.' | '_' | '-' | '@' | '?' | '&' | '=' | '#' | '%' | '+' | '\\' | '~'
+        )
+}
+
+/// Wrap Latin technical tokens inside an RTL sentence in LRI…PDI. Trailing
+/// sentence punctuation stays outside the isolate.
+fn isolate_latin_runs(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 8);
+    let mut run = String::new();
+    let flush = |run: &mut String, out: &mut String| {
+        if run.is_empty() {
+            return;
+        }
+        let chars: Vec<char> = run.chars().collect();
+        let mut cut = chars.len();
+        while cut > 0 && matches!(chars[cut - 1], '.' | ',' | ';' | ':' | '!' | '?') {
+            cut -= 1;
+        }
+        if cut > 0 {
+            let head: String = chars[..cut].iter().collect();
+            let tail: String = chars[cut..].iter().collect();
+            out.push('\u{2066}');
+            out.push_str(&head);
+            out.push('\u{2069}');
+            out.push_str(&tail);
+        } else {
+            out.push_str(run);
+        }
+        run.clear();
+    };
+    for ch in text.chars() {
+        if is_token_char(ch) {
+            run.push(ch);
+        } else {
+            flush(&mut run, &mut out);
+            out.push(ch);
+        }
+    }
+    flush(&mut run, &mut out);
+    out
+}
+
+fn has_strong_letter(text: &str) -> bool {
+    text.chars()
+        .any(|c| c.is_alphabetic() || i18n::is_rtl_char(c))
+}
+
+/// Text for content blocks (typed input, status, report paragraphs): direction
+/// from the first strong character, fallback to the UI language. Explicit base
+/// mark for the no-strong-character fallback; Latin tokens isolated in RTL.
+fn content_text(text: &str, lang: Lang) -> String {
+    let dir = content_dir(text, lang);
+    if dir_rtl(dir) {
+        isolate_latin_runs(text)
+    } else {
+        text.to_owned()
+    }
+}
+
+/// Text for UI chrome (titles, labels, notices, menu, buttons): always the
+/// interface base direction; Latin technical tokens isolated in RTL.
+fn ui_text(text: &str, lang: Lang) -> String {
+    if is_rtl(lang) {
+        isolate_latin_runs(text)
+    } else {
+        text.to_owned()
+    }
+}
+
+fn plain_ui(text: &str, lang: Lang) -> String {
+    if is_rtl(lang) {
+        isolate_latin_runs(text)
+    } else {
+        text.to_owned()
+    }
+}
+
+fn content_align(text: &str, lang: Lang) -> TextAlign {
+    start_align(content_dir(text, lang))
+}
+
+fn ui_align(lang: Lang) -> TextAlign {
+    start_align(ui_dir(lang))
+}
+
+fn square_button(
+    p: Palette,
+    size: f32,
+    corner: f32,
+    icon_bytes: &'static [u8],
+    icon_size: f32,
+    icon_color: (u8, u8, u8),
+    on_press: impl FnMut(Event<PressEventData>) + 'static,
+) -> Button {
+    Button::new()
+        .flat()
+        .background(alpha(p.ink, 0))
+        .hover_background(alpha(p.host_hover, 255))
+        .border_fill(alpha(p.ink, 0))
+        .corner_radius(CornerRadius::new_all(corner))
+        .width(Size::px(size))
+        .height(Size::px(size))
+        .padding(Gaps::new_all(0.))
+        .on_press(on_press)
+        .child(icons::icon(icon_bytes, icon_size, icon_color))
+}
+
+fn close_button(
+    p: Palette,
+    size: f32,
+    icon_size: f32,
+    on_press: impl FnMut(Event<PressEventData>) + 'static,
+) -> Button {
+    square_button(p, size, 6.0, icons::CLOSE, icon_size, p.dim, on_press)
+}
+
+fn text_button(
+    p: Palette,
+    width: f32,
+    height: f32,
+    label_text: String,
+    primary: bool,
+    lang: Lang,
+    on_press: impl FnMut(Event<PressEventData>) + 'static,
+) -> Button {
+    let (bg, hover, fg, border) = if primary {
+        (
+            alpha(p.host_signal, 255),
+            alpha(p.host_signal, 255),
+            alpha(p.host_on_signal, 255),
+            alpha(p.ink, 0),
+        )
+    } else {
+        (
+            alpha(p.ink, 0),
+            alpha(p.bone, 38),
+            alpha(p.bone, 255),
+            alpha(p.bone, 51),
+        )
+    };
+    Button::new()
+        .flat()
+        .background(bg)
+        .hover_background(hover)
+        .border_fill(border)
+        .corner_radius(CornerRadius::new_all(8.0))
+        .width(Size::px(width))
+        .height(Size::px(height))
+        .padding(Gaps::new_all(0.))
+        .on_press(on_press)
+        .child(
+            label()
+                .text(ui_text(&label_text, lang))
+                .font_family(ui_font(lang))
+                .font_size(13.)
+                .line_height(20.0 / 13.0)
+                .font_weight(FontWeight::SEMI_BOLD)
+                .color(fg)
+                .text_align(TextAlign::Center),
+        )
+}
+
+fn label_ui(
+    text: impl Into<String>,
+    lang: Lang,
+    size: f32,
+    line_height: f32,
+    weight: FontWeight,
+    color: (u8, u8, u8, u8),
+    align: TextAlign,
+) -> Label {
+    label()
+        .text(ui_text(&text.into(), lang))
+        .font_family(ui_font(lang))
+        .font_size(size)
+        .line_height(line_height / size)
+        .font_weight(weight)
+        .color(color)
+        .text_align(align)
+}
+
+fn label_content(
+    text: &str,
+    lang: Lang,
+    size: f32,
+    line_height: f32,
+    weight: FontWeight,
+    color: (u8, u8, u8, u8),
+) -> Label {
+    label()
+        .text(content_text(text, lang))
+        .font_family(text_font(text, lang))
+        .font_size(size)
+        .line_height(line_height / size)
+        .font_weight(weight)
+        .color(color)
+        .text_align(content_align(text, lang))
+}
+
+fn button_width(text: &str, lang: Lang, pad: f32, min: f32) -> f32 {
+    let w = host::estimate_width(text, 13.0) * if is_rtl(lang) { 1.0 } else { 1.1 } + pad;
+    w.max(min)
+}
+
+// --- Dock ----------------------------------------------------------------------
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum DockMode {
+    Normal,
+    Recording,
+    Transcribing,
+}
+
+struct DockGeometry {
+    win: HRect,
+    dock: HRect,
+    text_x: f32,
+    text_w: f32,
+    line_h: f32,
+    raw_lines: usize,
+    rows: usize,
+    base_h: f32,
+    multiline: bool,
+    shown_lines: usize,
+}
+
+impl DockGeometry {
+    fn new(win: HRect, dock: HRect, text: &str, lang: Lang, rows: usize, mode: DockMode) -> Self {
+        let text_w = host::composer_text_width(dock.w);
+        let line_h = line_height_for_text(text, lang);
+        let raw_lines = if text.is_empty() {
+            1
+        } else {
+            host::composer_line_count(text, dock.w)
+        };
+        let shown_lines = raw_lines.min(host::MAX_COMPOSER_LINES);
+        let multiline = raw_lines >= 2 && mode == DockMode::Normal;
+        let base_h = if mode != DockMode::Normal {
+            host::DOCK_H_SINGLE
+        } else if multiline {
+            host::dock_height(raw_lines, line_h, 0)
+        } else {
+            host::DOCK_H_SINGLE
+        };
+        let text_x = if is_rtl(lang) {
+            dock.right() - host::DOCK_PAD_X - host::DOCK_MARK - host::DOCK_GAP - text_w
+        } else {
+            dock.x + host::DOCK_PAD_X + host::DOCK_MARK + host::DOCK_GAP
+        };
+        Self {
+            win,
+            dock,
+            text_x,
+            text_w,
+            line_h,
+            raw_lines,
+            rows,
+            base_h,
+            multiline,
+            shown_lines,
+        }
+    }
+}
+
+fn chip_row(
+    p: Palette,
+    g: &DockGeometry,
+    text_x: f32,
+    y: f32,
+    lang: Lang,
+    count: usize,
+    on_clear: impl FnMut(Event<PressEventData>) + 'static,
+) -> Rect {
+    let label_text = copy_screen_chip(lang, count);
+    let chip_text = estimate_width_bidi(&label_text, lang, 11.0);
+    let chip_w = chip_text + 16.0 + 16.0 + 4.0;
+    let rtl = is_rtl(lang);
+    let mut chip = rect()
+        .height(Size::px(host::ROW_H))
+        .width(Size::px(chip_w))
+        .padding(Gaps::new(0., 8., 0., 8.))
+        .spacing(4.)
+        .horizontal()
+        .content(Content::Flex)
+        .cross_align(Alignment::Center)
+        .background(alpha(p.bone, 26))
+        .corner_radius(CornerRadius::new_all(6.));
+    let text = label()
+        .text(ui_text(&label_text, lang))
+        .font_family(ui_font(lang))
+        .font_size(11.)
+        .line_height(16.0 / 11.0)
+        .color(alpha(p.bone, 255))
+        .text_align(if rtl {
+            TextAlign::Right
+        } else {
+            TextAlign::Left
+        });
+    let x = square_button(p, 16.0, 4.0, icons::CLOSE, 8.0, p.dim, on_clear);
+    if rtl {
+        chip = chip.child(x).child(text);
+    } else {
+        chip = chip.child(text).child(x);
+    }
+    let mut row = at(
+        HRect::new(text_x, y, g.text_w, host::ROW_H),
+        g.win.x,
+        g.win.y,
+    )
+    .horizontal()
+    .content(Content::Flex)
+    .cross_align(Alignment::Center);
+    if rtl {
+        row = row.child(rect().width(Size::flex(1.))).child(chip);
+    } else {
+        row = row.child(chip);
+    }
+    row
+}
+
+fn estimate_width_bidi(text: &str, lang: Lang, size: f32) -> f32 {
+    let base = host::estimate_width(text, size);
+    if is_rtl(lang) { base * 1.02 } else { base }
+}
+
+fn notice_row(
+    p: Palette,
+    g: &DockGeometry,
+    text_x: f32,
+    y: f32,
+    lang: Lang,
+    notice: &Notice,
+    on_clear: impl FnMut(Event<PressEventData>) + 'static,
+) -> Rect {
+    let rtl = is_rtl(lang);
+    let dot = rect()
+        .width(Size::px(6.))
+        .height(Size::px(6.))
+        .corner_radius(3.)
+        .background(if notice.ok { p.bone } else { p.host_signal });
+    let text = label()
+        .text(ui_text(&notice.text, lang))
+        .font_family(text_font(&notice.text, lang))
+        .font_size(11.)
+        .line_height(16.0 / 11.0)
+        .color(alpha(p.bone, 255))
+        .text_align(if rtl {
+            TextAlign::Right
+        } else {
+            TextAlign::Left
+        })
+        .width(Size::flex(1.))
+        .max_lines(1);
+    let x = square_button(p, 16.0, 4.0, icons::CLOSE, 8.0, p.dim, on_clear);
+    let mut row = at(
+        HRect::new(text_x, y, g.text_w, host::ROW_H),
+        g.win.x,
+        g.win.y,
+    )
+    .horizontal()
+    .content(Content::Flex)
+    .cross_align(Alignment::Center)
+    .spacing(6.);
+    if rtl {
+        row = row.child(x).child(text).child(dot);
+    } else {
+        row = row.child(dot).child(text).child(x);
+    }
+    row
+}
+
+/// Add 12 px top/bottom edge fades as stacked flat ink strips (no gradients).
+fn edge_fades(
+    parent: Rect,
+    p: Palette,
+    area: HRect,
+    origin_x: f32,
+    origin_y: f32,
+    top: bool,
+    bottom: bool,
+) -> Rect {
+    const ALPHAS: [u8; 4] = [210, 140, 75, 25];
+    let mut out = parent;
+    for i in 0..4 {
+        let band = 3.0;
+        if top {
+            out = out.child(
+                at(
+                    HRect::new(area.x, area.y + i as f32 * band, area.w, band),
+                    origin_x,
+                    origin_y,
+                )
+                .background(alpha(p.ink, ALPHAS[i])),
+            );
+        }
+        if bottom {
+            out = out.child(
+                at(
+                    HRect::new(
+                        area.x,
+                        area.y + area.h - (i + 1) as f32 * band,
+                        area.w,
+                        band,
+                    ),
+                    origin_x,
+                    origin_y,
+                )
+                .background(alpha(p.ink, ALPHAS[i])),
+            );
+        }
+    }
+    out
+}
+
+fn input_widget(
+    handles: Handles,
+    press: Arc<Mutex<PressState>>,
+    config: alterc_core::AppConfig,
+    lang: Lang,
+    placeholder: String,
+    text: &str,
+    line_h: f32,
+) -> Input {
+    let rtl = is_rtl(lang);
+    let align = if text.is_empty() {
+        ui_align(lang)
+    } else {
+        content_align(text, lang)
+    };
+    let ph = placeholder.to_owned();
+    let menu_open = matches!(*handles.overlay.read(), Overlay::Menu);
+    let submit_handles = handles;
+    let esc_handles = handles;
+    let esc_press = press;
+    let config_submit = config;
+    Input::new(handles.command)
+        .enabled(!menu_open)
+        .multiline(true)
+        .auto_focus(true)
+        .flat()
+        .width(Size::fill())
+        .height(Size::fill())
+        .background(alpha(palette_ink(), 255))
+        .focus_background(alpha(palette_ink(), 255))
+        .border_fill(alpha(palette_ink(), 0))
+        .focus_border_fill(alpha(palette_ink(), 0))
+        .color(alpha(palette_bone(), 255))
+        .placeholder(ph)
+        .placeholder_color(alpha(palette_bone(), palette::HINT_ALPHA))
+        .corner_radius(CornerRadius::new_all(0.))
+        .padding(Gaps::new(0., 0., 0., 0.))
+        .line_height(Some(line_h / 15.0))
+        .show_scrollbar(false)
+        .text_align(align)
+        .on_pre_key_down(move |e: Event<KeyboardEventData>| -> bool {
+            match &e.key {
+                Key::Named(NamedKey::Escape) => {
+                    handle_escape(esc_handles, &esc_press);
+                    false
+                }
+                Key::Named(NamedKey::Enter) if !e.modifiers.contains(Modifiers::SHIFT) => {
+                    let raw = submit_handles.command.read().clone();
+                    submit_prompt(raw, submit_handles, config_submit.clone(), lang);
+                    false
+                }
+                _ => true,
+            }
+        })
+}
+
+fn palette_ink() -> (u8, u8, u8) {
+    palette::INK
+}
+
+fn palette_bone() -> (u8, u8, u8) {
+    palette::BONE
+}
+
+fn build_dock_card(
+    handles: Handles,
+    press: Arc<Mutex<PressState>>,
+    config: alterc_core::AppConfig,
+    lang: Lang,
+    p: Palette,
+    win: HRect,
+    dock: HRect,
+    gap: DockGeometry,
+    mode: DockMode,
+    now: Instant,
+    content_opacity: f32,
+    content_scale: f32,
+    placeholder: &str,
+    text: &str,
+    vu: &VuState,
+    rec_elapsed: u64,
+    draw_background: bool,
+) -> Rect {
+    let rtl = is_rtl(lang);
+    let root_font = ui_font(lang);
+    let ox = win.x;
+    let oy = win.y;
+
+    let mut card = at(dock, ox, oy);
+    if draw_background {
+        card = card
+            .background(alpha(p.ink, 255))
+            .corner_radius(CornerRadius::new_all(20.))
+            .overflow(Overflow::Clip);
+    }
+
+    if mode == DockMode::Normal {
+        let mut content = rect()
+            .position(Position::new_absolute().left(0.).top(0.))
+            .width(Size::fill())
+            .height(Size::fill())
+            .opacity(content_opacity.clamp(0.0, 1.0))
+            .scale(content_scale);
+
+        // Mark: drag handle + menu trigger. Never mirrored, only its slot moves.
+        let mark_rect = if gap.multiline {
+            let x = if rtl {
+                dock.right() - host::DOCK_PAD_X - host::DOCK_MARK
+            } else {
+                dock.x + host::DOCK_PAD_X
+            };
+            HRect::new(x, dock.y + 11.0, host::DOCK_MARK, host::DOCK_MARK)
+        } else {
+            host::dock_mark_rect(dock, rtl)
+        };
+        let mark_press = press.clone();
+        let mark_down = move |e: Event<PointerEventData>| {
+            if e.button() == Some(MouseButton::Left) {
+                let g = e.global_location();
+                mark_press.lock().unwrap().mark_down = Some((g.x as f32, g.y as f32));
+            }
+        };
+        let mark_view = mark::MarkView::static_at(host::DOCK_MARK, mark::ANGLE_REST);
+        content = content.child(
+            at(mark_rect, ox, oy)
+                .content(Content::Flex)
+                .center()
+                .on_pointer_down(mark_down)
+                .child(mark::mark(mark_view, p)),
+        );
+
+        // Composer text.
+        let input_font = if text.is_empty() {
+            text_font(placeholder, lang)
+        } else {
+            text_font(text, lang)
+        };
+        let (input_x, input_y, input_h) = if gap.multiline {
+            let y = dock.y + 12.0;
+            (gap.text_x, y, gap.line_h * gap.shown_lines as f32)
+        } else {
+            let y = dock.y + (host::DOCK_H_SINGLE - gap.line_h) / 2.0;
+            (gap.text_x, y, gap.line_h)
+        };
+        let input = input_widget(
+            handles,
+            press.clone(),
+            config.clone(),
+            lang,
+            placeholder.to_owned(),
+            text,
+            gap.line_h,
+        );
+        let input_wrap = at(HRect::new(input_x, input_y, gap.text_w, input_h), ox, oy)
+            .font_family(input_font)
+            .font_size(15.)
+            .font_weight(FontWeight::MEDIUM)
+            .child(input);
+        content = content.child(input_wrap);
+
+        if gap.multiline && gap.raw_lines > host::MAX_COMPOSER_LINES {
+            let area = HRect::new(input_x, input_y, gap.text_w, input_h);
+            content = edge_fades(content, p, area, ox, oy, true, true);
+        }
+
+        // Multiline hint at the bottom-start of the text column.
+        if gap.multiline {
+            let hint_y = dock.y + gap.base_h - 12.0 - host::DOCK_HINT_H;
+            let hint = at(
+                HRect::new(gap.text_x, hint_y, gap.text_w, host::DOCK_HINT_H),
+                ox,
+                oy,
+            )
+            .content(Content::Flex)
+            .cross_align(Alignment::Center)
+            .child(
+                label()
+                    .text(ui_text(copy_multiline_hint(lang), lang))
+                    .font_family(root_font)
+                    .font_size(11.)
+                    .line_height(16.0 / 11.0)
+                    .color(alpha(p.bone, palette::HINT_ALPHA))
+                    .text_align(ui_align(lang))
+                    .width(Size::fill()),
+            );
+            content = content.child(hint);
+        }
+
+        // Action button: mic → record, text → send. Recording is handled below.
+        let typing = !text.trim().is_empty();
+        let button_x = if rtl {
+            dock.x + host::DOCK_PAD_X
+        } else {
+            dock.right() - host::DOCK_PAD_X - host::DOCK_BUTTON
+        };
+        let button_y = if gap.multiline {
+            dock.y + gap.base_h - 12.0 - host::DOCK_BUTTON
+        } else {
+            dock.y + (host::DOCK_H_SINGLE - host::DOCK_BUTTON) / 2.0
+        };
+        let action_handles = handles;
+        let action_config = config.clone();
+        let action = move |_: Event<PressEventData>| {
+            let mut h = action_handles;
+            if !h.command.read().trim().is_empty() {
+                let raw = h.command.read().clone();
+                submit_prompt(raw, h, action_config.clone(), lang);
+            } else {
+                start_voice(h, action_config.clone(), lang);
+            }
+        };
+        let (icon_bytes, icon_color, bg, hover) = if typing {
+            (
+                icons::SEND,
+                p.host_on_signal,
+                alpha(p.host_signal, 255),
+                alpha(p.host_signal, 255),
+            )
+        } else {
+            (
+                icons::MIC,
+                p.bone,
+                alpha(p.bone, 16),
+                alpha(p.host_hover, 255),
+            )
+        };
+        let action_button = Button::new()
+            .flat()
+            .background(bg)
+            .hover_background(hover)
+            .border_fill(alpha(p.ink, 0))
+            .corner_radius(CornerRadius::new_all(host::DOCK_BUTTON / 2.0))
+            .width(Size::px(host::DOCK_BUTTON))
+            .height(Size::px(host::DOCK_BUTTON))
+            .padding(Gaps::new_all(0.))
+            .on_press(action)
+            .child(icons::icon(icon_bytes, 18., icon_color));
+        content = content.child(
+            at(
+                HRect::new(button_x, button_y, host::DOCK_BUTTON, host::DOCK_BUTTON),
+                ox,
+                oy,
+            )
+            .child(action_button),
+        );
+
+        // Optional rows: chip then notice, aligned to the text column.
+        let mut row_index = 0usize;
+        if let Some(ctx) = handles.context.read().clone() {
+            if gap.rows > 0 {
+                let y =
+                    dock.bottom() - (gap.rows - row_index) as f32 * host::ROW_TOTAL + host::ROW_GAP;
+                let clear_handles = handles;
+                let clear = move |_: Event<PressEventData>| {
+                    let mut h = clear_handles;
+                    h.context.set(None);
+                    kick(h);
+                };
+                content = content.child(chip_row(
+                    p,
+                    &gap,
+                    gap.text_x,
+                    y,
+                    lang,
+                    ctx.lines().count(),
+                    clear,
+                ));
+                row_index += 1;
+            }
+        }
+        if let Some(notice) = handles.notice.read().clone() {
+            if gap.rows > row_index {
+                let y =
+                    dock.bottom() - (gap.rows - row_index) as f32 * host::ROW_TOTAL + host::ROW_GAP;
+                let clear_handles = handles;
+                let clear = move |_: Event<PressEventData>| {
+                    let mut h = clear_handles;
+                    h.notice.set(None);
+                    kick(h);
+                };
+                content = content.child(notice_row(p, &gap, gap.text_x, y, lang, &notice, clear));
+            }
+        }
+        card = card.child(content);
+    } else if mode == DockMode::Recording {
+        // 28 px mark with the real VU angle. Honest static fallback: 90° and
+        // empty bars when no LV samples have arrived.
+        let level = if vu.live {
+            motion::average_level(&vu.bars)
+        } else {
+            0.0
+        };
+        let angle = if vu.live {
+            motion::vu_angle(level)
+        } else {
+            mark::ANGLE_RECORDING
+        };
+        let mark_x = if rtl {
+            dock.right() - host::DOCK_PAD_X - 28.0
+        } else {
+            dock.x + host::DOCK_PAD_X
+        };
+        let mark_y = dock.y + (host::DOCK_H_SINGLE - 28.0) / 2.0;
+        card = card.child(
+            at(HRect::new(mark_x, mark_y, 28.0, 28.0), ox, oy)
+                .content(Content::Flex)
+                .center()
+                .child(mark::mark(mark::MarkView::static_at(28.0, angle), p)),
+        );
+
+        // Bars + tabular timer in the text column.
+        let bars_h = 24.0;
+        let bars_w = 5.0 * 2.0 + 4.0 * 4.0;
+        let timer_w = host::estimate_width("0:00", 13.0).max(34.0) + 4.0;
+        let inner_w = (gap.text_w - timer_w).max(bars_w);
+        let bars_x = if rtl {
+            gap.text_x + timer_w
+        } else {
+            gap.text_x
+        };
+        let timer_x = if rtl {
+            gap.text_x
+        } else {
+            gap.text_x + gap.text_w - timer_w
+        };
+        let row_y = dock.y + (host::DOCK_H_SINGLE - bars_h) / 2.0;
+        let heights = if vu.live {
+            motion::bar_heights(&vu.bars)
+        } else {
+            [4.0; motion::VU_BARS]
+        };
+        let mut bars = at(HRect::new(bars_x, row_y, bars_w, bars_h), ox, oy)
+            .horizontal()
+            .content(Content::Flex)
+            .cross_align(Alignment::End)
+            .spacing(4.);
+        for h in heights {
+            bars = bars.child(
+                rect()
+                    .width(Size::px(2.))
+                    .height(Size::px(h.max(4.0)))
+                    .corner_radius(CornerRadius::new_all(1.))
+                    .background(alpha(p.host_signal, 255)),
+            );
+        }
+        let _ = inner_w;
+        card = card.child(bars);
+        card = card.child(
+            at(HRect::new(timer_x, row_y, timer_w, bars_h), ox, oy)
+                .content(Content::Flex)
+                .center()
+                .child(
+                    label()
+                        .text(format_clock(rec_elapsed / 1000))
+                        .font_family("Instrument Sans")
+                        .font_size(13.)
+                        .line_height(18.0 / 13.0)
+                        .color(alpha(p.bone, 255))
+                        .text_align(TextAlign::Center)
+                        .width(Size::fill()),
+                ),
+        );
+
+        // Cancel button in the action-button slot.
+        let cancel_handles = handles;
+        let cancel = move |_: Event<PressEventData>| {
+            let mut h = cancel_handles;
+            cancel_voice(h);
+            kick(h);
+        };
+        let button_x = if rtl {
+            dock.x + host::DOCK_PAD_X
+        } else {
+            dock.right() - host::DOCK_PAD_X - host::DOCK_BUTTON
+        };
+        let button_y = dock.y + (host::DOCK_H_SINGLE - host::DOCK_BUTTON) / 2.0;
+        let cancel_button = Button::new()
+            .flat()
+            .background(alpha(p.bone, 16))
+            .hover_background(alpha(p.host_hover, 255))
+            .border_fill(alpha(p.ink, 0))
+            .corner_radius(CornerRadius::new_all(host::DOCK_BUTTON / 2.0))
+            .width(Size::px(host::DOCK_BUTTON))
+            .height(Size::px(host::DOCK_BUTTON))
+            .padding(Gaps::new_all(0.))
+            .on_press(cancel)
+            .child(
+                rect()
+                    .width(Size::px(10.))
+                    .height(Size::px(10.))
+                    .corner_radius(CornerRadius::new_all(2.))
+                    .background(alpha(p.bone, 255)),
+            );
+        card = card.child(
+            at(
+                HRect::new(button_x, button_y, host::DOCK_BUTTON, host::DOCK_BUTTON),
+                ox,
+                oy,
+            )
+            .child(cancel_button),
+        );
+    } else {
+        // Transcribing: 24 px orbiting mark, text, button slot reserved empty.
+        let reduced = reduce_motion();
+        let angle = if reduced {
+            mark::ANGLE_TOP
+        } else {
+            // Orbit origin is passed through `rec_elapsed` (ms since start).
+            motion::orbit(0.0, rec_elapsed, motion::ORBIT_TRANSCRIBE_MS)
+        };
+        let mark_rect = host::dock_mark_rect(dock, rtl);
+        card = card.child(
+            at(mark_rect, ox, oy)
+                .content(Content::Flex)
+                .center()
+                .child(mark::mark(mark::MarkView::static_at(24.0, angle), p)),
+        );
+        let text_y = dock.y + (host::DOCK_H_SINGLE - 22.0) / 2.0;
+        card = card.child(
+            at(HRect::new(gap.text_x, text_y, gap.text_w, 22.0), ox, oy)
+                .content(Content::Flex)
+                .cross_align(Alignment::Center)
+                .child(
+                    label()
+                        .text(ui_text(copy_transcribing(lang), lang))
+                        .font_family(root_font)
+                        .font_size(15.)
+                        .line_height(22.0 / 15.0)
+                        .font_weight(FontWeight::MEDIUM)
+                        .color(alpha(p.bone, 255))
+                        .text_align(ui_align(lang))
+                        .width(Size::fill()),
+                ),
+        );
+    }
+    card
+}
+
+fn dock_mark_collapse(
+    handles: Handles,
+    lang: Lang,
+    p: Palette,
+    win: HRect,
+    dock: HRect,
+    from: HRect,
+    progress: f32,
+    now: Instant,
+) -> Rect {
+    let _ = (handles, lang, now);
+    let from_dock = HRect::new(dock.x, dock.y, dock.w, dock.h);
+    let visual = lerp_rect(from_dock, from, eased(progress));
+    let radius = motion::lerp(20.0, host::PUCK_RADIUS, eased(progress));
+    let ox = win.x;
+    let oy = win.y;
+    // End angle must match the orbit phase at flight start (task start + 0 ms
+    // because the orbit origin is the submit instant; 180 ms into 2.4 s = 27°).
+    let angle = 45.0 + 342.0 * eased(progress);
+    let mark_size = motion::lerp(24.0, 48.0, eased(progress));
+    let ticks = (progress > 0.65).then_some(0usize);
+    let view = mark::MarkView {
+        size: mark_size,
+        angle,
+        ring_alpha: 1.0,
+        success: 0.0,
+        pulse: 1.0,
+        ticks,
+    };
+    at(visual, ox, oy)
+        .background(alpha(p.ink, 255))
+        .corner_radius(CornerRadius::new_all(radius))
+        .content(Content::Flex)
+        .center()
+        .child(mark::mark(view, p))
+}
+
+fn activate_puck(mut handles: Handles) {
+    let now = Instant::now();
+    if handles.closing.read().is_some() {
+        return;
+    }
+    if !matches!(*handles.phase.read(), HostPhase::Puck) {
+        return;
+    }
+    let outcome = *handles.outcome.read();
+    let overlay = *handles.overlay.read();
+    match outcome {
+        Outcome::Working => {
+            if matches!(overlay, Overlay::None | Overlay::Peek { .. }) {
+                handles.overlay.set(Overlay::Live { opened: now });
+                handles.hover_due.set(None);
+                handles.hold_due.set(None);
+                handles.peek_close_due.set(None);
+                handles.hold_opened.set(false);
+                kick(handles);
+            }
+        }
+        Outcome::Done | Outcome::Stopped | Outcome::Failed => {
+            if matches!(overlay, Overlay::None | Overlay::Peek { .. }) {
+                handles.overlay.set(Overlay::Report {
+                    opened: now,
+                    from_dock: false,
+                });
+                handles.final_peek_ready.set(false);
+                handles.hover_due.set(None);
+                handles.hold_due.set(None);
+                handles.peek_close_due.set(None);
+                handles.hold_opened.set(false);
+                kick(handles);
+            }
+        }
+        Outcome::None => {}
+    }
+}
+
+fn build_puck(
+    handles: Handles,
+    press: Arc<Mutex<PressState>>,
+    win: HRect,
+    puck: HRect,
+    view: mark::MarkView,
+    opacity: f32,
+) -> Rect {
+    let p = palette::palette(alterc_core::ThemeMode::Dark);
+    let enter_handles = handles;
+    let enter = move |_: Event<PointerEventData>| {
+        let mut h = enter_handles;
+        if h.peek_close_due.read().is_some() {
+            h.peek_close_due.set(None);
+        }
+        let now = Instant::now();
+        let phase = *h.phase.read();
+        let overlay = *h.overlay.read();
+        if matches!(phase, HostPhase::Puck)
+            && matches!(overlay, Overlay::None)
+            && h.closing.read().is_none()
+        {
+            h.hover_due
+                .set(Some(now + Duration::from_millis(motion::PEEK_HOVER_MS)));
+            kick(h);
+        }
+    };
+    let leave_handles = handles;
+    let leave = move |_: Event<PointerEventData>| {
+        let mut h = leave_handles;
+        h.hover_due.set(None);
+        if matches!(*h.overlay.read(), Overlay::Peek { .. }) && h.peek_close_due.read().is_none() {
+            h.peek_close_due.set(Some(
+                Instant::now() + Duration::from_millis(motion::PEEK_CLOSE_MS),
+            ));
+        }
+        kick(h);
+    };
+    let down_handles = handles;
+    let down_press = press;
+    let down = move |e: Event<PointerEventData>| {
+        if e.button() != Some(MouseButton::Left) {
+            return;
+        }
+        let g = e.global_location();
+        let mut h = down_handles;
+        let phase = *h.phase.read();
+        let overlay = *h.overlay.read();
+        if !matches!(phase, HostPhase::Puck) || h.closing.read().is_some() {
+            return;
+        }
+        match overlay {
+            Overlay::None => {
+                {
+                    let mut st = down_press.lock().unwrap();
+                    st.puck_down = Some((g.x as f32, g.y as f32));
+                    st.dragging = false;
+                }
+                h.hold_due.set(Some(
+                    Instant::now() + Duration::from_millis(motion::PEEK_HOLD_MS),
+                ));
+                h.hold_opened.set(false);
+                h.hover_due.set(None);
+                h.peek_close_due.set(None);
+                kick(h);
+            }
+            Overlay::Peek { .. } | Overlay::Report { .. } => {
+                let mut st = down_press.lock().unwrap();
+                st.puck_down = Some((g.x as f32, g.y as f32));
+                st.dragging = false;
+            }
+            _ => {}
+        }
+    };
+    at(puck, win.x, win.y)
+        .background(alpha(p.ink, 255))
+        .corner_radius(CornerRadius::new_all(host::PUCK_RADIUS))
+        .opacity(opacity.clamp(0.0, 1.0))
+        .overflow(Overflow::Clip)
+        .on_pointer_over(enter)
+        .on_pointer_out(leave)
+        .on_pointer_down(down)
+        .child(
+            rect()
+                .position(Position::new_absolute().left(0.).top(0.))
+                .width(Size::px(host::PUCK_SIZE))
+                .height(Size::px(host::PUCK_SIZE))
+                .child(mark::mark(view, p)),
+        )
+}
+
+fn inner_box(card: HRect, visual: HRect, opacity: f32) -> Rect {
+    rect()
+        .position(
+            Position::new_absolute()
+                .left(card.x - visual.x)
+                .top(card.y - visual.y),
+        )
+        .width(Size::px(card.w))
+        .height(Size::px(card.h))
+        .opacity(opacity.clamp(0.0, 1.0))
+}
+
+fn build_peek_inner(
+    card: HRect,
+    visual: HRect,
+    opacity: f32,
+    handles: Handles,
+    lang: Lang,
+    p: Palette,
+    status: &str,
+    meta: &str,
+    working: bool,
+) -> Rect {
+    let rtl = is_rtl(lang);
+    let two = host::peek_two_lines(status);
+    let status_h = if two { 36.0 } else { 18.0 };
+    let meta_h = if meta.is_empty() { 0.0 } else { 16.0 };
+    let col_w = card.w - host::PEEK_PAD_X * 2.0 - if working { host::PEEK_STOP + 8.0 } else { 0.0 };
+    let start_x = if rtl {
+        card.right() - host::PEEK_PAD_X - col_w
+    } else {
+        card.x + host::PEEK_PAD_X
+    };
+    let total = status_h + meta_h;
+    let y0 = card.y + (card.h - total) / 2.0;
+    let mut inner = inner_box(card, visual, opacity);
+
+    // Clicking the text column opens the live panel while working, or
+    // reopens the report on the final puck.
+    let click_handles = handles;
+    let click = move |_: Event<PressEventData>| activate_puck(click_handles);
+    inner = inner.child(
+        at(
+            HRect::new(
+                card.x + host::PEEK_PAD_X,
+                card.y + host::PEEK_PAD_Y,
+                col_w,
+                card.h - host::PEEK_PAD_Y * 2.0,
+            ),
+            card.x,
+            card.y,
+        )
+        .on_press(click),
+    );
+
+    inner = inner.child(
+        at(HRect::new(start_x, y0, col_w, status_h), card.x, card.y)
+            .on_press(move |_: Event<PressEventData>| activate_puck(handles))
+            .child(
+                label_content(
+                    status,
+                    lang,
+                    13.,
+                    18.,
+                    FontWeight::NORMAL,
+                    alpha(p.bone, 255),
+                )
+                .max_lines(2)
+                .width(Size::fill()),
+            ),
+    );
+    if !meta.is_empty() {
+        inner = inner.child(
+            at(
+                HRect::new(start_x, y0 + status_h, col_w, meta_h),
+                card.x,
+                card.y,
+            )
+            .child(
+                label_ui(
+                    meta,
+                    lang,
+                    11.,
+                    16.,
+                    FontWeight::NORMAL,
+                    alpha(p.dim, 255),
+                    ui_align(lang),
+                )
+                .max_lines(1)
+                .width(Size::fill()),
+            ),
+        );
+    }
+    if working {
+        let stop_handles = handles;
+        let stop = move |_: Event<PressEventData>| cancel_running(stop_handles, lang);
+        let stop_x = if rtl {
+            card.x + host::PEEK_PAD_X
+        } else {
+            card.right() - host::PEEK_PAD_X - host::PEEK_STOP
+        };
+        let stop_y = card.center_y() - host::PEEK_STOP / 2.0;
+        let stop_button = Button::new()
+            .flat()
+            .background(alpha(p.host_signal, 255))
+            .hover_background(alpha(p.host_signal, 255))
+            .border_fill(alpha(p.ink, 0))
+            .corner_radius(CornerRadius::new_all(6.))
+            .width(Size::px(host::PEEK_STOP))
+            .height(Size::px(host::PEEK_STOP))
+            .padding(Gaps::new_all(0.))
+            .on_press(stop)
+            .child(
+                rect()
+                    .width(Size::px(9.))
+                    .height(Size::px(9.))
+                    .corner_radius(CornerRadius::new_all(1.5))
+                    .background(alpha(p.host_on_signal, 255)),
+            );
+        inner = inner.child(
+            at(
+                HRect::new(stop_x, stop_y, host::PEEK_STOP, host::PEEK_STOP),
+                card.x,
+                card.y,
+            )
+            .child(stop_button),
+        );
+    }
+    inner
+}
+
+fn build_live_inner(
+    card: HRect,
+    visual: HRect,
+    opacity: f32,
+    handles: Handles,
+    lang: Lang,
+    p: Palette,
+    status: &str,
+    meta: &str,
+    needle: Needle,
+    reduced: bool,
+) -> Rect {
+    let rtl = is_rtl(lang);
+    let now = Instant::now();
+    let two = host::live_two_lines(status);
+    let status_h = if two { 36.0 } else { 18.0 };
+    let inner_x = card.x + host::CARD_PAD;
+    let inner_right = card.right() - host::CARD_PAD;
+    let inner_w = card.w - host::CARD_PAD * 2.0;
+    let header_y = card.y + host::CARD_PAD;
+
+    let mut inner = inner_box(card, visual, opacity);
+    // Header: mark 24, title Working… 16/24 600, close 28 at end.
+    let (mark_x, title_x, close_x) = if rtl {
+        (inner_right - 24.0, inner_x + 28.0 + 8.0, inner_x)
+    } else {
+        (inner_x, inner_x + 24.0 + 8.0, inner_right - 28.0)
+    };
+    let title_w = inner_w - 24.0 - 8.0 - 28.0 - 8.0;
+    let view = mark::MarkView {
+        size: 24.0,
+        angle: needle_angle(needle, now, reduced),
+        ring_alpha: 1.0,
+        success: 0.0,
+        pulse: 1.0,
+        ticks: None,
+    };
+    inner = inner.child(
+        at(
+            HRect::new(mark_x, header_y + 2.0, 24.0, 24.0),
+            card.x,
+            card.y,
+        )
+        .content(Content::Flex)
+        .center()
+        .child(mark::mark(view, p)),
+    );
+    inner = inner.child(
+        at(
+            HRect::new(title_x, header_y + 2.0, title_w, 24.0),
+            card.x,
+            card.y,
+        )
+        .content(Content::Flex)
+        .cross_align(Alignment::Center)
+        .child(
+            label_ui(
+                copy_working(lang),
+                lang,
+                16.,
+                24.,
+                FontWeight::SEMI_BOLD,
+                alpha(p.bone, 255),
+                ui_align(lang),
+            )
+            .max_lines(1)
+            .width(Size::fill()),
+        ),
+    );
+    let close_handles = handles;
+    let close = move |_: Event<PressEventData>| request_close_overlay(close_handles);
+    inner = inner.child(
+        at(HRect::new(close_x, header_y, 28.0, 28.0), card.x, card.y)
+            .child(close_button(p, 28.0, 12.0, close)),
+    );
+
+    let status_y = header_y + 28.0 + 2.0;
+    inner = inner.child(
+        at(
+            HRect::new(inner_x, status_y, inner_w, status_h),
+            card.x,
+            card.y,
+        )
+        .child(
+            label_content(
+                status,
+                lang,
+                13.,
+                18.,
+                FontWeight::NORMAL,
+                alpha(p.bone, 255),
+            )
+            .max_lines(2)
+            .width(Size::fill()),
+        ),
+    );
+    if !meta.is_empty() {
+        inner = inner.child(
+            at(
+                HRect::new(inner_x, status_y + status_h + 2.0, inner_w, 16.0),
+                card.x,
+                card.y,
+            )
+            .child(
+                label_ui(
+                    meta,
+                    lang,
+                    11.,
+                    16.,
+                    FontWeight::NORMAL,
+                    alpha(p.dim, 255),
+                    ui_align(lang),
+                )
+                .max_lines(1)
+                .width(Size::fill()),
+            ),
+        );
+    }
+
+    // Footer Stop button 32 px, signal fill, ink text, at row end.
+    let stop_handles = handles;
+    let stop = move |_: Event<PressEventData>| cancel_running(stop_handles, lang);
+    let stop_label = copy_stop(lang).to_owned();
+    let bw = button_width(&stop_label, lang, 32.0, 68.0);
+    let stop_x = if rtl { inner_x } else { inner_right - bw };
+    let stop_y = card.bottom() - host::CARD_PAD - 32.0;
+    inner = inner.child(
+        at(HRect::new(stop_x, stop_y, bw, 32.0), card.x, card.y)
+            .child(text_button(p, bw, 32.0, stop_label, true, lang, stop)),
+    );
+    inner
+}
+
+fn paragraph_text(line: &str, lang: Lang) -> String {
+    if line.is_empty() {
+        return " ".to_owned();
+    }
+    content_text(line, lang)
+}
+
+fn build_report_inner(
+    card: HRect,
+    visual: HRect,
+    opacity: f32,
+    handles: Handles,
+    lang: Lang,
+    p: Palette,
+    report: &str,
+) -> Rect {
+    let rtl = is_rtl(lang);
+    let inner_x = card.x + host::CARD_PAD;
+    let inner_right = card.right() - host::CARD_PAD;
+    let inner_w = card.w - host::CARD_PAD * 2.0;
+    let header_y = card.y + host::CARD_PAD;
+    let mut inner = inner_box(card, visual, opacity);
+
+    let close_handles = handles;
+    let close = move |_: Event<PressEventData>| request_close_overlay(close_handles);
+    let title = copy_report_title(lang);
+    let (close_x, title_x) = if rtl {
+        (inner_x, inner_x + 28.0 + 8.0)
+    } else {
+        (inner_right - 28.0, inner_x)
+    };
+    let title_w = inner_w - 28.0 - 8.0;
+    inner = inner.child(
+        at(HRect::new(title_x, header_y, title_w, 24.0), card.x, card.y)
+            .content(Content::Flex)
+            .cross_align(Alignment::Center)
+            .child(
+                label_ui(
+                    title,
+                    lang,
+                    16.,
+                    24.,
+                    FontWeight::SEMI_BOLD,
+                    alpha(p.bone, 255),
+                    ui_align(lang),
+                )
+                .max_lines(1)
+                .width(Size::fill()),
+            ),
+    );
+    inner = inner.child(
+        at(HRect::new(close_x, header_y, 28.0, 24.0), card.x, card.y)
+            .content(Content::Flex)
+            .cross_align(Alignment::Center)
+            .child(close_button(p, 28.0, 12.0, close)),
+    );
+
+    let body_y = card.y + host::CARD_PAD + 24.0 + 8.0;
+    let body_h = host::report_body_height(card.h);
+    let body_area = HRect::new(inner_x, body_y, inner_w, body_h);
+
+    let mut column = rect()
+        .width(Size::fill())
+        .vertical()
+        .content(Content::Flex)
+        .spacing(0.);
+    for line in report.split('\n') {
+        let dir = content_dir(line, lang);
+        let paragraph = if line.is_empty() {
+            label()
+                .text(" ")
+                .font_family(ui_font(lang))
+                .font_size(14.)
+                .line_height(22.0 / 14.0)
+                .color(alpha(p.bone, 255))
+                .height(Size::px(22.))
+                .width(Size::fill())
+        } else {
+            label()
+                .text(paragraph_text(line, lang))
+                .font_family(text_font(line, lang))
+                .font_size(14.)
+                .line_height(22.0 / 14.0)
+                .color(alpha(p.bone, 255))
+                .text_align(start_align(dir))
+                .width(Size::fill())
+        };
+        column = column.child(paragraph);
+    }
+    let scroll = ScrollView::new()
+        .width(Size::fill())
+        .height(Size::fill())
+        .show_scrollbar(false)
+        .direction(Direction::Vertical)
+        .child(column);
+    inner = inner.child(at(body_area, card.x, card.y).child(scroll));
+
+    // Long reports scroll; 12 px edge fades at top and bottom, no scrollbar.
+    if card.h >= host::REPORT_MAX_H - 0.5 {
+        inner = edge_fades(inner, p, body_area, card.x, card.y, true, true);
+    }
+
+    let close_label = copy_close(lang).to_owned();
+    let bw = button_width(&close_label, lang, 32.0, 68.0);
+    let footer_x = if rtl { inner_x } else { inner_right - bw };
+    let footer_y = card.bottom() - host::CARD_PAD - 32.0;
+    inner = inner.child(
+        at(HRect::new(footer_x, footer_y, bw, 32.0), card.x, card.y).child(text_button(
+            p,
+            bw,
+            32.0,
+            close_label,
+            true,
+            lang,
+            close,
+        )),
+    );
+    inner
+}
+
+fn build_menu(
+    menu: HRect,
+    win: HRect,
+    handles: Handles,
+    config: &alterc_core::AppConfig,
+    lang: Lang,
+    p: Palette,
+    main_window_id: freya::winit::window::WindowId,
+    picking: bool,
+) -> Rect {
+    let rtl = is_rtl(lang);
+    let mut card = at(menu, win.x, win.y)
+        .background(alpha(p.ink, 255))
+        .corner_radius(CornerRadius::new_all(12.))
+        .border(
+            Border::new()
+                .fill(alpha(palette::DARK_BORDER, 255))
+                .width(1.0),
+        )
+        .overflow(Overflow::Clip);
+    let row_w = menu.w - 8.0;
+
+    let pick_disabled = picking;
+    let pick_handles = handles;
+    let pick = move |_: Event<PressEventData>| {
+        if *pick_handles.picking.read() || *pick_handles.running.read() {
+            return;
+        }
+        let mut h = pick_handles;
+        h.overlay.set(Overlay::None);
+        kick(h);
+        start_pointer_pick(h, lang);
+    };
+    let pick_label = copy_pick_region(lang);
+    let pick_alpha = if pick_disabled { 102u8 } else { 255u8 };
+    let pick_row = at(
+        HRect::new(menu.x + 4.0, menu.y + 4.0, row_w, host::MENU_ROW_H),
+        menu.x,
+        menu.y,
+    )
+    .child(
+        Button::new()
+            .flat()
+            .background(alpha(p.ink, 0))
+            .hover_background(alpha(p.host_hover, 255))
+            .border_fill(alpha(p.ink, 0))
+            .corner_radius(CornerRadius::new_all(6.))
+            .width(Size::px(row_w))
+            .height(Size::px(host::MENU_ROW_H))
+            .padding(Gaps::new(0., 8., 0., 8.))
+            .on_press(pick)
+            .child(
+                label()
+                    .text(ui_text(pick_label, lang))
+                    .font_family(ui_font(lang))
+                    .font_size(13.)
+                    .line_height(20.0 / 13.0)
+                    .color(alpha(p.bone, pick_alpha))
+                    .text_align(ui_align(lang))
+                    .width(Size::px(row_w - 16.0)),
+            ),
+    );
+    card = card.child(pick_row);
+
+    let settings_handles = handles;
+    let config_settings = config.clone();
+    let settings = move |_: Event<PressEventData>| {
+        let mut h = settings_handles;
+        h.overlay.set(Overlay::None);
+        kick(h);
+        settings::open_settings_window(main_window_id, config_settings.clone());
+    };
+    let settings_label = copy_settings(lang);
+    let settings_row = at(
+        HRect::new(
+            menu.x + 4.0,
+            menu.y + 4.0 + host::MENU_ROW_H,
+            row_w,
+            host::MENU_ROW_H,
+        ),
+        menu.x,
+        menu.y,
+    )
+    .child(
+        Button::new()
+            .flat()
+            .background(alpha(p.ink, 0))
+            .hover_background(alpha(p.host_hover, 255))
+            .border_fill(alpha(p.ink, 0))
+            .corner_radius(CornerRadius::new_all(6.))
+            .width(Size::px(row_w))
+            .height(Size::px(host::MENU_ROW_H))
+            .padding(Gaps::new(0., 8., 0., 8.))
+            .on_press(settings)
+            .child(
+                label()
+                    .text(ui_text(settings_label, lang))
+                    .font_family(ui_font(lang))
+                    .font_size(13.)
+                    .line_height(20.0 / 13.0)
+                    .color(alpha(p.bone, 255))
+                    .text_align(ui_align(lang))
+                    .width(Size::px(row_w - 16.0)),
+            ),
+    );
+    card = card.child(settings_row);
+    card
+}
+
+fn status_and_meta(
+    handles: &Handles,
+    outcome: Outcome,
+    outcome_at: Option<Instant>,
+    task_started: Option<Instant>,
+    step_k: usize,
+    lang: Lang,
+    now: Instant,
+) -> (String, String, bool) {
+    let status = match outcome {
+        Outcome::Working => {
+            let raw = handles.progress.read().clone();
+            host::normalize_status(raw.as_deref(), copy_working(lang))
+        }
+        Outcome::Done => copy_done(lang).to_owned(),
+        Outcome::Stopped => copy_stopped(lang).to_owned(),
+        Outcome::Failed => copy_stopped_error(lang).to_owned(),
+        Outcome::None => String::new(),
+    };
+    let started = task_started.unwrap_or(now);
+    let meta = match outcome {
+        Outcome::Working => {
+            let secs = secs_since(started, now);
+            if secs < 3 {
+                String::new()
+            } else if secs >= 10 && step_k >= 1 {
+                copy_step_meta(step_k, secs, lang)
+            } else {
+                format_clock(secs)
+            }
+        }
+        Outcome::Done => {
+            let secs = secs_since(started, outcome_at.unwrap_or(now));
+            if step_k >= 1 {
+                copy_step_meta(step_k, secs, lang)
+            } else {
+                format_clock(secs)
+            }
+        }
+        _ => String::new(),
+    };
+    let working = outcome == Outcome::Working;
+    (status, meta, working)
+}
 // --- Main UI -------------------------------------------------------------------
 
-fn squircle(radius: f32, smoothing: f32) -> CornerRadius {
-    CornerRadius::new_all(radius).with_smoothing(smoothing)
+#[derive(Clone, Copy, Debug)]
+struct CardPlacement {
+    card: HRect,
+    anchor: HRect,
+    opened: Instant,
+    overlay: Overlay,
+}
+
+fn puck_mark_view(
+    outcome: Outcome,
+    outcome_at: Option<Instant>,
+    needle: Needle,
+    step_k: usize,
+    now: Instant,
+    reduced: bool,
+) -> mark::MarkView {
+    match outcome {
+        Outcome::Done => {
+            let at = outcome_at.unwrap_or(now);
+            let p = if reduced {
+                1.0
+            } else {
+                motion::progress(elapsed_at(at, now), motion::D_SNAP_MS)
+            };
+            mark::MarkView {
+                size: host::PUCK_SIZE,
+                angle: needle_angle(needle, now, reduced),
+                ring_alpha: 1.0,
+                success: if reduced { 1.0 } else { eased(p) },
+                pulse: if reduced {
+                    1.0
+                } else {
+                    motion::success_pulse(p)
+                },
+                ticks: Some(step_k.min(mark::TICK_COUNT)),
+            }
+        }
+        Outcome::Failed => mark::MarkView {
+            size: host::PUCK_SIZE,
+            angle: needle_angle(needle, now, reduced),
+            ring_alpha: mark::FAILED_RING_ALPHA,
+            success: 0.0,
+            pulse: 1.0,
+            ticks: Some(step_k.min(mark::TICK_COUNT)),
+        },
+        _ => mark::MarkView {
+            size: host::PUCK_SIZE,
+            angle: needle_angle(needle, now, reduced),
+            ring_alpha: 1.0,
+            success: 0.0,
+            pulse: 1.0,
+            ticks: Some(step_k.min(mark::TICK_COUNT)),
+        },
+    }
 }
 
 fn app() -> impl IntoElement {
@@ -1434,690 +3837,843 @@ fn app() -> impl IntoElement {
         let guard = rx.borrow();
         guard.clone()
     };
-    let p = palette(config.theme);
+    // The floating host always uses ink tokens, never the Settings theme.
+    let p = palette(alterc_core::ThemeMode::Dark);
     let lang = resolve(config.language);
     let rtl = is_rtl(lang);
     let root_font = ui_font(lang);
     let main_window_id = Platform::window_id();
-
     let handles = Handles {
         command: use_state(String::new),
         entries: use_state(Vec::<LogEntry>::new),
-        details_open: use_state(|| false),
-        result_open: use_state(|| false),
+        phase: use_state(|| HostPhase::Dock),
+        overlay: use_state(|| Overlay::None),
+        closing: use_state(|| None::<Instant>),
+        outcome: use_state(|| Outcome::None),
+        outcome_at: use_state(|| None::<Instant>),
+        task_started: use_state(|| None::<Instant>),
+        step_k: use_state(|| 0usize),
+        needle: use_state(|| Needle::Orbit {
+            origin: Instant::now(),
+        }),
+        progress: use_state(|| None::<String>),
         running: use_state(|| false),
         cancel: use_state(|| Arc::new(AtomicBool::new(false))),
         notice: use_state(|| None::<Notice>),
         context: use_state(|| None::<String>),
         recording: use_state(|| false),
+        transcribing: use_state(|| false),
         picking: use_state(|| false),
-        menu: use_state(|| None::<Menu>),
         mic_busy: use_state(|| false),
-        mini: use_state(|| false),
-        progress: use_state(|| None::<String>),
+        rec_started: use_state(|| None::<Instant>),
+        vu: use_state(VuState::default),
+        hover_due: use_state(|| None::<Instant>),
+        hold_due: use_state(|| None::<Instant>),
+        peek_close_due: use_state(|| None::<Instant>),
+        hold_opened: use_state(|| false),
+        final_peek_ready: use_state(|| false),
+        dock_anchor: use_state(|| None::<(f32, f32)>),
+        dock_rect: use_state(|| {
+            host::dock_rect(cursor_screen(), host::DOCK_W_IDLE, host::DOCK_H_SINGLE)
+        }),
+        dock_screen: use_state(cursor_screen),
+        puck_screen: use_state(|| None::<Screen>),
+        dims: use_state(|| None::<DimsAnim>),
+        last_target: use_state(|| None::<(f32, f32)>),
+        kick: use_state(|| Arc::new(tokio::sync::Notify::new())),
+        appeared: use_state(Instant::now),
     };
-
-    // Rotating placeholder: a cheap timer swaps the text every few seconds.
-    // Per-frame fade animation was removed because it re-rendered the whole app
-    // at 60 fps and made the UI and agent work feel sluggish.
+    let press = use_hook(|| Arc::new(Mutex::new(PressState::default())));
+    let frame = use_state(|| 0u64);
+    // Reading the tick is what makes every animation frame repaint.
+    let _frame_tick = *frame.read();
     let mut placeholder_idx = use_state(|| 0usize);
-    let ph_handles = handles;
-    let is_focused = Platform::get().current_window().is_app_focused;
-    use_hook(move || {
-        spawn(async move {
-            loop {
-                tokio::time::sleep(Duration::from_millis(4200)).await;
-                if !*is_focused.read() {
-                    continue;
+
+    // One animation controller. It waits on the kick notify when idle and
+    // sleeps only while an animation, the VU/timer or a live meta clock runs.
+    use_hook({
+        let h = handles;
+        let notify = (*handles.kick.read()).clone();
+        let mut frame_state = frame;
+        move || {
+            spawn(async move {
+                loop {
+                    loop {
+                        let now = Instant::now();
+                        advance(h, now);
+                        let now = Instant::now();
+                        if !ticker_active(&h, now) {
+                            break;
+                        }
+                        let reduced = reduce_motion();
+                        let dims_active = (*h.dims.read())
+                            .map(|a| elapsed_at(a.start, now) < motion::D_LINE_MS)
+                            .unwrap_or(false);
+                        let rec_only = *h.recording.read()
+                            && matches!(*h.phase.read(), HostPhase::Dock)
+                            && !dims_active;
+                        let clock_only = working_meta_only(&h, now, reduced, dims_active);
+                        let interval = if clock_only {
+                            250
+                        } else if rec_only {
+                            motion::VU_INTERVAL_MS
+                        } else {
+                            16
+                        };
+                        tokio::time::sleep(Duration::from_millis(interval)).await;
+                        let n = *frame_state.read();
+                        frame_state.set(n.wrapping_add(1));
+                    }
+                    notify.notified().await;
                 }
-                let empty = ph_handles.command.read().trim().is_empty();
-                let busy = *ph_handles.running.read() || *ph_handles.mini.read();
-                if empty && !busy {
-                    let next = placeholder_idx.read().wrapping_add(1);
-                    placeholder_idx.set(next);
-                }
-            }
-        });
+            });
+        }
     });
+
+    // Prompt rotation: one 4200 ms sleep, instant swap, only when the app is
+    // focused, the composer is empty and the host is idle in the dock.
+    use_hook({
+        let ph = handles;
+        let mut idx = placeholder_idx;
+        move || {
+            spawn(async move {
+                loop {
+                    tokio::time::sleep(Duration::from_millis(motion::PROMPT_ROTATE_MS)).await;
+                    if !app_is_active() {
+                        continue;
+                    }
+                    let idle = matches!(*ph.phase.read(), HostPhase::Dock)
+                        && *ph.outcome.read() == Outcome::None
+                        && ph.command.read().trim().is_empty()
+                        && matches!(*ph.overlay.read(), Overlay::None)
+                        && !*ph.recording.read()
+                        && !*ph.transcribing.read()
+                        && !*ph.picking.read()
+                        && !*ph.running.read();
+                    if idle {
+                        let next = idx.read().wrapping_add(1);
+                        idx.set(next);
+                    }
+                }
+            });
+        }
+    });
+
     let ph_sequence = placeholder_sequence(config.language);
     let ph_count = ph_sequence.len().max(1);
-    let ph_index = (*placeholder_idx.read()) % ph_count;
     let ph_phrase = ph_sequence
-        .get(ph_index)
+        .get((*placeholder_idx.read()) % ph_count)
         .copied()
         .unwrap_or("Ask a question…");
-    let ph_lang = placeholder_lang(ph_phrase);
 
+    let now = Instant::now();
+    let reduced = reduce_motion();
     let text_now = handles.command.read().clone();
-    let entries_now = handles.entries.read().clone();
-    let details_open = *handles.details_open.read();
-    let result_open = *handles.result_open.read();
-    let running = *handles.running.read();
-    let mini = *handles.mini.read();
+    let phase = *handles.phase.read();
+    let overlay = *handles.overlay.read();
+    let closing = *handles.closing.read();
+    let outcome = *handles.outcome.read();
+    let outcome_at = *handles.outcome_at.read();
+    let task_started = *handles.task_started.read();
+    let step_k = *handles.step_k.read();
+    let needle = *handles.needle.read();
+    let progress_now = handles.progress.read().clone();
     let recording = *handles.recording.read();
+    let transcribing = *handles.transcribing.read();
     let picking = *handles.picking.read();
-    let open_menu = *handles.menu.read();
     let notice_now = handles.notice.read().clone();
     let context_now = handles.context.read().clone();
-    let progress_now = handles.progress.read().clone();
-    let active_extra = recording || picking;
-    let typing = !text_now.trim().is_empty();
+    let vu = handles.vu.read().clone();
+    let entries_now = handles.entries.read().clone();
+    let anchor = *handles.dock_anchor.read();
+    let dock_screen = *handles.dock_screen.read();
+    let puck_screen = handles.puck_screen.read().unwrap_or(dock_screen);
+    let appeared = *handles.appeared.read();
+    let rec_started = *handles.rec_started.read();
+    let final_peek_ready = *handles.final_peek_ready.read();
     let report = report_text(&entries_now);
-    let report_present = report.is_some();
 
-    let dir = if text_now.chars().any(|c| c.is_alphabetic()) {
-        detect_direction(&text_now)
-    } else if is_rtl(ph_lang) || rtl {
-        TextDirection::Rtl
+    let fixed_listening = recording || transcribing;
+    let typing = !text_now.trim().is_empty();
+    let target_w = if phase == HostPhase::Dock && typing && !fixed_listening {
+        host::DOCK_W_ACTIVE
     } else {
-        TextDirection::Ltr
+        host::DOCK_W_IDLE
     };
-    let align = if dir == TextDirection::Rtl {
-        TextAlign::Right
+    let line_h = line_height_for_text(&text_now, lang);
+    let raw_lines = if text_now.is_empty() {
+        1
     } else {
-        TextAlign::Left
+        host::composer_line_count(&text_now, target_w)
     };
-    let input_font = if text_now.is_empty() {
-        ui_font(if rtl {
-            lang
-        } else {
-            placeholder_lang(ph_phrase)
-        })
+    let effective_rows = if phase == HostPhase::Dock && !fixed_listening {
+        (context_now.is_some() as usize) + (notice_now.is_some() as usize)
     } else {
-        text_font(&text_now, lang)
+        0
     };
-    let (input_height, _) = composer_metrics(&text_now);
+    let target_h = if fixed_listening {
+        host::DOCK_H_SINGLE
+    } else {
+        host::dock_height(raw_lines, line_h, effective_rows)
+    };
 
-    let desired = desired_window_size(SizeInput {
-        text: &text_now,
-        details_open,
-        result_open,
-        report_present,
-        report: report.as_deref(),
-        running,
-        mini,
-        menu: open_menu,
-        notice: notice_now.is_some(),
-        context: context_now.is_some(),
-        active_extra,
-        provider_count: config.providers.len(),
-    });
-    let window_mem = use_hook(|| {
-        Arc::new(Mutex::new(WindowMemory {
-            last_size: Some((WIDTH_IDLE, INITIAL_HEIGHT)),
-            was_mini: false,
-            full_pos: None,
-        }))
-    });
+    // Width/height tween (D_LINE 180 ms), once per target change.
     {
-        let mem = window_mem.clone();
-        let window_request = WindowRequest {
-            width: desired.0,
-            height: desired.1,
-            mini,
-            mini_cfg: config.mini.clone(),
-        };
-        use_side_effect_with_deps(&window_request, move |req| {
-            let w = req.width;
-            let h = req.height;
-            let mini_now = req.mini;
-            let saved = req.mini_cfg.position;
-            let corner = req.mini_cfg.corner;
-            let mut guard = mem.lock().unwrap();
-            if mini_now != guard.was_mini {
-                let entering = mini_now;
-                let mem_in = mem.clone();
-                Platform::get().with_window(Platform::window_id(), move |window| {
-                    if entering {
-                        if let Ok(pos) = window.outer_position() {
-                            mem_in.lock().unwrap().full_pos = Some((pos.x, pos.y));
-                        }
-                        let target = mini_target_position(window, corner, saved, w, h);
-                        let _ = window.request_inner_size(LogicalSize::new(w, h));
-                        window.set_outer_position(target);
-                    } else {
-                        if let Ok(pos) = window.outer_position() {
-                            let next = MiniPosition { x: pos.x, y: pos.y };
-                            if saved != Some(next) {
-                                config_store::set_mini_position(Some(next));
-                            }
-                        }
-                        let restore = mem_in.lock().unwrap().full_pos;
-                        let _ = window.request_inner_size(LogicalSize::new(w, h));
-                        if let Some((x, y)) = restore {
-                            window.set_outer_position(PhysicalPosition::new(x, y));
-                        } else if let Some(monitor) = window.current_monitor() {
-                            let scale = window.scale_factor();
-                            let origin = monitor.position();
-                            let size = monitor.size();
-                            let win_w = (w * scale) as i32;
-                            let x = origin.x + ((size.width as i32 - win_w) / 2).max(0);
-                            let y = origin.y + (size.height as f64 * 0.15).max(48.0 * scale) as i32;
-                            window.set_outer_position(PhysicalPosition::new(x, y));
-                        }
-                    }
-                });
-                guard.was_mini = mini_now;
-                guard.last_size = Some((w, h));
-            } else if guard.last_size != Some((w, h)) {
-                guard.last_size = Some((w, h));
-                drop(guard);
-                resize_window(w, h);
+        let mut dims = handles.dims;
+        let mut last = handles.last_target;
+        let kick_state = handles.kick;
+        use_side_effect_with_deps(&(target_w, target_h), move |(tw, th)| {
+            let (tw, th) = (*tw, *th);
+            let prev = *last.read();
+            if prev == Some((tw, th)) {
+                return;
+            }
+            let now = Instant::now();
+            if prev.is_none() {
+                last.set(Some((tw, th)));
+                dims.set(None);
+                return;
+            }
+            let from = if let Some(anim) = *dims.read() {
+                let prog = motion::progress(elapsed_at(anim.start, now), motion::D_LINE_MS);
+                (
+                    motion::lerp(anim.from_w, anim.to_w, prog),
+                    motion::lerp(anim.from_h, anim.to_h, prog),
+                )
+            } else {
+                prev.unwrap_or((tw, th))
+            };
+            last.set(Some((tw, th)));
+            if reduce_motion() {
+                dims.set(None);
+            } else {
+                dims.set(Some(DimsAnim {
+                    from_w: from.0,
+                    to_w: tw,
+                    from_h: from.1,
+                    to_h: th,
+                    start: now,
+                }));
+            }
+            kick_state.read().notify_one();
+        });
+    }
+
+    let (dock_w, dock_h) = current_dims(&handles, now);
+    let dock = if let Some((cx, ty)) = anchor {
+        let min_x = dock_screen.x;
+        let max_x = (dock_screen.right() - dock_w).max(min_x);
+        let x = (cx - dock_w / 2.0).clamp(min_x, max_x);
+        HRect::new(x, ty, dock_w, dock_h)
+    } else {
+        host::dock_rect(dock_screen, dock_w, dock_h)
+    };
+    {
+        let mut last_dock = handles.dock_rect;
+        use_side_effect_with_deps(&dock, move |d| {
+            let changed = *last_dock.read() != *d;
+            if changed {
+                last_dock.set(*d);
             }
         });
     }
 
-    let input_submit = {
-        let handles = handles;
-        let config = config.clone();
-        move |e: Event<KeyboardEventData>| -> bool {
-            if matches!(e.key, Key::Named(NamedKey::Enter))
-                && !e.modifiers.contains(Modifiers::SHIFT)
-            {
-                let raw = handles.command.read().clone();
-                submit_prompt(raw, handles, config.clone(), lang);
-                false
-            } else {
-                true
-            }
-        }
-    };
-    let composer_action = {
-        let handles = handles;
-        let config = config.clone();
-        move |_: Event<PressEventData>| {
-            let mut handles = handles;
-            if *handles.running.read() {
-                handles.cancel.read().store(true, Ordering::SeqCst);
-                handles.notice.set(Some(Notice {
-                    ok: true,
-                    text: tr(
-                        lang,
-                        "Stopping…",
-                        "در حال توقف…",
-                        "جارٍ الإيقاف…",
-                        "正在停止…",
-                    )
-                    .to_owned(),
-                }));
-            } else if *handles.recording.read() {
-                cancel_voice(handles);
-            } else if !handles.command.read().trim().is_empty() {
-                let raw = handles.command.read().clone();
-                submit_prompt(raw, handles, config.clone(), lang);
-            } else {
-                start_voice(handles, config.clone(), lang);
-            }
-        }
-    };
-    let pick_click = {
-        let handles = handles;
-        move |_: Event<PressEventData>| start_pointer_pick(handles, lang)
-    };
-    let settings_click = {
-        let config_for_settings = config.clone();
-        move |_: Event<PressEventData>| {
-            settings::open_settings_window(main_window_id, config_for_settings.clone());
-        }
-    };
-    let clear_notice_click = {
-        let handles = handles;
-        move |_: Event<PressEventData>| {
-            let mut handles = handles;
-            handles.notice.set(None);
-        }
-    };
-    let clear_context_click = {
-        let handles = handles;
-        move |_: Event<PressEventData>| {
-            let mut handles = handles;
-            handles.context.set(None);
-        }
-    };
-    let close_result_click = {
-        let handles = handles;
-        move |_: Event<PressEventData>| {
-            let mut handles = handles;
-            if !*handles.running.read() {
-                handles.result_open.set(false);
-                handles.details_open.set(false);
-            }
-        }
-    };
-    let expand_mini = {
-        let handles = handles;
-        move |_: Event<PressEventData>| {
-            let mut handles = handles;
-            if *handles.mini.read() {
-                handles.mini.set(false);
-            }
-        }
-    };
-    let mini_stop = {
-        let handles = handles;
-        move |e: Event<PressEventData>| {
-            e.stop_propagation();
-            let mut handles = handles;
-            if *handles.running.read() {
-                handles.cancel.read().store(true, Ordering::SeqCst);
-            }
-            if *handles.recording.read() {
-                cancel_voice(handles);
-            }
-            handles.notice.set(Some(Notice {
-                ok: true,
-                text: tr(
-                    lang,
-                    "Stopping…",
-                    "در حال توقف…",
-                    "جارٍ الإيقاف…",
-                    "正在停止…",
-                )
-                .to_owned(),
-            }));
-        }
-    };
+    // --- Geometry for this frame ------------------------------------------------
+    let mut win = dock;
+    let mut card_placement: Option<CardPlacement> = None;
+    let mut menu_rect: Option<HRect> = None;
+    let mut puck_draw: Option<(HRect, mark::MarkView, f32)> = None;
+    let mut collapse_draw: Option<(HRect, HRect, f32)> = None;
 
-    // Mini mode: a small ink puck floating in the corner. No border, no shadow.
-    if mini {
-        let mut pill = rect()
-            .horizontal()
-            .width(Size::fill())
-            .height(Size::fill())
-            .content(Content::Flex)
-            .cross_align(Alignment::Center)
-            .spacing(8.)
-            .background(p.dock_bg)
-            .corner_radius(squircle(24., 0.2))
-            .padding(Gaps::new(0., 8., 0., 12.))
-            .window_drag()
-            .on_press(expand_mini)
-            .child(
-                SvgViewer::new(icons::LOGO_ON_INK)
-                    .width(Size::px(23.))
-                    .height(Size::px(23.))
-                    .show_loader(false),
-            );
-        pill = pill.child(
-            PulseDot {
-                active: recording,
-                p,
+    match phase {
+        HostPhase::Dock => {
+            let screen_for_dock =
+                screen_at(dock.center_x(), dock.center_y()).unwrap_or(dock_screen);
+            match overlay {
+                Overlay::Menu => {
+                    let items = [copy_pick_region(lang), copy_settings(lang)];
+                    let mw = host::menu_width(&items);
+                    let (w2, m) = host::menu_layout(dock, screen_for_dock, rtl, mw);
+                    win = w2;
+                    menu_rect = Some(m);
+                }
+                Overlay::Report { opened, .. } => {
+                    let rep = report.clone().unwrap_or_default();
+                    let ch = host::report_card_height(&rep);
+                    let (w2, c) = host::dock_panel_layout(dock, screen_for_dock, host::CARD_W, ch);
+                    win = w2;
+                    card_placement = Some(CardPlacement {
+                        card: c,
+                        anchor: dock,
+                        opened,
+                        overlay,
+                    });
+                }
+                _ => {}
             }
-            .into_element(),
-        );
-        pill = pill.child(
-            label()
-                .text(if recording {
-                    tr(lang, "Listening", "می‌شنوم", "أستمع", "正在听")
-                } else {
-                    tr(lang, "Working", "در حال اجرا", "قيد التنفيذ", "执行中")
-                })
-                .font_family(ui_font(lang))
-                .font_size(12.)
-                .font_weight(FontWeight::MEDIUM)
-                .color(p.dock_fg)
-                .width(Size::flex(1.)),
-        );
-        pill = pill.child(
-            Button::new()
-                .flat()
-                .background(alpha(p.dock_fg, 18))
-                .hover_background(p.dock_hover)
-                .border_fill(alpha(p.dock_fg, 0))
-                .corner_radius(squircle(9., 0.2))
-                .width(Size::px(30.))
-                .height(Size::px(30.))
-                .padding(Gaps::new_all(0.))
-                .on_press(mini_stop)
-                .child(icons::icon(icons::STOP, 13., p.dock_fg)),
-        );
-        return rect()
-            .expanded()
-            .font_family(root_font)
-            .content(Content::Flex)
-            .child(pill);
+        }
+        HostPhase::Collapsing {
+            start,
+            dock: stored,
+            from,
+            ..
+        } => {
+            win = stored;
+            let prog = motion::progress(elapsed_at(start, now), motion::D_COLLAPSE_MS);
+            collapse_draw = Some((stored, from, prog));
+        }
+        HostPhase::Flying {
+            start,
+            from,
+            target,
+        } => {
+            let elapsed = elapsed_at(start, now);
+            let (x, y) = motion::spring_flight(
+                (from.x as f64, from.y as f64),
+                (target.x as f64, target.y as f64),
+                elapsed,
+                reduced,
+            );
+            let r = HRect::new(x as f32, y as f32, host::PUCK_SIZE, host::PUCK_SIZE);
+            let view = puck_mark_view(outcome, outcome_at, needle, step_k, now, reduced);
+            let opacity = if reduced {
+                eased(motion::progress(elapsed, motion::D_MICRO_MS))
+            } else {
+                1.0
+            };
+            win = r;
+            puck_draw = Some((r, view, opacity));
+        }
+        HostPhase::Puck => {
+            let (scr, puck) = puck_rect_for(&config, puck_screen);
+            win = puck;
+            let view = puck_mark_view(outcome, outcome_at, needle, step_k, now, reduced);
+            puck_draw = Some((puck, view, 1.0));
+            let (status, _, _) = status_and_meta(
+                &handles,
+                outcome,
+                outcome_at,
+                task_started,
+                step_k,
+                lang,
+                now,
+            );
+            match overlay {
+                Overlay::Peek { opened } => {
+                    let two = host::peek_two_lines(&status);
+                    let ch = host::peek_card_height(two);
+                    let (w2, c) = host::peek_layout(puck, scr, ch);
+                    win = w2;
+                    card_placement = Some(CardPlacement {
+                        card: c,
+                        anchor: puck,
+                        opened,
+                        overlay,
+                    });
+                }
+                Overlay::Live { opened } => {
+                    let two = host::live_two_lines(&status);
+                    let ch = host::live_card_height(two);
+                    let (w2, c) = host::panel_layout(puck, scr, host::CARD_W, ch);
+                    win = w2;
+                    card_placement = Some(CardPlacement {
+                        card: c,
+                        anchor: puck,
+                        opened,
+                        overlay,
+                    });
+                }
+                Overlay::Report { opened, .. } => {
+                    let rep = report.clone().unwrap_or_default();
+                    let ch = host::report_card_height(&rep);
+                    let (w2, c) = host::panel_layout(puck, scr, host::CARD_W, ch);
+                    win = w2;
+                    card_placement = Some(CardPlacement {
+                        card: c,
+                        anchor: puck,
+                        opened,
+                        overlay,
+                    });
+                }
+                _ => {}
+            }
+        }
     }
 
-    let dock_fg = p.dock_fg;
-    let dock_muted = p.dock_muted;
-    let dock_faint = p.dock_faint;
-    let dock_hover = p.dock_hover;
-    let dock_accent = p.dock_accent;
-    let dock_on_accent = p.dock_on_accent;
+    // One side effect drives the actual OS window rectangle (logical pixels).
+    use_side_effect_with_deps(&(win.x, win.y, win.w, win.h), move |(x, y, w, h)| {
+        apply_window_rect(HRect::new(*x, *y, *w, *h));
+    });
 
-    let (action_icon, action_color, action_bg) = if running || recording {
-        (icons::STOP, dock_fg, alpha(dock_fg, 20))
-    } else if typing {
-        (icons::SEND, dock_on_accent, alpha(dock_accent, 255))
-    } else {
-        (icons::MIC, dock_fg, alpha(dock_fg, 12))
+    // --- Interaction callbacks --------------------------------------------------
+    let outside_handles = handles;
+    let outside_mark = host::dock_mark_rect(dock, rtl);
+    let outside_menu = menu_rect;
+    let root_pointer_down = move |e: Event<PointerEventData>| {
+        if !matches!(*outside_handles.overlay.read(), Overlay::Menu) {
+            return;
+        }
+        let g = e.global_location();
+        let (x, y) = (g.x as f32, g.y as f32);
+        if outside_menu.map(|m| m.contains(x, y)).unwrap_or(false) || outside_mark.contains(x, y) {
+            return;
+        }
+        let mut h = outside_handles;
+        h.overlay.set(Overlay::None);
+        kick(h);
     };
 
-    // One solid ink dock, no outer border, no outer margin, no drop shadow.
-    // The window itself is exactly this rounded capsule/card.
-    let mut dock = rect()
-        .expanded()
-        .content(Content::Flex)
-        .background(p.dock_bg)
-        .corner_radius(squircle(23., 0.28))
-        .padding(Gaps::new(DOCK_PAD_Y, DOCK_PAD_X, DOCK_PAD_Y, DOCK_PAD_X))
-        .spacing(0.)
-        .font_family(root_font)
-        .font_size(14.)
-        .color(dock_fg);
+    let key_handles = handles;
+    let key_press = press.clone();
+    let root_key_down = move |e: Event<KeyboardEventData>| {
+        if matches!(e.key, Key::Named(NamedKey::Escape)) {
+            handle_escape(key_handles, &key_press);
+        }
+    };
 
-    let logo = rect()
-        .width(Size::px(30.))
-        .height(Size::px(36.))
-        .center()
-        .window_drag()
-        .child(
-            SvgViewer::new(icons::LOGO_ON_INK)
-                .width(Size::px(25.))
-                .height(Size::px(25.))
-                .show_loader(false),
-        );
+    // 4 px threshold between a mark/puck click and an OS window drag.
+    let move_handles = handles;
+    let move_press = press.clone();
+    let root_global_move = move |e: Event<PointerEventData>| {
+        let g = e.global_location();
+        let (x, y) = (g.x as f32, g.y as f32);
+        let mut start_mark = false;
+        let mut start_puck = false;
+        {
+            let mut st = move_press.lock().unwrap();
+            if st.dragging {
+                return;
+            }
+            if let Some((sx, sy)) = st.mark_down {
+                if (x - sx).hypot(y - sy) > 4.0 {
+                    let phase = *move_handles.phase.read();
+                    let overlay = *move_handles.overlay.read();
+                    let busy = *move_handles.recording.read()
+                        || *move_handles.transcribing.read()
+                        || *move_handles.picking.read();
+                    if matches!(phase, HostPhase::Dock) && matches!(overlay, Overlay::None) && !busy
+                    {
+                        st.mark_down = None;
+                        st.dragging = true;
+                        start_mark = true;
+                    } else {
+                        st.mark_down = None;
+                    }
+                }
+            } else if let Some((sx, sy)) = st.puck_down {
+                if (x - sx).hypot(y - sy) > 4.0 {
+                    let phase = *move_handles.phase.read();
+                    let overlay = *move_handles.overlay.read();
+                    if matches!(phase, HostPhase::Puck)
+                        && matches!(overlay, Overlay::None)
+                        && move_handles.closing.read().is_none()
+                    {
+                        st.puck_down = None;
+                        st.dragging = true;
+                        start_puck = true;
+                    } else {
+                        st.puck_down = None;
+                    }
+                }
+            }
+        }
+        if start_mark {
+            let mut h = move_handles;
+            let pr = move_press.clone();
+            Platform::get().with_window(Platform::window_id(), move |window| {
+                let _ = window.drag_window();
+                let scale = window.scale_factor() as f32;
+                if let Ok(pos) = window.outer_position() {
+                    let lx = pos.x as f32 / scale.max(0.001);
+                    let ly = pos.y as f32 / scale.max(0.001);
+                    let ww = window.inner_size().width as f32 / scale.max(0.001);
+                    h.dock_anchor.set(Some((lx + ww / 2.0, ly)));
+                }
+                pr.lock().unwrap().dragging = false;
+                h.hover_due.set(None);
+                h.hold_due.set(None);
+                kick(h);
+            });
+        }
+        if start_puck {
+            let mut h = move_handles;
+            let pr = move_press.clone();
+            Platform::get().with_window(Platform::window_id(), move |window| {
+                let _ = window.drag_window();
+                if let Ok(pos) = window.outer_position() {
+                    config_store::set_mini_position(Some(MiniPosition { x: pos.x, y: pos.y }));
+                }
+                {
+                    let mut st = pr.lock().unwrap();
+                    st.dragging = false;
+                    st.puck_down = None;
+                }
+                h.hover_due.set(None);
+                h.hold_due.set(None);
+                h.peek_close_due.set(None);
+                h.hold_opened.set(false);
+                if matches!(*h.overlay.read(), Overlay::Peek { .. }) {
+                    h.overlay.set(Overlay::None);
+                }
+                kick(h);
+            });
+        }
+    };
 
-    let input = Input::new(handles.command)
-        .multiline(true)
-        .auto_focus(true)
-        .flat()
+    let up_handles = handles;
+    let up_press = press.clone();
+    let root_global_up = move |_: Event<PointerEventData>| {
+        let now = Instant::now();
+        let (mark_down, puck_down, dragging) = {
+            let mut st = up_press.lock().unwrap();
+            (st.mark_down.take(), st.puck_down.take(), st.dragging)
+        };
+        if dragging {
+            return;
+        }
+        let mut h = up_handles;
+        if mark_down.is_some() {
+            let phase = *h.phase.read();
+            let busy = *h.recording.read() || *h.transcribing.read() || *h.picking.read();
+            if matches!(phase, HostPhase::Dock) && !busy {
+                let ov = *h.overlay.read();
+                match ov {
+                    Overlay::Menu => h.overlay.set(Overlay::None),
+                    Overlay::None => h.overlay.set(Overlay::Menu),
+                    _ => {}
+                }
+                kick(h);
+            }
+            return;
+        }
+        if puck_down.is_some() {
+            h.hold_due.set(None);
+            h.hover_due.set(None);
+            let ov = *h.overlay.read();
+            if *h.hold_opened.read() {
+                h.hold_opened.set(false);
+                if matches!(ov, Overlay::Peek { .. }) {
+                    h.peek_close_due
+                        .set(Some(now + Duration::from_millis(motion::PEEK_CLOSE_MS)));
+                }
+                kick(h);
+                return;
+            }
+            if !matches!(*h.phase.read(), HostPhase::Puck) || h.closing.read().is_some() {
+                kick(h);
+                return;
+            }
+            match ov {
+                Overlay::Report { .. } => {
+                    if matches!(
+                        *h.outcome.read(),
+                        Outcome::Done | Outcome::Stopped | Outcome::Failed
+                    ) {
+                        let double = {
+                            let st = up_press.lock().unwrap();
+                            matches!(st.last_puck_click, Some(t) if now.saturating_duration_since(t).as_millis() < 450)
+                        };
+                        if double {
+                            return_to_dock(h, now);
+                        }
+                    }
+                }
+                Overlay::None | Overlay::Peek { .. } => {
+                    if matches!(
+                        *h.outcome.read(),
+                        Outcome::Done | Outcome::Stopped | Outcome::Failed
+                    ) {
+                        up_press.lock().unwrap().last_puck_click = Some(now);
+                    }
+                    activate_puck(h);
+                }
+                _ => {
+                    kick(h);
+                }
+            }
+        }
+    };
+
+    // --- Root ------------------------------------------------------------------
+    let mut root = rect()
         .width(Size::fill())
         .height(Size::fill())
-        .background(p.dock_bg)
-        .focus_background(p.dock_bg)
-        .border_fill(alpha(p.dock_bg, 0))
-        .focus_border_fill(alpha(p.dock_bg, 0))
-        .color(dock_fg)
-        .placeholder(ph_phrase)
-        .placeholder_color(alpha(dock_faint, 185))
-        .corner_radius(0.)
-        .padding(Gaps::new(3., 0., 3., 0.))
-        .text_align(align)
-        .on_pre_key_down(input_submit);
-
-    let input_wrap = rect()
-        .width(Size::flex(1.))
-        .height(Size::px(input_height))
-        .font_family(input_font)
-        .font_size(14.5)
-        .child(input);
-
-    let send_button = Button::new()
-        .flat()
-        .background(action_bg)
-        .hover_background(if typing {
-            alpha(dock_accent, 255)
-        } else {
-            alpha(dock_hover, 255)
-        })
-        .border_fill(alpha(p.dock_bg, 0))
-        .corner_radius(squircle(17., 0.18))
-        .width(Size::px(34.))
-        .height(Size::px(34.))
-        .padding(Gaps::new_all(0.))
-        .on_press(composer_action)
-        .child(icons::icon(action_icon, 16., action_color));
-
-    let pick_button = ghost_dock_button(
-        icons::PICK,
-        p,
-        if picking { dock_accent } else { dock_muted },
-        picking,
-        pick_click,
-    );
-    let settings_button = ghost_dock_button(icons::SETTINGS, p, dock_muted, false, settings_click);
-
-    let mut row = rect()
-        .horizontal()
-        .width(Size::fill())
+        .background(Color::TRANSPARENT)
+        .font_family(root_font)
+        .font_size(13.)
+        .color(alpha(p.bone, 255))
         .content(Content::Flex)
-        .spacing(7.)
-        .cross_align(Alignment::Center);
-    if rtl {
-        row = row
-            .child(settings_button)
-            .child(pick_button)
-            .child(input_wrap)
-            .child(send_button)
-            .child(logo);
-    } else {
-        row = row
-            .child(logo)
-            .child(input_wrap)
-            .child(send_button)
-            .child(pick_button)
-            .child(settings_button);
-    }
-    dock = dock.child(row);
+        .overflow(Overflow::Clip)
+        .on_global_pointer_down(root_pointer_down)
+        .on_global_pointer_move(root_global_move)
+        .on_global_pointer_up(root_global_up)
+        .on_global_key_down(root_key_down);
 
-    // Rows inside the dock are indented to line up with the text input.
-    let indent = if rtl {
-        Gaps::new(0., 37., 0., 0.)
+    let appear_p = if reduced {
+        1.0
     } else {
-        Gaps::new(0., 0., 0., 37.)
+        eased(motion::progress(
+            elapsed_at(appeared, now),
+            motion::D_MICRO_MS,
+        ))
+    };
+    let appear_scale = if reduced {
+        1.0
+    } else {
+        motion::lerp(0.98, 1.0, appear_p)
     };
 
-    if context_now.is_some() {
-        let ctx = context_now.clone().unwrap_or_default();
-        dock = dock.child(
-            rect()
-                .horizontal()
-                .width(Size::fill())
-                .height(Size::px(26.))
-                .padding(indent)
-                .content(Content::Flex)
-                .cross_align(Alignment::Center)
-                .child(
-                    rect()
-                        .horizontal()
-                        .height(Size::px(24.))
-                        .spacing(5.)
-                        .cross_align(Alignment::Center)
-                        .padding(Gaps::new(0., 4., 0., 9.))
-                        .background(alpha(dock_fg, 10))
-                        .corner_radius(squircle(8., 0.25))
-                        .child(
-                            label()
-                                .text(format!(
-                                    "{} · {}",
-                                    tr(lang, "Screen", "صفحه", "الشاشة", "屏幕"),
-                                    ctx.lines().count()
-                                ))
-                                .font_family(root_font)
-                                .font_size(11.)
-                                .color(dock_muted),
-                        )
-                        .child(small_x_button(p, clear_context_click)),
-                ),
-        );
-    }
-
-    if let Some(notice) = notice_now {
-        dock = dock.child(
-            rect()
-                .horizontal()
-                .width(Size::fill())
-                .height(Size::px(22.))
-                .padding(indent)
-                .content(Content::Flex)
-                .spacing(6.)
-                .cross_align(Alignment::Center)
-                .child(
-                    rect()
-                        .width(Size::px(6.))
-                        .height(Size::px(6.))
-                        .corner_radius(3.)
-                        .background(if notice.ok { p.success } else { dock_accent }),
-                )
-                .child(
-                    label()
-                        .text(notice.text)
-                        .font_family(root_font)
-                        .font_size(11.5)
-                        .color(if notice.ok {
-                            dock_muted
-                        } else {
-                            (255, 176, 148)
-                        })
-                        .width(Size::flex(1.)),
-                )
-                .child(small_x_button(p, clear_notice_click)),
-        );
-    }
-
-    if running && !mini {
-        let head = rect()
-            .horizontal()
-            .width(Size::fill())
-            .height(Size::px(34.))
-            .content(Content::Flex)
-            .cross_align(Alignment::Center)
-            .spacing(8.)
-            .padding(Gaps::new(0., 10., 0., 10.))
-            .background(alpha(dock_fg, 8))
-            .corner_radius(squircle(11., 0.25))
-            .child(
-                PulseDot {
-                    active: recording,
-                    p,
-                }
-                .into_element(),
-            )
-            .child(
-                label()
-                    .text(progress_now.clone().unwrap_or_else(|| {
-                        tr(lang, "Working", "در حال اجرا", "قيد التنفيذ", "执行中").to_owned()
-                    }))
-                    .font_family(root_font)
-                    .font_size(12.)
-                    .color(if progress_now.is_some() {
-                        dock_muted
-                    } else {
-                        dock_fg
-                    })
-                    .text_align(if rtl {
-                        TextAlign::Right
-                    } else {
-                        TextAlign::Left
-                    })
-                    .max_lines(1)
-                    .width(Size::flex(1.)),
-            );
-        dock = dock.child(rect().width(Size::fill()).padding(indent).child(head));
-    }
-
-    if result_open && !running {
-        if let Some(report_text) = report.clone() {
-            let report_is_ltr = placeholder_lang(&report_text) == Lang::En
-                || placeholder_lang(&report_text) == Lang::Zh;
-            let report_align = if report_is_ltr {
-                TextAlign::Left
+    // Dock (normal, recording or transcribing).
+    if phase == HostPhase::Dock {
+        let mode = if recording {
+            DockMode::Recording
+        } else if transcribing {
+            DockMode::Transcribing
+        } else {
+            DockMode::Normal
+        };
+        let gap = DockGeometry::new(win, dock, &text_now, lang, effective_rows, mode);
+        let rec_elapsed = rec_started.map(|s| ms_since(s, now)).unwrap_or(0);
+        let card = build_dock_card(
+            handles,
+            press.clone(),
+            config.clone(),
+            lang,
+            p,
+            win,
+            dock,
+            gap,
+            mode,
+            now,
+            if mode == DockMode::Normal {
+                appear_p
             } else {
-                TextAlign::Right
-            };
-            let header = rect()
-                .horizontal()
-                .width(Size::fill())
-                .height(Size::px(24.))
-                .content(Content::Flex)
-                .spacing(7.)
-                .cross_align(Alignment::Center)
-                .child(
-                    rect()
-                        .width(Size::px(14.))
-                        .height(Size::px(3.))
-                        .corner_radius(1.5)
-                        .background(dock_accent),
-                )
-                .child(
-                    label()
-                        .text(tr(lang, "REPORT", "گزارش", "التقرير", "结果").to_owned())
-                        .font_family("Menlo")
-                        .font_size(10.)
-                        .color(dock_accent),
-                )
-                .child(rect().width(Size::flex(1.)))
-                .child(small_x_button(p, close_result_click));
-            dock = dock.child(
-                rect()
-                    .width(Size::fill())
-                    .padding(indent)
-                    .spacing(6.)
-                    .child(header)
-                    .child(
-                        label()
-                            .text(report_text.clone())
-                            .font_family(text_font(&report_text, lang))
-                            .font_size(14.5)
-                            .color(dock_fg)
-                            .text_align(report_align)
-                            .width(Size::fill()),
-                    ),
-            );
+                1.0
+            },
+            if mode == DockMode::Normal {
+                appear_scale
+            } else {
+                1.0
+            },
+            ph_phrase,
+            &text_now,
+            &vu,
+            rec_elapsed,
+            true,
+        );
+        root = root.child(card);
+    }
+
+    // Collapsing: content fades/scales into the mark while the ink card shrinks
+    // to the 48 px tile. The window itself stays the dock rect for 180 ms.
+    if let Some((stored, from, prog)) = collapse_draw {
+        let eased_t = eased(prog);
+        let gap = DockGeometry::new(win, stored, &text_now, lang, 0, DockMode::Normal);
+        let fading = build_dock_card(
+            handles,
+            press.clone(),
+            config.clone(),
+            lang,
+            p,
+            win,
+            stored,
+            gap,
+            DockMode::Normal,
+            now,
+            (1.0 - eased_t) * appear_p,
+            motion::lerp(1.0, 0.92, eased_t),
+            ph_phrase,
+            &text_now,
+            &vu,
+            0,
+            false,
+        );
+        root = root.child(fading);
+        root = root.child(dock_mark_collapse(
+            handles, lang, p, win, stored, from, prog, now,
+        ));
+    }
+
+    // Puck tile (flying or settled).
+    if let Some((r, view, opacity)) = puck_draw {
+        let tile = build_puck(handles, press.clone(), win, r, view, opacity);
+        root = root.child(tile);
+    }
+
+    // Menu.
+    if let Some(m) = menu_rect {
+        let menu = build_menu(m, win, handles, &config, lang, p, main_window_id, picking);
+        root = root.child(menu);
+    }
+
+    // Peek / live panel / report card (with bloom from the anchor).
+    if let Some(pl) = card_placement {
+        match pl.overlay {
+            Overlay::Peek { .. } => {
+                let (status, meta, working) = status_and_meta(
+                    &handles,
+                    outcome,
+                    outcome_at,
+                    task_started,
+                    step_k,
+                    lang,
+                    now,
+                );
+                let fade = eased(motion::progress(
+                    elapsed_at(pl.opened, now),
+                    motion::D_MICRO_MS,
+                ));
+                let inner = build_peek_inner(
+                    pl.card, pl.card, 1.0, handles, lang, p, &status, &meta, working,
+                );
+                let enter_handles = handles;
+                let enter = move |_: Event<PointerEventData>| {
+                    let mut h = enter_handles;
+                    h.peek_close_due.set(None);
+                    h.hover_due.set(None);
+                    kick(h);
+                };
+                let leave_handles = handles;
+                let leave = move |_: Event<PointerEventData>| {
+                    let mut h = leave_handles;
+                    let phase = *h.phase.read();
+                    if matches!(phase, HostPhase::Puck)
+                        && matches!(*h.overlay.read(), Overlay::Peek { .. })
+                        && h.peek_close_due.read().is_none()
+                    {
+                        h.peek_close_due.set(Some(
+                            Instant::now() + Duration::from_millis(motion::PEEK_CLOSE_MS),
+                        ));
+                    }
+                    kick(h);
+                };
+                let outer = at(pl.card, win.x, win.y)
+                    .background(alpha(p.ink, 255))
+                    .corner_radius(CornerRadius::new_all(16.))
+                    .overflow(Overflow::Clip)
+                    .opacity(fade.clamp(0.0, 1.0))
+                    .on_pointer_over(enter)
+                    .on_pointer_out(leave)
+                    .child(inner);
+                root = root.child(outer);
+            }
+            Overlay::Live { .. } | Overlay::Report { .. } => {
+                let open_p = if reduced {
+                    eased(motion::progress(
+                        elapsed_at(pl.opened, now),
+                        motion::D_MICRO_MS,
+                    ))
+                } else {
+                    eased(motion::progress(
+                        elapsed_at(pl.opened, now),
+                        motion::D_BLOOM_MS,
+                    ))
+                };
+                let close_p = closing
+                    .map(|st| eased(motion::progress(elapsed_at(st, now), motion::D_CLOSE_MS)))
+                    .unwrap_or(0.0);
+                let t = (if reduced { 1.0 } else { open_p }) * (1.0 - close_p);
+                let visual = lerp_rect(pl.anchor, pl.card, t.clamp(0.0, 1.0));
+                let anchor_radius = if pl.anchor.w <= 60.0 {
+                    host::PUCK_RADIUS
+                } else {
+                    host::CARD_RADIUS
+                };
+                let radius = motion::lerp(anchor_radius, host::CARD_RADIUS, t.clamp(0.0, 1.0));
+                let content_opacity = open_p * (1.0 - close_p);
+                let inner = if matches!(pl.overlay, Overlay::Live { .. }) {
+                    let (status, meta, _) = status_and_meta(
+                        &handles,
+                        outcome,
+                        outcome_at,
+                        task_started,
+                        step_k,
+                        lang,
+                        now,
+                    );
+                    build_live_inner(
+                        pl.card,
+                        visual,
+                        content_opacity,
+                        handles,
+                        lang,
+                        p,
+                        &status,
+                        &meta,
+                        needle,
+                        reduced,
+                    )
+                } else {
+                    let rep = report.clone().unwrap_or_default();
+                    build_report_inner(pl.card, visual, content_opacity, handles, lang, p, &rep)
+                };
+                let outer = at(visual, win.x, win.y)
+                    .background(alpha(p.ink, 255))
+                    .corner_radius(CornerRadius::new_all(radius))
+                    .overflow(Overflow::Clip)
+                    .child(inner);
+                root = root.child(outer);
+            }
+            _ => {}
         }
     }
 
-    dock
+    // Keep these values live for the state machine's time-based decisions.
+    let _ = (progress_now, final_peek_ready, task_started);
+
+    root
 }
 
-/// Small accent pulse used in the mini puck and running strip.
-#[derive(PartialEq)]
-struct PulseDot {
-    active: bool,
-    p: Palette,
-}
-
-impl Component for PulseDot {
-    fn render(&self) -> impl IntoElement {
-        // Static accent dot: no infinite 60 fps animation while a task runs.
-        rect()
-            .width(Size::px(6.))
-            .height(Size::px(6.))
-            .corner_radius(3.)
-            .background(if self.active {
-                self.p.dock_accent
-            } else {
-                self.p.dock_accent
-            })
-            .opacity(0.92)
+fn app_is_active() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_app_kit::NSApplication;
+        use objc2_foundation::MainThreadMarker;
+        if let Some(mtm) = MainThreadMarker::new() {
+            return NSApplication::sharedApplication(mtm).isActive();
+        }
     }
+    false
 }
 
-fn ghost_dock_button(
-    svg: &'static [u8],
-    p: Palette,
-    color: (u8, u8, u8),
-    active: bool,
-    on_press: impl FnMut(Event<PressEventData>) + 'static,
-) -> Button {
-    Button::new()
-        .flat()
-        .background(if active {
-            alpha(p.dock_accent, 34)
-        } else {
-            alpha(p.dock_fg, 0)
-        })
-        .hover_background(p.dock_hover)
-        .border_fill(alpha(p.dock_fg, 0))
-        .corner_radius(squircle(16., 0.2))
-        .width(Size::px(32.))
-        .height(Size::px(32.))
-        .padding(Gaps::new_all(0.))
-        .on_press(on_press)
-        .child(icons::icon(svg, 15., color))
-}
-
-fn small_x_button(p: Palette, on_press: impl FnMut(Event<PressEventData>) + 'static) -> Button {
-    Button::new()
-        .flat()
-        .background(alpha(p.dock_fg, 0))
-        .hover_background(p.dock_hover)
-        .border_fill(alpha(p.dock_fg, 0))
-        .corner_radius(7.)
-        .width(Size::px(22.))
-        .height(Size::px(22.))
-        .padding(Gaps::new_all(0.))
-        .on_press(on_press)
-        .child(icons::icon(icons::CLOSE, 9., p.dock_faint))
+/// True when the only reason to keep the controller awake is the live m:ss
+/// clock in peek/live (4 Hz), not a visual animation.
+fn working_meta_only(handles: &Handles, now: Instant, reduced: bool, dims_active: bool) -> bool {
+    if *handles.outcome.read() != Outcome::Working
+        || !matches!(
+            *handles.overlay.read(),
+            Overlay::Peek { .. } | Overlay::Live { .. }
+        )
+    {
+        return false;
+    }
+    if !matches!(*handles.phase.read(), HostPhase::Puck) {
+        return false;
+    }
+    if dims_active
+        || *handles.recording.read()
+        || *handles.transcribing.read()
+        || handles.closing.read().is_some()
+    {
+        return false;
+    }
+    if *handles.step_k.read() == 0 && !reduced {
+        return false;
+    }
+    match *handles.needle.read() {
+        Needle::Tween {
+            start, duration_ms, ..
+        } => {
+            if elapsed_at(start, now) < duration_ms + 4 {
+                return false;
+            }
+        }
+        Needle::Snap { start, .. } => {
+            if elapsed_at(start, now) < motion::D_SNAP_MS + 4 {
+                return false;
+            }
+        }
+        Needle::Orbit { .. } => {}
+    }
+    true
 }

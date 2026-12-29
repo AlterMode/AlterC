@@ -6,19 +6,19 @@
 
 AlterC is in private preview. macOS comes first; Windows and Linux follow.
 
-## What is in this repository today (v0.2.6)
+## What is in this repository today (v0.2.7)
 
 | Part | State |
 |---|---|
-| `apps/alterc-desktop` | macOS app on Freya 0.5.4: borderless ink-dock panel (Vazirmatn + Instrument Sans), growing composer with rotating multilingual prompts, mini mode, localized UI (EN/FA/AR/ZH), RTL-safe Settings, opt-in Ollama, on-device speech models, streaming autonomous agent loop, MCP toggle |
-| `apps/alterc-desktop/swift/alterc_system.swift` | Swift helper: permission status, Apple Speech transcription, WAV recorder for local/cloud transcription |
+| `apps/alterc-desktop` | macOS app on Freya 0.5.4: one ink host (dock → recorder → flight puck → peek / live panel / report), 18-tick dial, localized UI (EN/FA/AR/ZH), light/dark token Settings, opt-in Ollama, on-device speech models, streaming autonomous agent loop, MCP toggle |
+| `apps/alterc-desktop/swift/alterc_system.swift` | Swift helper: permission status, Apple Speech transcription, WAV recorder for local/cloud transcription, `--levels` RMS meter on stderr |
 | `apps/alterc-desktop/src/bin/alterc-mcp.rs` | Stdio MCP server, disabled until enabled in Settings |
 | `crates/core` | Config, modes, command parsing, recipes, text direction, summary helpers; 16 tests |
 | `crates/llm` | Streaming + non-streaming OpenAI-compatible Chat Completions and Anthropic Messages clients, tool calling, cloud audio transcription, Ollama model listing; 9 tests |
 | `scripts/` — `ui-scan`, `ui-act`, `ui-ax`, `ui-app` | Working macOS sidecars (v1.2.0): Apple Vision OCR, 5.2 MB Core ML detector, scripted input, AX, app lifecycle |
-| `apps/alterc-desktop/assets/fonts`, `vendor/freya-*` | Bundled Vazirmatn + Instrument Sans (SIL OFL 1.1); patched Freya 0.5.4 crates (core, edit, components) for RTL bidi base direction, layout-independent Cmd/Ctrl shortcuts and editing fixes |
+| `apps/alterc-desktop/assets/fonts`, `vendor/freya-*` | Bundled Vazirmatn + Instrument Sans (SIL OFL 1.1); patched Freya 0.5.4 crates (core, edit, components) for RTL bidi base direction, layout-independent Cmd/Ctrl shortcuts, editing fixes, input line height, hiding the scrollbar and an IME preedit guard |
 | `scripts/voice_worker.py` | Embedded worker for the opt-in speech catalog (Shenava Koochik, Whisper Large v3 Turbo, Whisper Small, Nemotron Farsi, آوا/tiny-ava); downloads only from Settings → Voice and never ships weights |
-| `docs/CHECKLIST-v0.2.md`, `docs/ROADMAP.md`, `docs/MODELS.md`, `docs/LICENSING.md` | Build checklist, roadmap, model notes, license options and model recommendations |
+| `docs/CHECKLIST-v0.2.md`, `docs/ROADMAP.md`, `docs/MODELS.md`, `docs/LICENSING.md`, `docs/design/` | Build checklist, roadmap, model notes, license options, the living-dial brief (`IDENTITY`, `TOKENS`, `STATES`) and captured states in `docs/design/screenshots/` |
 | Site source | Private repository [AlterMode/altermode.xyz](https://github.com/AlterMode/altermode.xyz) |
 
 ## Build the macOS app
@@ -55,18 +55,19 @@ ALTERC_SIGN_IDENTITY="Developer ID Application: Name (TEAMID)" \
 
 With `ALTERC_NOTARY_PROFILE` (a `xcrun notarytool store-credentials` profile) the script submits the app, waits, staples the ticket, and validates it before writing the zip and DMG. This repository's published preview builds are still ad-hoc signed because no Developer ID identity is installed on the build Mac; an ad-hoc rebuild changes the CDHash and macOS asks for Screen Recording / Accessibility again.
 
-## Using AlterC v0.2.6
+## Using AlterC v0.2.7
 
-### The panel
+### The host
 
-- A borderless floating **ink dock** opens near the top-center of the screen; drag it by the mark. It is one solid rounded capsule with no outer border, margin, or shadow. Settings uses flat, borderless tonal sections.
-- Idle: logo, compact composer, mic/send button, pointer-pick button, settings. The composer grows line by line up to seven visible lines and the panel widens only while typing, showing a notice/context, or while expanded during work.
-- Empty prompts rotate every few seconds without a fade animation: Persian, English, Arabic, and Chinese phrases in System mode; only the chosen language when one is fixed in Settings → General → Language.
-- Typography: Vazirmatn for Persian/Arabic UI, Instrument Sans for Latin, system CJK fallback. Enter sends, Shift+Enter adds a line.
-- Persian/Arabic text aligns and orders right-to-left. Patched Freya sets an explicit Skia bidi base direction, swaps Left/Right arrows for RTL text, fixes macOS click-then-Backspace selection, and keeps the caret on the correct side inside RTL runs.
-- **Reports show only the final human-readable answer.** Interim narration, planner steps, and tool output are not shown under the panel; they are saved with the request and appear in Settings → History & logs when **Show request logs** is on. That option is off by default.
-- **Mini mode:** sending a prompt shrinks the window to a draggable corner puck (Settings → General → Mini mode corner); the position is saved. Click the puck to expand while working and see a live streamed status line. When the task finishes AlterC expands and shows the final report.
-- If a request fails, the report shows the real error instead of an interim plan, and failed UI tools include a precise permission hint.
+- The floating host is always ink (`#0C1415`), in both light and dark themes. It starts as a 420 × 56 dock, horizontally centred on the monitor under the cursor, 12 px below the work area. The mark is the drag handle; a click opens the small menu with **Pick Region** and **Settings**.
+- The dock has three permanent children: the mark, the composer and a 36 px circular action button (mic when empty, send with text, cancel while recording). Typing widens the dock once from 420 to 560 px in 180 ms. The composer grows line by line up to seven visible lines, then scrolls internally with 12 px edge fades and no scrollbar.
+- Empty prompts rotate every 4200 ms without animation while the dock is focused and idle: Persian, English, Arabic and Chinese in System mode, or only the fixed language from Settings → General → Language. Enter sends, Shift+Enter adds a line; IME composition keys stay with the input method.
+- Typography: Vazirmatn for Persian/Arabic, Instrument Sans for Latin, system CJK fallback. Text direction follows the first strong character of typed text and report paragraphs; layout direction follows the UI language and mirrors dock order and Settings rows. The dial itself never mirrors.
+- **Recording:** clicking the mic turns the dock into a recorder. The 28 px mark needle follows real input levels (`90 + (level × 2 − 1) × 50`); five 2 px bars use 60 ms smoothed samples and a tabular timer shows `m:ss`. The Swift helper takes `--levels` and writes `LV <0..1>` to stderr every 33 ms. If no levels arrive, the bars stay at 4 px and the needle at 90°. The square button or Esc cancels; pause or silence finishes and shows **Transcribing…** with a 1.4 s orbit. The transcript fills the composer and is never auto-sent. See `docs/design/STATES.md` for the levels/fallback details.
+- **Tasks:** sending a planner prompt collapses the dock into the mark in 180 ms, then flies it to the saved `mini.position` or the chosen corner as a 48 px puck with a 320 ms spring. The puck shows the 18-step dial: empty ticks and an orbiting needle until the first `Step`, then `k` signal ticks and a needle on tick `k`. Drag the puck to move it; the position is saved and clamped to the work area.
+- **Peek, live panel and report:** hover 120 ms or hold 250 ms opens the 280 px peek with the latest `Progress` status and meta layers (`m:ss`, then `Step k of 18 · m:ss` when real steps exist). Click the puck or peek text while working to open the 420 px live panel; close returns to the puck while work continues, Stop cancels. Success fills the ring, snaps the needle to 45° with a 7% overshoot and opens the report automatically after 160 ms without taking focus. Stopped and failed tasks use their own needle/ring states and report bodies. The report shows only the final answer. Closing it returns to the final puck; clicking the puck reopens it; hovering shows Done/Stopped/error. Double-clicking the final puck while the report is open, or pressing Esc on the final puck, returns to the dock.
+- **Safety valve for the brief:** the original living-dial brief had no path from the final puck back to a fresh dock. The Esc/double-click return is the only addition; every other puck click stays on the report.
+- If a request fails, the report shows the real error instead of an interim plan, and failed UI tools include a permission hint. Interim narration, planner steps and tool output live only in Settings → History & logs behind **Show request logs** (off by default).
 
 ### Deterministic commands (no model needed)
 
@@ -108,11 +109,11 @@ Cloud providers follow: each provider is listed by name with an **Add** button. 
 
 ### Pointer context
 
-The crosshair button runs `screencapture -i` so you can drag over a screen region. AlterC OCRs that image with `ui-scan --image --no-detect` and attaches the text as screen context to the next prompt (shown as a chip). Selection needs Screen Recording permission for AlterC.
+**Pick Region** in the mark menu runs `screencapture -i` so you can drag over a screen region. AlterC OCRs that image with `ui-scan --image --no-detect` and attaches the text as screen context to the next prompt (shown as a chip). Selection needs Screen Recording permission for AlterC.
 
 ### Settings window
 
-Opened by the gear (single instance; the main panel hides while Settings is open and returns on close). Seven sections: General, Models, Voice, Permissions & Safety, Agents & MCP, History & logs, About. RTL layouts use mirrored rows, full-width wrapping text, and flexible content widths so long Persian labels do not overlap buttons; switching sections resets the scroll position to the top.
+Opened from the mark menu (single instance; the host hides while Settings is open and returns on close). The window is 880 × 620 (minimum 760 × 540): a 216 px sidebar numbered 01–07 with separators after 01, 03 and 05, and a content column capped at 640 px with 32 px padding. Seven sections: General, Models, Voice, Permissions, Agents & MCP, History & logs, About. Settings follows `config.theme` with the light/dark token tables, 32 px controls, flat table rows and no cards, shadows or gradients; the rest of the host stays ink. Switching sections resets scroll to the top. Changing the mini corner clears the saved puck position.
 
 **History & logs** stores prompts, final replies, plan text, planner-step timings, and tool calls with durations locally. **Show request logs** is off by default; turn it on to see each saved request with its full step log and timing metrics. Clearing history removes both.
 
@@ -129,7 +130,7 @@ In Permissions, **Grant Screen Recording** and **Grant Accessibility** call the 
 ## Files
 
 - `Cargo.toml`, `Cargo.lock` — Rust workspace.
-- `apps/alterc-desktop/` — Freya UI (`src/main.rs`, `settings.rs`, `agent.rs`, `sidecars.rs`, `voice_models.rs`, `palette.rs`, `icons.rs`, `config_store.rs`), `swift/alterc_system.swift`, `src/bin/alterc-mcp.rs`, icon, `scripts/bundle_macos.sh`, `scripts/release_github.sh`.
+- `apps/alterc-desktop/` — Freya UI (`src/main.rs`, `host.rs`, `mark.rs`, `motion.rs`, `settings.rs`, `agent.rs`, `sidecars.rs`, `voice_models.rs`, `palette.rs`, `icons.rs`, `config_store.rs`), `swift/alterc_system.swift`, `src/bin/alterc-mcp.rs`, icon, `scripts/bundle_macos.sh`, `scripts/release_github.sh`.
 - `crates/core/`, `crates/llm/` — shared logic and provider clients.
 - `scripts/` — Swift sidecars, `install.sh`, `voice_worker.py`.
 - `bench/` — timing benchmarks; `SKILL.md` — agent skill.
@@ -138,7 +139,7 @@ In Permissions, **Grant Screen Recording** and **Grant Accessibility** call the 
 
 ## Limits
 
-- v0.2.6 is macOS arm64 only. Builds here are ad-hoc signed and not notarized because no Developer ID identity is installed; set `ALTERC_SIGN_IDENTITY` and `ALTERC_NOTARY_PROFILE` to use stable signing and notarization. Local speech models require `uv`; weights are never bundled.
+- v0.2.7 is macOS arm64 only. Builds here are ad-hoc signed and not notarized because no Developer ID identity is installed; set `ALTERC_SIGN_IDENTITY` and `ALTERC_NOTARY_PROFILE` to use stable signing and notarization. Local speech models require `uv`; weights are never bundled.
 - The bundled app needs Screen Recording and Accessibility permissions granted to AlterC itself before `scan`/`click_text`/pointer pick work inside the bundle.
 - Autonomous mode performs real clicks and typing without confirmation; use it on a screen you are watching and keep Stop handy.
 - The planner needs tool-calling support on the chosen OpenAI-compatible/Anthropic model.

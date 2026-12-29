@@ -2,6 +2,7 @@ build/
 .DS_Store
 *.png
 *.jpg
+!docs/design/screenshots/*.png
 
 # Rust / build outputs
 target/
@@ -9,3 +10,7 @@ dist/
 
 __pycache__/
 *.pyc
+
+# Local agent tooling (not part of the app)
+.agents/
+skills-lock.json

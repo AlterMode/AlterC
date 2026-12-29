@@ -177,6 +177,8 @@ pub struct Input {
     style_variant: InputStyleVariant,
     layout_variant: InputLayoutVariant,
     text_align: TextAlign,
+    line_height: Option<f32>,
+    show_scrollbar: bool,
     a11y_id: Option<AccessibilityId>,
     leading: Option<Element>,
     trailing: Option<Element>,
@@ -208,6 +210,8 @@ impl Input {
             style_variant: InputStyleVariant::Normal,
             layout_variant: InputLayoutVariant::Normal,
             text_align: TextAlign::default(),
+            line_height: None,
+            show_scrollbar: true,
             a11y_id: None,
             leading: None,
             trailing: None,
@@ -274,6 +278,18 @@ impl Input {
 
     pub fn text_align(mut self, text_align: impl Into<TextAlign>) -> Self {
         self.text_align = text_align.into();
+        self
+    }
+
+    /// Fixed line height in logical pixels for multiline input. `None` uses the font's own metrics.
+    pub fn line_height(mut self, line_height: impl Into<Option<f32>>) -> Self {
+        self.line_height = line_height.into();
+        self
+    }
+
+    /// Toggles the built-in auto-hiding scrollbar for multiline input.
+    pub fn show_scrollbar(mut self, show_scrollbar: bool) -> Self {
+        self.show_scrollbar = show_scrollbar;
         self
     }
 
@@ -414,6 +430,7 @@ impl Component for Input {
 
         let mode = self.mode;
         let text_align = self.text_align;
+        let line_height = self.line_height;
         let padding = theme_layout.padding;
         let multiline = self.multiline;
         let mut follow_cursor = move || {
@@ -507,6 +524,19 @@ impl Component for Input {
             } else {
                 e.key.clone()
             };
+
+            // While an IME composition is active, Enter / Backspace / Esc
+            // belong to the input method, never to the app's submit/Esc layer.
+            if editable.editor().peek().has_preedit()
+                && matches!(
+                    &key,
+                    Key::Named(NamedKey::Enter)
+                        | Key::Named(NamedKey::Escape)
+                        | Key::Named(NamedKey::Backspace)
+                )
+            {
+                return;
+            }
 
             if !on_pre_key_down.call(e) {
                 return;
@@ -785,7 +815,7 @@ impl Component for Input {
                     } else {
                         Direction::Horizontal
                     })
-                    .show_scrollbar(self.multiline)
+                    .show_scrollbar(self.multiline && self.show_scrollbar)
                     .on_sized(move |e: Event<SizedEventData>| viewport_area.set_if_modified(e.area))
                     .child(
                         paragraph()
@@ -798,6 +828,7 @@ impl Component for Input {
                             .cursor_index(cursor_index)
                             .cursor_color(cursor_color)
                             .color(color)
+                            .line_height(line_height)
                             .text_align(self.text_align)
                             .maybe(!self.multiline, |el| el.max_lines(1))
                             .highlights(text_selection.map(|h| vec![h]))
