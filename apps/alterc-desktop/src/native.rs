@@ -96,6 +96,23 @@ fn timeout_command(mut command: Command, name: &str) -> Result<std::process::Out
         .map_err(|err| format!("{name} failed: {err}"))
 }
 
+pub fn tool_installed(name: &str) -> bool {
+    let name = name.trim();
+    if name.is_empty() || name.contains('/') {
+        return false;
+    }
+    [
+        "/usr/bin",
+        "/bin",
+        "/usr/sbin",
+        "/sbin",
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+    ]
+    .iter()
+    .any(|dir| std::path::Path::new(dir).join(name).is_file())
+}
+
 /// Real backend used by local T0 workflows.
 pub struct MacBackend;
 
@@ -113,11 +130,11 @@ impl WorkflowBackend for MacBackend {
                 Ok(get_appearance()?.eq_ignore_ascii_case(value))
             }
             Predicate::FileExists { path } => Ok(std::path::Path::new(path).exists()),
+            Predicate::ToolInstalled { name } => Ok(tool_installed(name)),
             Predicate::WindowTitleContains { .. }
             | Predicate::TextPresent { .. }
             | Predicate::SettingEquals { .. }
-            | Predicate::ShortcutResult { .. }
-            | Predicate::ToolInstalled { .. } => Err(format!(
+            | Predicate::ShortcutResult { .. } => Err(format!(
                 "This deterministic verifier is not implemented for {predicate:?}."
             )),
         }
@@ -218,6 +235,14 @@ impl WorkflowBackend for MacBackend {
                     }],
                 })
             }
+            "native.inspect" => Ok(StepResult {
+                evidence: vec![Evidence {
+                    check: "native.inspect".to_owned(),
+                    ok: true,
+                    detail: "read-only environment check".to_owned(),
+                }],
+                changes: Vec::new(),
+            }),
             other => Err(format!(
                 "Local workflow tool `{other}` is not allowed in this backend."
             )),

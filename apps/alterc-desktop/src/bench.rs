@@ -47,9 +47,11 @@ pub fn run_t0(prompt: &str) -> i32 {
 }
 
 fn is_safe_bench(workflow: &Workflow) -> bool {
-    workflow.source == alterc_core::RecipeSource::Builtin
+    (workflow.source == alterc_core::RecipeSource::Builtin
         && workflow.id.starts_with("open-")
-        && workflow.id.ends_with("-settings")
+        && workflow.id.ends_with("-settings"))
+        || (workflow.source == alterc_core::RecipeSource::DocsPack
+            && workflow.policy.side_effect == alterc_core::SideEffect::ReadOnly)
 }
 
 /// `--bench-docs [--run]`: dry-run validates every registry entry; `--run`
@@ -151,11 +153,10 @@ mod tests {
     fn bench_allow_list_excludes_appearance_mutations_and_unknown() {
         let registry = WorkflowRegistry::builtin();
         for wf in &registry.workflows {
-            if wf.id.starts_with("open-") && wf.id.ends_with("-settings") {
-                assert!(is_safe_bench(wf), "{}", wf.id);
-            } else {
-                assert!(!is_safe_bench(wf), "{}", wf.id);
-            }
+            let pane = wf.id.starts_with("open-") && wf.id.ends_with("-settings");
+            let read_only_docs = wf.source == alterc_core::RecipeSource::DocsPack
+                && wf.policy.side_effect == alterc_core::SideEffect::ReadOnly;
+            assert_eq!(is_safe_bench(wf), pane || read_only_docs, "{}", wf.id);
         }
     }
 

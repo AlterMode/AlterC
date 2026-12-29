@@ -1,0 +1,6722 @@
+[
+  {
+    "schema": 1,
+    "id": "docs-check-app-app-store",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check App Store is installed",
+      "is App Store installed",
+      "بررسی وجود App Store",
+      "تحقق من وجود App Store",
+      "检查 App Store 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.AppStore"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.AppStore"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "App Store is present on this Mac (verified).",
+      "fa": "App Store روی این مک موجود است (بررسی شد).",
+      "ar": "App Store موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 App Store（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-automator",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Automator is installed",
+      "is Automator installed",
+      "بررسی وجود Automator",
+      "تحقق من وجود Automator",
+      "检查 Automator 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.Automator"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.Automator"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Automator is present on this Mac (verified).",
+      "fa": "Automator روی این مک موجود است (بررسی شد).",
+      "ar": "Automator موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Automator（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-books",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Books is installed",
+      "is Books installed",
+      "بررسی وجود Books",
+      "تحقق من وجود Books",
+      "检查 Books 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.iBooksX"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.iBooksX"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Books is present on this Mac (verified).",
+      "fa": "Books روی این مک موجود است (بررسی شد).",
+      "ar": "Books موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Books（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-calculator",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Calculator is installed",
+      "is Calculator installed",
+      "بررسی وجود Calculator",
+      "تحقق من وجود Calculator",
+      "检查 Calculator 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.calculator"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.calculator"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Calculator is present on this Mac (verified).",
+      "fa": "Calculator روی این مک موجود است (بررسی شد).",
+      "ar": "Calculator موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Calculator（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-calendar",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Calendar is installed",
+      "is Calendar installed",
+      "بررسی وجود Calendar",
+      "تحقق من وجود Calendar",
+      "检查 Calendar 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.iCal"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.iCal"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Calendar is present on this Mac (verified).",
+      "fa": "Calendar روی این مک موجود است (بررسی شد).",
+      "ar": "Calendar موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Calendar（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-chess",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Chess is installed",
+      "is Chess installed",
+      "بررسی وجود Chess",
+      "تحقق من وجود Chess",
+      "检查 Chess 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.Chess"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.Chess"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Chess is present on this Mac (verified).",
+      "fa": "Chess روی این مک موجود است (بررسی شد).",
+      "ar": "Chess موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Chess（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-clock",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Clock is installed",
+      "is Clock installed",
+      "بررسی وجود Clock",
+      "تحقق من وجود Clock",
+      "检查 Clock 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.clock"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.clock"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Clock is present on this Mac (verified).",
+      "fa": "Clock روی این مک موجود است (بررسی شد).",
+      "ar": "Clock موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Clock（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-contacts",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Contacts is installed",
+      "is Contacts installed",
+      "بررسی وجود Contacts",
+      "تحقق من وجود Contacts",
+      "检查 Contacts 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.AddressBook"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.AddressBook"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Contacts is present on this Mac (verified).",
+      "fa": "Contacts روی این مک موجود است (بررسی شد).",
+      "ar": "Contacts موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Contacts（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-dictionary",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Dictionary is installed",
+      "is Dictionary installed",
+      "بررسی وجود Dictionary",
+      "تحقق من وجود Dictionary",
+      "检查 Dictionary 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.Dictionary"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.Dictionary"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Dictionary is present on this Mac (verified).",
+      "fa": "Dictionary روی این مک موجود است (بررسی شد).",
+      "ar": "Dictionary موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Dictionary（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-facetime",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check FaceTime is installed",
+      "is FaceTime installed",
+      "بررسی وجود FaceTime",
+      "تحقق من وجود FaceTime",
+      "检查 FaceTime 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.FaceTime"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.FaceTime"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "FaceTime is present on this Mac (verified).",
+      "fa": "FaceTime روی این مک موجود است (بررسی شد).",
+      "ar": "FaceTime موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 FaceTime（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-font-book",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Font Book is installed",
+      "is Font Book installed",
+      "بررسی وجود Font Book",
+      "تحقق من وجود Font Book",
+      "检查 Font Book 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.FontBook"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.FontBook"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Font Book is present on this Mac (verified).",
+      "fa": "Font Book روی این مک موجود است (بررسی شد).",
+      "ar": "Font Book موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Font Book（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-freeform",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Freeform is installed",
+      "is Freeform installed",
+      "بررسی وجود Freeform",
+      "تحقق من وجود Freeform",
+      "检查 Freeform 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.freeform"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.freeform"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Freeform is present on this Mac (verified).",
+      "fa": "Freeform روی این مک موجود است (بررسی شد).",
+      "ar": "Freeform موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Freeform（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-home",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Home is installed",
+      "is Home installed",
+      "بررسی وجود Home",
+      "تحقق من وجود Home",
+      "检查 Home 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.Home"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.Home"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Home is present on this Mac (verified).",
+      "fa": "Home روی این مک موجود است (بررسی شد).",
+      "ar": "Home موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Home（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-image-capture",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Image Capture is installed",
+      "is Image Capture installed",
+      "بررسی وجود Image Capture",
+      "تحقق من وجود Image Capture",
+      "检查 Image Capture 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.Image_Capture"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.Image_Capture"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Image Capture is present on this Mac (verified).",
+      "fa": "Image Capture روی این مک موجود است (بررسی شد).",
+      "ar": "Image Capture موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Image Capture（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-journal",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Journal is installed",
+      "is Journal installed",
+      "بررسی وجود Journal",
+      "تحقق من وجود Journal",
+      "检查 Journal 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.journal"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.journal"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Journal is present on this Mac (verified).",
+      "fa": "Journal روی این مک موجود است (بررسی شد).",
+      "ar": "Journal موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Journal（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-mail",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Mail is installed",
+      "is Mail installed",
+      "بررسی وجود Mail",
+      "تحقق من وجود Mail",
+      "检查 Mail 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.mail"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.mail"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Mail is present on this Mac (verified).",
+      "fa": "Mail روی این مک موجود است (بررسی شد).",
+      "ar": "Mail موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Mail（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-maps",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Maps is installed",
+      "is Maps installed",
+      "بررسی وجود Maps",
+      "تحقق من وجود Maps",
+      "检查 Maps 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.Maps"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.Maps"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Maps is present on this Mac (verified).",
+      "fa": "Maps روی این مک موجود است (بررسی شد).",
+      "ar": "Maps موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Maps（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-messages",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Messages is installed",
+      "is Messages installed",
+      "بررسی وجود Messages",
+      "تحقق من وجود Messages",
+      "检查 Messages 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.MobileSMS"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.MobileSMS"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Messages is present on this Mac (verified).",
+      "fa": "Messages روی این مک موجود است (بررسی شد).",
+      "ar": "Messages موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Messages（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-mission-control",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Mission Control is installed",
+      "is Mission Control installed",
+      "بررسی وجود Mission Control",
+      "تحقق من وجود Mission Control",
+      "检查 Mission Control 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.exposelauncher"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.exposelauncher"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Mission Control is present on this Mac (verified).",
+      "fa": "Mission Control روی این مک موجود است (بررسی شد).",
+      "ar": "Mission Control موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Mission Control（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-music",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Music is installed",
+      "is Music installed",
+      "بررسی وجود Music",
+      "تحقق من وجود Music",
+      "检查 Music 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.Music"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.Music"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Music is present on this Mac (verified).",
+      "fa": "Music روی این مک موجود است (بررسی شد).",
+      "ar": "Music موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Music（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-news",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check News is installed",
+      "is News installed",
+      "بررسی وجود News",
+      "تحقق من وجود News",
+      "检查 News 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.news"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.news"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "News is present on this Mac (verified).",
+      "fa": "News روی این مک موجود است (بررسی شد).",
+      "ar": "News موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 News（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-notes",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Notes is installed",
+      "is Notes installed",
+      "بررسی وجود Notes",
+      "تحقق من وجود Notes",
+      "检查 Notes 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.Notes"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.Notes"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Notes is present on this Mac (verified).",
+      "fa": "Notes روی این مک موجود است (بررسی شد).",
+      "ar": "Notes موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Notes（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-passwords",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Passwords is installed",
+      "is Passwords installed",
+      "بررسی وجود Passwords",
+      "تحقق من وجود Passwords",
+      "检查 Passwords 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.Passwords"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.Passwords"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Passwords is present on this Mac (verified).",
+      "fa": "Passwords روی این مک موجود است (بررسی شد).",
+      "ar": "Passwords موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Passwords（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-phone",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Phone is installed",
+      "is Phone installed",
+      "بررسی وجود Phone",
+      "تحقق من وجود Phone",
+      "检查 Phone 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.mobilephone"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.mobilephone"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Phone is present on this Mac (verified).",
+      "fa": "Phone روی این مک موجود است (بررسی شد).",
+      "ar": "Phone موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Phone（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-photo-booth",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Photo Booth is installed",
+      "is Photo Booth installed",
+      "بررسی وجود Photo Booth",
+      "تحقق من وجود Photo Booth",
+      "检查 Photo Booth 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.PhotoBooth"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.PhotoBooth"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Photo Booth is present on this Mac (verified).",
+      "fa": "Photo Booth روی این مک موجود است (بررسی شد).",
+      "ar": "Photo Booth موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Photo Booth（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-photos",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Photos is installed",
+      "is Photos installed",
+      "بررسی وجود Photos",
+      "تحقق من وجود Photos",
+      "检查 Photos 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.Photos"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.Photos"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Photos is present on this Mac (verified).",
+      "fa": "Photos روی این مک موجود است (بررسی شد).",
+      "ar": "Photos موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Photos（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-podcasts",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Podcasts is installed",
+      "is Podcasts installed",
+      "بررسی وجود Podcasts",
+      "تحقق من وجود Podcasts",
+      "检查 Podcasts 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.podcasts"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.podcasts"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Podcasts is present on this Mac (verified).",
+      "fa": "Podcasts روی این مک موجود است (بررسی شد).",
+      "ar": "Podcasts موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Podcasts（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-preview",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Preview is installed",
+      "is Preview installed",
+      "بررسی وجود Preview",
+      "تحقق من وجود Preview",
+      "检查 Preview 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.Preview"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.Preview"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Preview is present on this Mac (verified).",
+      "fa": "Preview روی این مک موجود است (بررسی شد).",
+      "ar": "Preview موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Preview（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-quicktime-player",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check QuickTime Player is installed",
+      "is QuickTime Player installed",
+      "بررسی وجود QuickTime Player",
+      "تحقق من وجود QuickTime Player",
+      "检查 QuickTime Player 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.QuickTimePlayerX"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.QuickTimePlayerX"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "QuickTime Player is present on this Mac (verified).",
+      "fa": "QuickTime Player روی این مک موجود است (بررسی شد).",
+      "ar": "QuickTime Player موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 QuickTime Player（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-reminders",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Reminders is installed",
+      "is Reminders installed",
+      "بررسی وجود Reminders",
+      "تحقق من وجود Reminders",
+      "检查 Reminders 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.reminders"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.reminders"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Reminders is present on this Mac (verified).",
+      "fa": "Reminders روی این مک موجود است (بررسی شد).",
+      "ar": "Reminders موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Reminders（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-shortcuts",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Shortcuts is installed",
+      "is Shortcuts installed",
+      "بررسی وجود Shortcuts",
+      "تحقق من وجود Shortcuts",
+      "检查 Shortcuts 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.shortcuts"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.shortcuts"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Shortcuts is present on this Mac (verified).",
+      "fa": "Shortcuts روی این مک موجود است (بررسی شد).",
+      "ar": "Shortcuts موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Shortcuts（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-stickies",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Stickies is installed",
+      "is Stickies installed",
+      "بررسی وجود Stickies",
+      "تحقق من وجود Stickies",
+      "检查 Stickies 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.Stickies"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.Stickies"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Stickies is present on this Mac (verified).",
+      "fa": "Stickies روی این مک موجود است (بررسی شد).",
+      "ar": "Stickies موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Stickies（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-system-settings",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check System Settings is installed",
+      "is System Settings installed",
+      "بررسی وجود System Settings",
+      "تحقق من وجود System Settings",
+      "检查 System Settings 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "System Settings is present on this Mac (verified).",
+      "fa": "System Settings روی این مک موجود است (بررسی شد).",
+      "ar": "System Settings موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 System Settings（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-tv",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check TV is installed",
+      "is TV installed",
+      "بررسی وجود TV",
+      "تحقق من وجود TV",
+      "检查 TV 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.TV"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.TV"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "TV is present on this Mac (verified).",
+      "fa": "TV روی این مک موجود است (بررسی شد).",
+      "ar": "TV موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 TV（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-textedit",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check TextEdit is installed",
+      "is TextEdit installed",
+      "بررسی وجود TextEdit",
+      "تحقق من وجود TextEdit",
+      "检查 TextEdit 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.TextEdit"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.TextEdit"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "TextEdit is present on this Mac (verified).",
+      "fa": "TextEdit روی این مک موجود است (بررسی شد).",
+      "ar": "TextEdit موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 TextEdit（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-time-machine",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Time Machine is installed",
+      "is Time Machine installed",
+      "بررسی وجود Time Machine",
+      "تحقق من وجود Time Machine",
+      "检查 Time Machine 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.backup.launcher"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.backup.launcher"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Time Machine is present on this Mac (verified).",
+      "fa": "Time Machine روی این مک موجود است (بررسی شد).",
+      "ar": "Time Machine موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Time Machine（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-tips",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Tips is installed",
+      "is Tips installed",
+      "بررسی وجود Tips",
+      "تحقق من وجود Tips",
+      "检查 Tips 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.helpviewer"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.helpviewer"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Tips is present on this Mac (verified).",
+      "fa": "Tips روی این مک موجود است (بررسی شد).",
+      "ar": "Tips موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Tips（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-weather",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Weather is installed",
+      "is Weather installed",
+      "بررسی وجود Weather",
+      "تحقق من وجود Weather",
+      "检查 Weather 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.weather"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.weather"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Weather is present on this Mac (verified).",
+      "fa": "Weather روی این مک موجود است (بررسی شد).",
+      "ar": "Weather موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Weather（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-activity-monitor",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Activity Monitor is installed",
+      "is Activity Monitor installed",
+      "بررسی وجود Activity Monitor",
+      "تحقق من وجود Activity Monitor",
+      "检查 Activity Monitor 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.ActivityMonitor"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.ActivityMonitor"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Activity Monitor is present on this Mac (verified).",
+      "fa": "Activity Monitor روی این مک موجود است (بررسی شد).",
+      "ar": "Activity Monitor موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Activity Monitor（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-console",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Console is installed",
+      "is Console installed",
+      "بررسی وجود Console",
+      "تحقق من وجود Console",
+      "检查 Console 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.Console"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.Console"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Console is present on this Mac (verified).",
+      "fa": "Console روی این مک موجود است (بررسی شد).",
+      "ar": "Console موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Console（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-disk-utility",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Disk Utility is installed",
+      "is Disk Utility installed",
+      "بررسی وجود Disk Utility",
+      "تحقق من وجود Disk Utility",
+      "检查 Disk Utility 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.DiskUtility"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.DiskUtility"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Disk Utility is present on this Mac (verified).",
+      "fa": "Disk Utility روی این مک موجود است (بررسی شد).",
+      "ar": "Disk Utility موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Disk Utility（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-system-information",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check System Information is installed",
+      "is System Information installed",
+      "بررسی وجود System Information",
+      "تحقق من وجود System Information",
+      "检查 System Information 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.SystemProfiler"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.SystemProfiler"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "System Information is present on this Mac (verified).",
+      "fa": "System Information روی این مک موجود است (بررسی شد).",
+      "ar": "System Information موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 System Information（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-terminal",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Terminal is installed",
+      "is Terminal installed",
+      "بررسی وجود Terminal",
+      "تحقق من وجود Terminal",
+      "检查 Terminal 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.Terminal"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.Terminal"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Terminal is present on this Mac (verified).",
+      "fa": "Terminal روی این مک موجود است (بررسی شد).",
+      "ar": "Terminal موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Terminal（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-keynote",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Keynote is installed",
+      "is Keynote installed",
+      "بررسی وجود Keynote",
+      "تحقق من وجود Keynote",
+      "检查 Keynote 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.iWork.Keynote"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.iWork.Keynote"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Keynote is present on this Mac (verified).",
+      "fa": "Keynote روی این مک موجود است (بررسی شد).",
+      "ar": "Keynote موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Keynote（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-numbers",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Numbers is installed",
+      "is Numbers installed",
+      "بررسی وجود Numbers",
+      "تحقق من وجود Numbers",
+      "检查 Numbers 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.iWork.Numbers"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.iWork.Numbers"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Numbers is present on this Mac (verified).",
+      "fa": "Numbers روی این مک موجود است (بررسی شد).",
+      "ar": "Numbers موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Numbers（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-pages",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Pages is installed",
+      "is Pages installed",
+      "بررسی وجود Pages",
+      "تحقق من وجود Pages",
+      "检查 Pages 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.iWork.Pages"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.iWork.Pages"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Pages is present on this Mac (verified).",
+      "fa": "Pages روی این مک موجود است (بررسی شد).",
+      "ar": "Pages موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Pages（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-safari",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Safari is installed",
+      "is Safari installed",
+      "بررسی وجود Safari",
+      "تحقق من وجود Safari",
+      "检查 Safari 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.Safari"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.Safari"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Safari is present on this Mac (verified).",
+      "fa": "Safari روی این مک موجود است (بررسی شد).",
+      "ar": "Safari موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Safari（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-apps",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Apps is installed",
+      "is Apps installed",
+      "بررسی وجود Apps",
+      "تحقق من وجود Apps",
+      "检查 Apps 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.apps.launcher"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.apps.launcher"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Apps is present on this Mac (verified).",
+      "fa": "Apps روی این مک موجود است (بررسی شد).",
+      "ar": "Apps موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Apps（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-findmy",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check FindMy is installed",
+      "is FindMy installed",
+      "بررسی وجود FindMy",
+      "تحقق من وجود FindMy",
+      "检查 FindMy 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.findmy"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.findmy"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "FindMy is present on this Mac (verified).",
+      "fa": "FindMy روی این مک موجود است (بررسی شد).",
+      "ar": "FindMy موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 FindMy（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-app-games",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Games is installed",
+      "is Games installed",
+      "بررسی وجود Games",
+      "تحقق من وجود Games",
+      "检查 Games 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "app_exists",
+            "bundle_id": "com.apple.games"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.games"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Games is present on this Mac (verified).",
+      "fa": "Games روی این مک موجود است (بررسی شد).",
+      "ar": "Games موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 Games（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-lsappinfo",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check lsappinfo tool",
+      "is lsappinfo available",
+      "بررسی ابزار lsappinfo",
+      "تحقق من أداة lsappinfo",
+      "检查工具 lsappinfo"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "lsappinfo"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "lsappinfo"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "lsappinfo is present on this Mac (verified).",
+      "fa": "lsappinfo روی این مک موجود است (بررسی شد).",
+      "ar": "lsappinfo موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 lsappinfo（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-defaults",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check defaults tool",
+      "is defaults available",
+      "بررسی ابزار defaults",
+      "تحقق من أداة defaults",
+      "检查工具 defaults"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "defaults"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "defaults"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "defaults is present on this Mac (verified).",
+      "fa": "defaults روی این مک موجود است (بررسی شد).",
+      "ar": "defaults موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 defaults（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-osascript",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check osascript tool",
+      "is osascript available",
+      "بررسی ابزار osascript",
+      "تحقق من أداة osascript",
+      "检查工具 osascript"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "osascript"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "osascript"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "osascript is present on this Mac (verified).",
+      "fa": "osascript روی این مک موجود است (بررسی شد).",
+      "ar": "osascript موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 osascript（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-open",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check open tool",
+      "is open available",
+      "بررسی ابزار open",
+      "تحقق من أداة open",
+      "检查工具 open"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "open"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "open"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "open is present on this Mac (verified).",
+      "fa": "open روی این مک موجود است (بررسی شد).",
+      "ar": "open موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 open（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-mdfind",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check mdfind tool",
+      "is mdfind available",
+      "بررسی ابزار mdfind",
+      "تحقق من أداة mdfind",
+      "检查工具 mdfind"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "mdfind"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "mdfind"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "mdfind is present on this Mac (verified).",
+      "fa": "mdfind روی این مک موجود است (بررسی شد).",
+      "ar": "mdfind موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 mdfind（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-pmset",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check pmset tool",
+      "is pmset available",
+      "بررسی ابزار pmset",
+      "تحقق من أداة pmset",
+      "检查工具 pmset"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "pmset"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "pmset"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "pmset is present on this Mac (verified).",
+      "fa": "pmset روی این مک موجود است (بررسی شد).",
+      "ar": "pmset موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 pmset（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-shortcuts",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check shortcuts tool",
+      "is shortcuts available",
+      "بررسی ابزار shortcuts",
+      "تحقق من أداة shortcuts",
+      "检查工具 shortcuts"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "shortcuts"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "shortcuts"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "shortcuts is present on this Mac (verified).",
+      "fa": "shortcuts روی این مک موجود است (بررسی شد).",
+      "ar": "shortcuts موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 shortcuts（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-sips",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check sips tool",
+      "is sips available",
+      "بررسی ابزار sips",
+      "تحقق من أداة sips",
+      "检查工具 sips"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "sips"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "sips"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "sips is present on this Mac (verified).",
+      "fa": "sips روی این مک موجود است (بررسی شد).",
+      "ar": "sips موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 sips（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-screencapture",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check screencapture tool",
+      "is screencapture available",
+      "بررسی ابزار screencapture",
+      "تحقق من أداة screencapture",
+      "检查工具 screencapture"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "screencapture"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "screencapture"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "screencapture is present on this Mac (verified).",
+      "fa": "screencapture روی این مک موجود است (بررسی شد).",
+      "ar": "screencapture موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 screencapture（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-shasum",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check shasum tool",
+      "is shasum available",
+      "بررسی ابزار shasum",
+      "تحقق من أداة shasum",
+      "检查工具 shasum"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "shasum"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "shasum"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "shasum is present on this Mac (verified).",
+      "fa": "shasum روی این مک موجود است (بررسی شد).",
+      "ar": "shasum موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 shasum（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-security",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check security tool",
+      "is security available",
+      "بررسی ابزار security",
+      "تحقق من أداة security",
+      "检查工具 security"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "security"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "security"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "security is present on this Mac (verified).",
+      "fa": "security روی این مک موجود است (بررسی شد).",
+      "ar": "security موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 security（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-codesign",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check codesign tool",
+      "is codesign available",
+      "بررسی ابزار codesign",
+      "تحقق من أداة codesign",
+      "检查工具 codesign"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "codesign"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "codesign"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "codesign is present on this Mac (verified).",
+      "fa": "codesign روی این مک موجود است (بررسی شد).",
+      "ar": "codesign موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 codesign（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-plutil",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check plutil tool",
+      "is plutil available",
+      "بررسی ابزار plutil",
+      "تحقق من أداة plutil",
+      "检查工具 plutil"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "plutil"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "plutil"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "plutil is present on this Mac (verified).",
+      "fa": "plutil روی این مک موجود است (بررسی شد).",
+      "ar": "plutil موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 plutil（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-iconutil",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check iconutil tool",
+      "is iconutil available",
+      "بررسی ابزار iconutil",
+      "تحقق من أداة iconutil",
+      "检查工具 iconutil"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "iconutil"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "iconutil"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "iconutil is present on this Mac (verified).",
+      "fa": "iconutil روی این مک موجود است (بررسی شد).",
+      "ar": "iconutil موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 iconutil（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-caffeinate",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check caffeinate tool",
+      "is caffeinate available",
+      "بررسی ابزار caffeinate",
+      "تحقق من أداة caffeinate",
+      "检查工具 caffeinate"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "caffeinate"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "caffeinate"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "caffeinate is present on this Mac (verified).",
+      "fa": "caffeinate روی این مک موجود است (بررسی شد).",
+      "ar": "caffeinate موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 caffeinate（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-say",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check say tool",
+      "is say available",
+      "بررسی ابزار say",
+      "تحقق من أداة say",
+      "检查工具 say"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "say"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "say"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "say is present on this Mac (verified).",
+      "fa": "say روی این مک موجود است (بررسی شد).",
+      "ar": "say موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 say（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-afplay",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check afplay tool",
+      "is afplay available",
+      "بررسی ابزار afplay",
+      "تحقق من أداة afplay",
+      "检查工具 afplay"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "afplay"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "afplay"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "afplay is present on this Mac (verified).",
+      "fa": "afplay روی این مک موجود است (بررسی شد).",
+      "ar": "afplay موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 afplay（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-diskutil",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check diskutil tool",
+      "is diskutil available",
+      "بررسی ابزار diskutil",
+      "تحقق من أداة diskutil",
+      "检查工具 diskutil"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "diskutil"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "diskutil"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "diskutil is present on this Mac (verified).",
+      "fa": "diskutil روی این مک موجود است (بررسی شد).",
+      "ar": "diskutil موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 diskutil（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-networksetup",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check networksetup tool",
+      "is networksetup available",
+      "بررسی ابزار networksetup",
+      "تحقق من أداة networksetup",
+      "检查工具 networksetup"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "networksetup"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "networksetup"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "networksetup is present on this Mac (verified).",
+      "fa": "networksetup روی این مک موجود است (بررسی شد).",
+      "ar": "networksetup موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 networksetup（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-system-profiler",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check system_profiler tool",
+      "is system_profiler available",
+      "بررسی ابزار system_profiler",
+      "تحقق من أداة system_profiler",
+      "检查工具 system_profiler"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "system_profiler"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "system_profiler"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "system_profiler is present on this Mac (verified).",
+      "fa": "system_profiler روی این مک موجود است (بررسی شد).",
+      "ar": "system_profiler موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 system_profiler（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-sysctl",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check sysctl tool",
+      "is sysctl available",
+      "بررسی ابزار sysctl",
+      "تحقق من أداة sysctl",
+      "检查工具 sysctl"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "sysctl"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "sysctl"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "sysctl is present on this Mac (verified).",
+      "fa": "sysctl روی این مک موجود است (بررسی شد).",
+      "ar": "sysctl موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 sysctl（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-sw-vers",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check sw_vers tool",
+      "is sw_vers available",
+      "بررسی ابزار sw_vers",
+      "تحقق من أداة sw_vers",
+      "检查工具 sw_vers"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "sw_vers"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "sw_vers"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "sw_vers is present on this Mac (verified).",
+      "fa": "sw_vers روی این مک موجود است (بررسی شد).",
+      "ar": "sw_vers موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 sw_vers（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-xattr",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check xattr tool",
+      "is xattr available",
+      "بررسی ابزار xattr",
+      "تحقق من أداة xattr",
+      "检查工具 xattr"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "xattr"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "xattr"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "xattr is present on this Mac (verified).",
+      "fa": "xattr روی این مک موجود است (بررسی شد).",
+      "ar": "xattr موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 xattr（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-softwareupdate",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check softwareupdate tool",
+      "is softwareupdate available",
+      "بررسی ابزار softwareupdate",
+      "تحقق من أداة softwareupdate",
+      "检查工具 softwareupdate"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "softwareupdate"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "softwareupdate"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "softwareupdate is present on this Mac (verified).",
+      "fa": "softwareupdate روی این مک موجود است (بررسی شد).",
+      "ar": "softwareupdate موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 softwareupdate（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-tccutil",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check tccutil tool",
+      "is tccutil available",
+      "بررسی ابزار tccutil",
+      "تحقق من أداة tccutil",
+      "检查工具 tccutil"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "tccutil"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "tccutil"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "tccutil is present on this Mac (verified).",
+      "fa": "tccutil روی این مک موجود است (بررسی شد).",
+      "ar": "tccutil موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 tccutil（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-lsof",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check lsof tool",
+      "is lsof available",
+      "بررسی ابزار lsof",
+      "تحقق من أداة lsof",
+      "检查工具 lsof"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "lsof"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "lsof"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "lsof is present on this Mac (verified).",
+      "fa": "lsof روی این مک موجود است (بررسی شد).",
+      "ar": "lsof موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 lsof（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-ps",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check ps tool",
+      "is ps available",
+      "بررسی ابزار ps",
+      "تحقق من أداة ps",
+      "检查工具 ps"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "ps"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "ps"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "ps is present on this Mac (verified).",
+      "fa": "ps روی این مک موجود است (بررسی شد).",
+      "ar": "ps موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 ps（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-pgrep",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check pgrep tool",
+      "is pgrep available",
+      "بررسی ابزار pgrep",
+      "تحقق من أداة pgrep",
+      "检查工具 pgrep"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "pgrep"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "pgrep"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "pgrep is present on this Mac (verified).",
+      "fa": "pgrep روی این مک موجود است (بررسی شد).",
+      "ar": "pgrep موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 pgrep（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-pkill",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check pkill tool",
+      "is pkill available",
+      "بررسی ابزار pkill",
+      "تحقق من أداة pkill",
+      "检查工具 pkill"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "pkill"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "pkill"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "pkill is present on this Mac (verified).",
+      "fa": "pkill روی این مک موجود است (بررسی شد).",
+      "ar": "pkill موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 pkill（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-killall",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check killall tool",
+      "is killall available",
+      "بررسی ابزار killall",
+      "تحقق من أداة killall",
+      "检查工具 killall"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "killall"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "killall"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "killall is present on this Mac (verified).",
+      "fa": "killall روی این مک موجود است (بررسی شد).",
+      "ar": "killall موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 killall（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-launchctl",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check launchctl tool",
+      "is launchctl available",
+      "بررسی ابزار launchctl",
+      "تحقق من أداة launchctl",
+      "检查工具 launchctl"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "launchctl"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "launchctl"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "launchctl is present on this Mac (verified).",
+      "fa": "launchctl روی این مک موجود است (بررسی شد).",
+      "ar": "launchctl موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 launchctl（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-log",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check log tool",
+      "is log available",
+      "بررسی ابزار log",
+      "تحقق من أداة log",
+      "检查工具 log"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "log"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "log"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "log is present on this Mac (verified).",
+      "fa": "log روی این مک موجود است (بررسی شد).",
+      "ar": "log موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 log（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-scutil",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check scutil tool",
+      "is scutil available",
+      "بررسی ابزار scutil",
+      "تحقق من أداة scutil",
+      "检查工具 scutil"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "scutil"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "scutil"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "scutil is present on this Mac (verified).",
+      "fa": "scutil روی این مک موجود است (بررسی شد).",
+      "ar": "scutil موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 scutil（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-ditto",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check ditto tool",
+      "is ditto available",
+      "بررسی ابزار ditto",
+      "تحقق من أداة ditto",
+      "检查工具 ditto"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "ditto"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "ditto"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "ditto is present on this Mac (verified).",
+      "fa": "ditto روی این مک موجود است (بررسی شد).",
+      "ar": "ditto موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 ditto（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-tool-hdiutil",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check hdiutil tool",
+      "is hdiutil available",
+      "بررسی ابزار hdiutil",
+      "تحقق من أداة hdiutil",
+      "检查工具 hdiutil"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "tool_installed",
+            "name": "hdiutil"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "tool_installed",
+        "name": "hdiutil"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "hdiutil is present on this Mac (verified).",
+      "fa": "hdiutil روی این مک موجود است (بررسی شد).",
+      "ar": "hdiutil موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 hdiutil（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-system-settings-app",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check System Settings.app exists",
+      "verify System Settings.app path",
+      "بررسی وجود System Settings.app",
+      "تحقق من وجود System Settings.app",
+      "检查 System Settings.app 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/System/Applications/System Settings.app"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/System/Applications/System Settings.app"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/System/Applications/System Settings.app is present on this Mac (verified).",
+      "fa": "/System/Applications/System Settings.app روی این مک موجود است (بررسی شد).",
+      "ar": "/System/Applications/System Settings.app موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /System/Applications/System Settings.app（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-finder-app",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Finder.app exists",
+      "verify Finder.app path",
+      "بررسی وجود Finder.app",
+      "تحقق من وجود Finder.app",
+      "检查 Finder.app 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/System/Library/CoreServices/Finder.app"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/System/Library/CoreServices/Finder.app"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/System/Applications/Finder.app is present on this Mac (verified).",
+      "fa": "/System/Applications/Finder.app روی این مک موجود است (بررسی شد).",
+      "ar": "/System/Applications/Finder.app موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /System/Applications/Finder.app（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-terminal-app",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Terminal.app exists",
+      "verify Terminal.app path",
+      "بررسی وجود Terminal.app",
+      "تحقق من وجود Terminal.app",
+      "检查 Terminal.app 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/System/Applications/Utilities/Terminal.app"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/System/Applications/Utilities/Terminal.app"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/System/Applications/Utilities/Terminal.app is present on this Mac (verified).",
+      "fa": "/System/Applications/Utilities/Terminal.app روی این مک موجود است (بررسی شد).",
+      "ar": "/System/Applications/Utilities/Terminal.app موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /System/Applications/Utilities/Terminal.app（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-safari-app",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Safari.app exists",
+      "verify Safari.app path",
+      "بررسی وجود Safari.app",
+      "تحقق من وجود Safari.app",
+      "检查 Safari.app 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/Applications/Safari.app"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/Applications/Safari.app"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/Applications/Safari.app is present on this Mac (verified).",
+      "fa": "/Applications/Safari.app روی این مک موجود است (بررسی شد).",
+      "ar": "/Applications/Safari.app موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /Applications/Safari.app（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-finder-app",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check Finder.app exists",
+      "verify Finder.app path",
+      "بررسی وجود Finder.app",
+      "تحقق من وجود Finder.app",
+      "检查 Finder.app 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/System/Library/CoreServices/Finder.app"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/System/Library/CoreServices/Finder.app"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/System/Library/CoreServices/Finder.app is present on this Mac (verified).",
+      "fa": "/System/Library/CoreServices/Finder.app روی این مک موجود است (بررسی شد).",
+      "ar": "/System/Library/CoreServices/Finder.app موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /System/Library/CoreServices/Finder.app（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-open",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check open exists",
+      "verify open path",
+      "بررسی وجود open",
+      "تحقق من وجود open",
+      "检查 open 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/bin/open"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/bin/open"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/bin/open is present on this Mac (verified).",
+      "fa": "/usr/bin/open روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/bin/open موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/bin/open（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-defaults",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check defaults exists",
+      "verify defaults path",
+      "بررسی وجود defaults",
+      "تحقق من وجود defaults",
+      "检查 defaults 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/bin/defaults"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/bin/defaults"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/bin/defaults is present on this Mac (verified).",
+      "fa": "/usr/bin/defaults روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/bin/defaults موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/bin/defaults（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-osascript",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check osascript exists",
+      "verify osascript path",
+      "بررسی وجود osascript",
+      "تحقق من وجود osascript",
+      "检查 osascript 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/bin/osascript"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/bin/osascript"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/bin/osascript is present on this Mac (verified).",
+      "fa": "/usr/bin/osascript روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/bin/osascript موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/bin/osascript（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-screencapture",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check screencapture exists",
+      "verify screencapture path",
+      "بررسی وجود screencapture",
+      "تحقق من وجود screencapture",
+      "检查 screencapture 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/sbin/screencapture"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/sbin/screencapture"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/bin/screencapture is present on this Mac (verified).",
+      "fa": "/usr/bin/screencapture روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/bin/screencapture موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/bin/screencapture（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-lsappinfo",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check lsappinfo exists",
+      "verify lsappinfo path",
+      "بررسی وجود lsappinfo",
+      "تحقق من وجود lsappinfo",
+      "检查 lsappinfo 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/bin/lsappinfo"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/bin/lsappinfo"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/bin/lsappinfo is present on this Mac (verified).",
+      "fa": "/usr/bin/lsappinfo روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/bin/lsappinfo موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/bin/lsappinfo（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-shortcuts",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check shortcuts exists",
+      "verify shortcuts path",
+      "بررسی وجود shortcuts",
+      "تحقق من وجود shortcuts",
+      "检查 shortcuts 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/bin/shortcuts"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/bin/shortcuts"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/bin/shortcuts is present on this Mac (verified).",
+      "fa": "/usr/bin/shortcuts روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/bin/shortcuts موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/bin/shortcuts（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-pmset",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check pmset exists",
+      "verify pmset path",
+      "بررسی وجود pmset",
+      "تحقق من وجود pmset",
+      "检查 pmset 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/bin/pmset"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/bin/pmset"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/bin/pmset is present on this Mac (verified).",
+      "fa": "/usr/bin/pmset روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/bin/pmset موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/bin/pmset（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-sips",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check sips exists",
+      "verify sips path",
+      "بررسی وجود sips",
+      "تحقق من وجود sips",
+      "检查 sips 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/bin/sips"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/bin/sips"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/bin/sips is present on this Mac (verified).",
+      "fa": "/usr/bin/sips روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/bin/sips موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/bin/sips（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-caffeinate",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check caffeinate exists",
+      "verify caffeinate path",
+      "بررسی وجود caffeinate",
+      "تحقق من وجود caffeinate",
+      "检查 caffeinate 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/bin/caffeinate"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/bin/caffeinate"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/bin/caffeinate is present on this Mac (verified).",
+      "fa": "/usr/bin/caffeinate روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/bin/caffeinate موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/bin/caffeinate（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-say",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check say exists",
+      "verify say path",
+      "بررسی وجود say",
+      "تحقق من وجود say",
+      "检查 say 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/bin/say"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/bin/say"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/bin/say is present on this Mac (verified).",
+      "fa": "/usr/bin/say روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/bin/say موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/bin/say（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-afplay",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check afplay exists",
+      "verify afplay path",
+      "بررسی وجود afplay",
+      "تحقق من وجود afplay",
+      "检查 afplay 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/bin/afplay"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/bin/afplay"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/bin/afplay is present on this Mac (verified).",
+      "fa": "/usr/bin/afplay روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/bin/afplay موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/bin/afplay（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-security",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check security exists",
+      "verify security path",
+      "بررسی وجود security",
+      "تحقق من وجود security",
+      "检查 security 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/bin/security"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/bin/security"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/bin/security is present on this Mac (verified).",
+      "fa": "/usr/bin/security روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/bin/security موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/bin/security（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-codesign",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check codesign exists",
+      "verify codesign path",
+      "بررسی وجود codesign",
+      "تحقق من وجود codesign",
+      "检查 codesign 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/bin/codesign"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/bin/codesign"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/bin/codesign is present on this Mac (verified).",
+      "fa": "/usr/bin/codesign روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/bin/codesign موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/bin/codesign（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-plutil",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check plutil exists",
+      "verify plutil path",
+      "بررسی وجود plutil",
+      "تحقق من وجود plutil",
+      "检查 plutil 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/bin/plutil"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/bin/plutil"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/bin/plutil is present on this Mac (verified).",
+      "fa": "/usr/bin/plutil روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/bin/plutil موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/bin/plutil（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-networksetup",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check networksetup exists",
+      "verify networksetup path",
+      "بررسی وجود networksetup",
+      "تحقق من وجود networksetup",
+      "检查 networksetup 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/sbin/networksetup"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/sbin/networksetup"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/sbin/networksetup is present on this Mac (verified).",
+      "fa": "/usr/sbin/networksetup روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/sbin/networksetup موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/sbin/networksetup（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-system-profiler",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check system_profiler exists",
+      "verify system_profiler path",
+      "بررسی وجود system_profiler",
+      "تحقق من وجود system_profiler",
+      "检查 system_profiler 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/sbin/system_profiler"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/sbin/system_profiler"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/sbin/system_profiler is present on this Mac (verified).",
+      "fa": "/usr/sbin/system_profiler روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/sbin/system_profiler موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/sbin/system_profiler（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-scutil",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check scutil exists",
+      "verify scutil path",
+      "بررسی وجود scutil",
+      "تحقق من وجود scutil",
+      "检查 scutil 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/sbin/scutil"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/sbin/scutil"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/sbin/scutil is present on this Mac (verified).",
+      "fa": "/usr/sbin/scutil روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/sbin/scutil موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/sbin/scutil（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-softwareupdate",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check softwareupdate exists",
+      "verify softwareupdate path",
+      "بررسی وجود softwareupdate",
+      "تحقق من وجود softwareupdate",
+      "检查 softwareupdate 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/sbin/softwareupdate"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/sbin/softwareupdate"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/sbin/softwareupdate is present on this Mac (verified).",
+      "fa": "/usr/sbin/softwareupdate روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/sbin/softwareupdate موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/sbin/softwareupdate（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-sysctl",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check sysctl exists",
+      "verify sysctl path",
+      "بررسی وجود sysctl",
+      "تحقق من وجود sysctl",
+      "检查 sysctl 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/sbin/sysctl"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/sbin/sysctl"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/sbin/sysctl is present on this Mac (verified).",
+      "fa": "/usr/sbin/sysctl روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/sbin/sysctl موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/sbin/sysctl（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-sw-vers",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check sw_vers exists",
+      "verify sw_vers path",
+      "بررسی وجود sw_vers",
+      "تحقق من وجود sw_vers",
+      "检查 sw_vers 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/bin/sw_vers"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/bin/sw_vers"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/bin/sw_vers is present on this Mac (verified).",
+      "fa": "/usr/bin/sw_vers روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/bin/sw_vers موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/bin/sw_vers（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-diskutil",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check diskutil exists",
+      "verify diskutil path",
+      "بررسی وجود diskutil",
+      "تحقق من وجود diskutil",
+      "检查 diskutil 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/sbin/diskutil"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/sbin/diskutil"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/bin/diskutil is present on this Mac (verified).",
+      "fa": "/usr/bin/diskutil روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/bin/diskutil موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/bin/diskutil（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-mdfind",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check mdfind exists",
+      "verify mdfind path",
+      "بررسی وجود mdfind",
+      "تحقق من وجود mdfind",
+      "检查 mdfind 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/bin/mdfind"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/bin/mdfind"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/bin/mdfind is present on this Mac (verified).",
+      "fa": "/usr/bin/mdfind روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/bin/mdfind موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/bin/mdfind（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-pgrep",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check pgrep exists",
+      "verify pgrep path",
+      "بررسی وجود pgrep",
+      "تحقق من وجود pgrep",
+      "检查 pgrep 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/bin/pgrep"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/bin/pgrep"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/bin/pgrep is present on this Mac (verified).",
+      "fa": "/usr/bin/pgrep روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/bin/pgrep موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/bin/pgrep（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-launchctl",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check launchctl exists",
+      "verify launchctl path",
+      "بررسی وجود launchctl",
+      "تحقق من وجود launchctl",
+      "检查 launchctl 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/bin/launchctl"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/bin/launchctl"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/bin/launchctl is present on this Mac (verified).",
+      "fa": "/usr/bin/launchctl روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/bin/launchctl موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/bin/launchctl（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-xattr",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check xattr exists",
+      "verify xattr path",
+      "بررسی وجود xattr",
+      "تحقق من وجود xattr",
+      "检查 xattr 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/bin/xattr"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/bin/xattr"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/bin/xattr is present on this Mac (verified).",
+      "fa": "/usr/bin/xattr روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/bin/xattr موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/bin/xattr（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-otool",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check otool exists",
+      "verify otool path",
+      "بررسی وجود otool",
+      "تحقق من وجود otool",
+      "检查 otool 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/bin/otool"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/bin/otool"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/bin/otool is present on this Mac (verified).",
+      "fa": "/usr/bin/otool روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/bin/otool موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/bin/otool（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-nm",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check nm exists",
+      "verify nm path",
+      "بررسی وجود nm",
+      "تحقق من وجود nm",
+      "检查 nm 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/bin/nm"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/bin/nm"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/bin/nm is present on this Mac (verified).",
+      "fa": "/usr/bin/nm روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/bin/nm موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/bin/nm（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-curl",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check curl exists",
+      "verify curl path",
+      "بررسی وجود curl",
+      "تحقق من وجود curl",
+      "检查 curl 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/bin/curl"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/bin/curl"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/bin/curl is present on this Mac (verified).",
+      "fa": "/usr/bin/curl روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/bin/curl موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/bin/curl（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-zip",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check zip exists",
+      "verify zip path",
+      "بررسی وجود zip",
+      "تحقق من وجود zip",
+      "检查 zip 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/bin/zip"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/bin/zip"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/bin/zip is present on this Mac (verified).",
+      "fa": "/usr/bin/zip روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/bin/zip موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/bin/zip（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-check-file-unzip",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "check unzip exists",
+      "verify unzip path",
+      "بررسی وجود unzip",
+      "تحقق من وجود unzip",
+      "检查 unzip 是否存在"
+    ],
+    "params": {},
+    "preconditions": [],
+    "steps": [
+      {
+        "id": "inspect",
+        "uses": "native.inspect",
+        "args": {},
+        "expect": [
+          {
+            "predicate": "file_exists",
+            "path": "/usr/bin/unzip"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "file_exists",
+        "path": "/usr/bin/unzip"
+      }
+    ],
+    "policy": {
+      "side_effect": "read_only",
+      "permissions": [],
+      "timeout_ms": 1500,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.inspect"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "/usr/bin/unzip is present on this Mac (verified).",
+      "fa": "/usr/bin/unzip روی این مک موجود است (بررسی شد).",
+      "ar": "/usr/bin/unzip موجود على هذا الـ Mac (تم التحقق).",
+      "zh": "此 Mac 上存在 /usr/bin/unzip（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  }
+]

@@ -66,7 +66,7 @@ cargo run -p alterc-desktop --bin alterc-desktop -- --bench-docs          # dry-
 cargo run -p alterc-desktop --bin alterc-desktop -- --bench-docs --run    # safe Settings-pane allow-list
 ```
 
-The bench is isolated: no config/history/recipe writes, reports go to a temp file, appearance mutations are skipped, and System Settings is closed only when the bench opened it. On 2026-12-30 this reported 8 verified pane workflows out of 10 built-ins; the 100–200 task Apple-guide Docs Pack is still not authored or verified.
+The bench is isolated: no config/history/recipe writes, reports go to a temp file, appearance mutations are skipped, and System Settings is closed only when the bench opened it. On 2026-12-30 this reported 128 verified workflows (120 read-only Docs Pack environment checks + 8 Settings panes), 0 failed, 2 appearance tasks skipped, 9772 ms total; report at `bench/docs-pack-bench.md`. UI-action Apple-guide tasks beyond Settings panes are still open.
 
 ## 5. Functional checks before publishing
 

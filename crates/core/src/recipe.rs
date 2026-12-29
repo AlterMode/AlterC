@@ -7,6 +7,8 @@ use std::path::Path;
 use crate::slot::normalize_text;
 use crate::workflow::{RecipeSource, Workflow};
 
+const DOCS_PACK_JSON: &str = include_str!("../docs_pack.json");
+
 pub const BUILTIN_WORKFLOW_JSON: &[&str] = &[
     include_str!("../workflows/open-appearance-settings.json"),
     include_str!("../workflows/open-privacy-settings.json"),
@@ -39,6 +41,13 @@ impl WorkflowRegistry {
             match serde_json::from_str::<Workflow>(raw) {
                 Ok(workflow) => workflows.push(workflow),
                 Err(err) => eprintln!("built-in workflow failed to parse: {err}"),
+            }
+        }
+        if let Ok(docs) = serde_json::from_str::<Vec<Workflow>>(DOCS_PACK_JSON) {
+            for wf in docs {
+                if wf.validate().is_ok() {
+                    workflows.push(wf);
+                }
             }
         }
         Self { workflows }
@@ -189,12 +198,22 @@ mod tests {
     #[test]
     fn every_builtin_workflow_is_valid_and_enabled() {
         let registry = WorkflowRegistry::builtin();
-        assert_eq!(registry.workflows.len(), BUILTIN_WORKFLOW_JSON.len());
-        assert!(registry.workflows.len() >= 10);
+        let builtins = registry
+            .workflows
+            .iter()
+            .filter(|wf| wf.source == RecipeSource::Builtin)
+            .count();
+        let docs = registry
+            .workflows
+            .iter()
+            .filter(|wf| wf.source == RecipeSource::DocsPack)
+            .count();
+        assert_eq!(builtins, BUILTIN_WORKFLOW_JSON.len());
+        assert!(builtins >= 10);
+        assert!(docs >= 100, "docs pack has {docs} valid workflows");
         for wf in &registry.workflows {
             assert_eq!(wf.validate(), Ok(()), "{}", wf.id);
             assert!(wf.enabled);
-            assert_eq!(wf.source, RecipeSource::Builtin);
             assert!(wf.report.fa.contains(' ') || !wf.report.fa.is_empty());
         }
     }
