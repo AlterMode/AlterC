@@ -49,6 +49,7 @@ apps/alterc-desktop/scripts/release_github.sh
 - **录音：** 点击麦克风后 dock 变为录音器。28 px 标志的指针跟随真实输入电平（`90 + (level × 2 − 1) × 50`），五根 2 px 信号条使用 60 ms 平滑采样，计时器为表格数字 `m:ss`。Swift 助手带 `--levels` 每 33 ms 向 stderr 写一行 `LV <0..1>`；读不到电平时五根条固定 4 px、指针固定 90°。方块按钮或 Esc 取消；停顿或静音结束后显示 **Transcribing…** 与 1.4 s 指针旋转。转写只填入输入框，不会自动发送。
 - **任务：** 发送后 dock 在 180 ms 内收拢为标志，再以 320 ms 弹簧飞到已保存的 `mini.position` 或所选角落，成为 48 px puck。puck 显示 18 步表盘：首个 `Step` 前刻度为空、指针旋转；之后前 `k` 个刻度变为信号色，指针停在刻度 `k`。拖动 puck 会保存并限制在工作区内。
 - **Peek、实时面板与报告：** 悬停 120 ms 或按住 250 ms 打开 280 px peek，显示最新 `Progress` 与 meta（`m:ss`，有真实步骤后为 `Step k of 18 · m:ss`）。工作时点击 puck 或 peek 文本打开 420 px 实时面板；关闭回到 puck 且任务继续，Stop 走现有取消路径。成功时圆环填充、指针以 7% 过冲落到 45°，160 ms 后自动打开报告且不抢焦点。Stopped 与 Failed 各有自己的指针/圆环状态和报告正文。报告只显示最终答案；关闭后回到最终 puck，点击重新打开，悬停显示 Done/Stopped/error。报告打开时双击最终 puck，或在最终 puck 上按 Esc，会回到 dock。
+- 本地工作流即使已配置云端密钥也会先于 provider 执行：`open appearance settings`、`dark mode`、`light mode`、设置面板 deep link 和 `open <已安装应用>` 由确定性 Runner 与真实 verifier（应用 running/frontmost、读取 appearance）检查，不折叠/不飞行，也不读取 Keychain，并在 dock 上方打开已验证报告；验证失败时显示真实错误而不是成功模板。其余文本仍交给 planner；未完成阶段见 `docs/ROADMAP.md`。
 - 失败时报告显示真实错误与权限提示。中间说明、planner 步骤和工具输出只保存在 Settings → 历史与日志 的 **显示请求日志** 后面（默认关闭）。
 
 ### 本地命令与模型
@@ -71,7 +72,7 @@ Settings → 模型 的第一行是 **Ollama (local)**，**默认关闭**：关�
 
 ### Settings
 
-从标志菜单打开（单实例，打开时隐藏宿主，关闭后恢复）。窗口 880 × 620（最小 760 × 540）：216 px 侧边栏，编号 01–07，在 01、03、05 后有线，内容列最大 640 px、内边距 32 px。七个分页：通用、模型、语音、权限、代理与 MCP、历史与日志、关于。Settings 按 `config.theme` 使用明暗 token、32 px 控件与平面表格行，不用卡片、阴影或渐变；其余宿主保持墨色。切换分页会回到顶部。更改迷你角落会清除已保存的 puck 位置。**历史与日志** 保存请求、最终回复、PLAN、每步与工具耗时；**显示请求日志** 默认关闭。权限页的 Grant 按钮直接调用 macOS TCC API 并打开对应系统设置面板；状态在回到应用时刷新，Screen Recording 需要重启 AlterC。
+从标志菜单打开（单实例，打开时隐藏宿主，关闭后恢复）。窗口 880 × 620（最小 760 × 540）：216 px 侧边栏，编号 01–08，在 01、03、05 后有线，内容列最大 640 px、内边距 32 px。八个分页：通用、模型、语音、权限、代理与 MCP、历史与日志、关于、配方。**配方（08）** 列出内置注册表和 `Application Support/AlterC/recipes` 中的 Workflow IR，可校验、确认已学习条目并移除用户文件；不上传任何内容。Settings 按 `config.theme` 使用明暗 token、32 px 控件与平面表格行，不用卡片、阴影或渐变；其余宿主保持墨色。切换分页会回到顶部。更改迷你角落会清除已保存的 puck 位置。**历史与日志** 保存请求、最终回复、PLAN、每步与工具耗时；**显示请求日志** 默认关闭。权限页的 Grant 按钮直接调用 macOS TCC API 并打开对应系统设置面板；状态在回到应用时刷新，Screen Recording 需要重启 AlterC。
 
 MCP 服务器 `alterc-mcp` 通过 stdio 运行；在 Settings → 代理与 MCP 打开前拒绝请求，不开放网络端口。
 

@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "note": "Bundled manifest only. Model weights are never included in AlterC.app; users install them explicitly from Settings. No telemetry and no automatic download.",
+  "models": [
+    {
+      "id": "blink-multilingual-64M-int8",
+      "title": "Blink Multilingual 64M int8 (optional recipe router)",
+      "purpose": "router",
+      "repo_id": "minishlab/blink-multilingual-64M-int8",
+      "revision": "6221f95907a4522e78e9e7663ec65bf86edcffa7",
+      "license": "MIT",
+      "runtime": "model2vec-rs (static embeddings; local-only feature, no ONNX/torch)",
+      "deps": ["model2vec-rs (pinned in Cargo.lock when T1 runtime lands)"],
+      "min_app_version": "0.2.8",
+      "schema_version": 1,
+      "files": [
+        {"path": "config.json", "size": 86},
+        {"path": "model.safetensors", "size": 64000088, "sha256": "728507cfe6788644c6186c18d883c3804468cd14fa317d938a596c12b34df88d"},
+        {"path": "tokenizer.json", "size": 11647800, "sha256": "ef35c27d219591f17dede1e0c14f4c5b9ccf5240faad4b1bb24bcbf51470b97d"},
+        {"path": "README.md", "size": 12387}
+      ],
+      "status": "manifest only; T1 runtime and benchmark not enabled in this build"
+    },
+    {
+      "id": "shenava-koochik",
+      "title": "Shenava Koochik v1.0",
+      "purpose": "asr",
+      "repo_id": "Reza2kn/Shenava-Koochik-v1.0-sherpa-onnx",
+      "revision": "8ec923790853cc3e516cbca048dfb8a5b10592d5",
+      "allow_patterns": ["model.onnx", "tokens.txt", "persian_itn.py", "LICENSE", "README.md"],
+      "license": "Apache-2.0",
+      "runtime": "uv run --no-project --python 3.12 --with sherpa-onnx==2.0.4 --with soundfile==0.14.0 --with numpy==2.6.0",
+      "deps": ["huggingface_hub==2.8.0", "sherpa-onnx==2.0.4", "soundfile==0.14.0", "numpy==2.6.0"],
+      "min_app_version": "0.2.7",
+      "schema_version": 1,
+      "status": "existing optional ASR; revision pinned"
+    },
+    {
+      "id": "whisper-large-v3-turbo",
+      "title": "Whisper Large v3 Turbo",
+      "purpose": "asr",
+      "repo_id": "mlx-community/whisper-large-v3-turbo-q4",
+      "revision": "660c343bbf4e52ac257f0b7d952e5388e6f93bef",
+      "allow_patterns": ["config.json", "weights.npz", "model.safetensors", "README.md", "LICENSE"],
+      "license": "MIT",
+      "runtime": "uv run --no-project --python 3.12 --with mlx-whisper==0.4.3",
+      "deps": ["huggingface_hub==2.8.0", "mlx-whisper==0.4.3"],
+      "min_app_version": "0.2.7",
+      "schema_version": 1,
+      "status": "existing optional ASR; revision pinned"
+    },
+    {
+      "id": "whisper-small",
+      "title": "Whisper Small",
+      "purpose": "asr",
+      "repo_id": "mlx-community/whisper-small-mlx",
+      "revision": "45f3915923c7a79a5a5b5a7d909d39aeb0e5630e",
+      "allow_patterns": ["config.json", "weights.npz", "model.safetensors", "tokenizer.json", "vocab.json", "merges.txt", "preprocessor_config.json", "generation_config.json", "LICENSE", "README.md"],
+      "license": "MIT",
+      "runtime": "uv run --no-project --python 3.12 --with mlx-whisper==0.4.3",
+      "deps": ["huggingface_hub==2.8.0", "mlx-whisper==0.4.3"],
+      "min_app_version": "0.2.7",
+      "schema_version": 1,
+      "status": "existing optional ASR; revision pinned"
+    },
+    {
+      "id": "nemotron-farsi",
+      "title": "Nemotron Farsi",
+      "purpose": "asr",
+      "repo_id": "mehdi-hf/nemotron-asr-streaming-farsi",
+      "revision": "b70aff58c22da79ba7139ff13af7ba58a15cbeb9",
+      "allow_patterns": ["*.json", "*.txt", "*.safetensors", "*.model", "*.py", "LICENSE", "NOTICE"],
+      "ignore_patterns": ["*.nemo", "assets/*"],
+      "license": "Repo Apache-2.0; NVIDIA base model terms",
+      "runtime": "uv run --no-project --python 3.12 --with transformers==5.27.1 --with torch==2.16.0 --with librosa==1.1.0 --with numpy==2.6.0 --with soundfile==0.14.0",
+      "deps": ["huggingface_hub==2.8.0", "transformers==5.27.1", "torch==2.16.0", "librosa==1.1.0", "numpy==2.6.0", "soundfile==0.14.0"],
+      "min_app_version": "0.2.7",
+      "schema_version": 1,
+      "status": "existing optional ASR; revision pinned"
+    },
+    {
+      "id": "tiny-ava",
+      "title": "آوا · tiny-ava v2",
+      "purpose": "tts",
+      "repo_id": "malahyari/tiny-ava",
+      "revision": "188fd27c7df8a3672f06ccc172885916256b87e6",
+      "weights_repo_id": "mehdi-hf/tiny-ava",
+      "weights_revision": "3640815e1b1b428421b48f4a4b760e678f27dd39",
+      "license": "Code Apache-2.0; weights CC BY 4.0",
+      "runtime": "uv run --no-project --python 3.12 --with onnxruntime==1.32.0 --with numpy==2.6.0",
+      "deps": ["huggingface_hub==2.8.0", "onnxruntime==1.32.0", "numpy==2.6.0"],
+      "min_app_version": "0.2.7",
+      "schema_version": 1,
+      "status": "existing optional TTS; code commit and weights revision pinned"
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "open-network-settings",
+  "source": "builtin",
+  "enabled": true,
+  "triggers": [
+    "open network settings",
+    "network settings",
+    "wi-fi settings",
+    "wifi settings",
+    "تنظیمات شبکه",
+    "تنظیمات وای فای",
+    "شبكة",
+    "إعدادات الشبكة",
+    "فتح إعدادات الشبكة",
+    "网络设置",
+    "打开网络设置"
+  ],
+  "params": {},
+  "preconditions": [
+    {
+      "predicate": "app_exists",
+      "bundle_id": "com.apple.systempreferences"
+    }
+  ],
+  "steps": [
+    {
+      "id": "run",
+      "uses": "native.open_settings",
+      "args": {
+        "pane": "network"
+      },
+      "expect": [
+        {
+          "predicate": "app_running",
+          "bundle_id": "com.apple.systempreferences"
+        }
+      ],
+      "on_fail": []
+    }
+  ],
+  "verify": [
+    {
+      "predicate": "app_running",
+      "bundle_id": "com.apple.systempreferences"
+    }
+  ],
+  "policy": {
+    "side_effect": "ui",
+    "permissions": [],
+    "timeout_ms": 8000,
+    "max_retries": 0,
+    "idempotent": true,
+    "tools": [
+      "native.open_settings"
+    ],
+    "requires_confirmation": false
+  },
+  "report": {
+    "en": "System Settings opened on Network.",
+    "fa": "تنظیمات سیستم روی «شبکه» باز شد.",
+    "ar": "فُتحت إعدادات النظام على الشبكة.",
+    "zh": "已打开系统设置的“网络”。"
+  }
+}

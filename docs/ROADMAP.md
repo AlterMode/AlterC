@@ -1,6 +1,37 @@
 # AlterC roadmap
 
-Last updated: 2026-12-29. This is a working list, not a promise of dates.
+Last updated: 2026-12-30. This is a working list, not a promise of dates.
+
+## Next (after v0.2.7) — remaining work
+
+The workflow runtime refactor started on 2026-12-30: Workflow IR, policy/outcomes, deterministic runner, file registry, T0 native fast path (`open appearance settings`, `dark mode`, `light mode`, pane deep links, app focus/open), Settings 08 Recipes, pinned optional-model manifest, revision-pinned voice downloads and the free local signing certificate. The items below are still open; none of them should be claimed as shipped until tested on the build Mac.
+
+### Workflow runtime
+- T1 optional router: add `model2vec-rs` pinned (local-only feature) and load `blink-multilingual-64M-int8` only after explicit Install; benchmark T0 fuzzy vs Blink (and `multilingual-e5-small` / Granite if needed) on a 100–200 task fa/en/ar/zh corpus; record thresholds and false-trigger rate. T0 must stay fully usable without it.
+- T2 provider slimming: LLM returns Workflow IR / single-step slot fill with a smaller tool subset, at most one repair for a broken step, prompt-cache-friendly stable prefix, lazy Keychain read with session cache, conservative speculative `open -g`. Keep existing Stop/retry/streaming/mini/report behaviour.
+- Runner extensions: real AX-first relocalization from saved selectors, AX/OCR fallback chain, read-only parallel DAG, snapshot/restore for reversible settings, learned-candidate compiler from successful T2 traces (local only, pending confirmation), `requires_confirmation` UI flow beyond the current report message.
+- Native checks: verifier predicates beyond appearance/app running/frontmost/file exists (window title, AX text, URL/shortcut result, tool installed). Add AX sidecar or `axuielement` only after measuring spawn delay and binary size.
+- Settings 08 Recipes: trigger/param editing UI, full learned confirmation, test-run in a safe bench mode, export/import with explicit user action; keep no upload/marketplace.
+- MCP: route `alterc-mcp` tool calls through the same InputEnvelope → orchestrator → policy/runner path instead of calling sidecars directly.
+- Provider/voice injection safety review and secret-redaction tests in workflow logs/reports.
+
+### Docs-derived Recipe Pack
+- Author and verify 100–200 distinct safe tasks from Apple Support / macOS User Guide as original paraphrased IR (never copy guide text or screenshots). Store only `source_url`, our summary, preconditions, verify, policy, status.
+- Run each on the build Mac with snapshot/restore and test-only data in a separate bench/profile mode; record duration, tier, verifier result, evidence, macOS/app version. Blocked right now by missing dedicated verification time, a working snapshot/restore layer for non-appearance settings, and local cert trust prompt. Current registry has 10 built-in workflows only; do not count them as the Docs Pack.
+- Calibrate T1 prototypes/confidence and regression suite from verified tasks.
+
+### Local signing / release ops
+- Local `AlterC Local Signing` certificate is imported and `bundle_macos.sh` signs with it (`--timestamp=none`, no hardened runtime); two consecutive builds produced the same designated requirement (`identifier "xyz.altermode.alterc" and certificate leaf = H"f54fa279..."`). Still open: user trust in Keychain Access (or `ALTERC_LOCAL_TRUST=1` one-time prompt), then a real TCC/Keychain persistence test across two rebuilds and confirmation that macOS accepts the self-signed leaf for TCC. Hardened runtime with self-signed cert was not tested and is off for local mode.
+- `cargo-audit` and `cargo-deny` are not installed here; run both on a machine with network before publishing. Complete `THIRD_PARTY_NOTICES.md` license bundle from `Cargo.lock`.
+- Optional model manifest is catalog data; Install/Update/Remove for the router, SHA-256 enforcement + atomic install/rollback, license/size UI in Settings and disk-space check remain to be implemented. Voice downloads are revision/dependency pinned now, but existing installs were not migrated character-for-character.
+- Bundle smoke tests with the local cert, then v0.2.8 release notes and public publish.
+
+### Existing v0.2.7 checks still open
+- Real microphone recording with `--levels` on a TCC-granted build; Apple Speech / Whisper / Shenava / Nemotron transcription and tiny-ava playback.
+- Pinyin IME composition, 7-line CJK height (236 px) and 100/125/150/200% display scale checks.
+- Real-provider Stop/Failed report test; real Ollama and real downloaded speech models.
+- Settings rows at exactly 52 px everywhere and 140 ms switch travel; short demo video (stills only today).
+- Re-grant Screen Recording / Accessibility / Microphone for the installed bundle and rerun the real-provider ServerBox snippet task.
 
 ## Done in v0.2.7 (2026-12-29)
 

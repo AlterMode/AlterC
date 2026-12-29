@@ -24,14 +24,17 @@ from pathlib import Path
 MODELS = {
     "shenava-koochik": {
         "repo": "Reza2kn/Shenava-Koochik-v1.0-sherpa-onnx",
+        "revision": "8ec923790853cc3e516cbca048dfb8a5b10592d5",
         "allow": ["model.onnx", "tokens.txt", "persian_itn.py", "LICENSE", "README.md"],
     },
     "whisper-large-v3-turbo": {
         "repo": "mlx-community/whisper-large-v3-turbo-q4",
+        "revision": "660c343bbf4e52ac257f0b7d952e5388e6f93bef",
         "allow": ["config.json", "weights.npz", "model.safetensors", "README.md", "LICENSE"],
     },
     "whisper-small": {
         "repo": "mlx-community/whisper-small-mlx",
+        "revision": "45f3915923c7a79a5a5b5a7d909d39aeb0e5630e",
         "allow": [
             "config.json",
             "weights.npz",
@@ -47,6 +50,7 @@ MODELS = {
     },
     "nemotron-farsi": {
         "repo": "mehdi-hf/nemotron-asr-streaming-farsi",
+        "revision": "b70aff58c22da79ba7139ff13af7ba58a15cbeb9",
         "allow": ["*.json", "*.txt", "*.safetensors", "*.model", "*.py", "LICENSE", "NOTICE"],
         "ignore": ["*.nemo", "assets/*"],
     },
@@ -68,6 +72,7 @@ def install(model_id: str, target: Path) -> None:
         spec = MODELS[model_id]
         snapshot_download(
             repo_id=spec["repo"],
+            revision=spec["revision"],
             local_dir=str(target),
             allow_patterns=spec["allow"],
             ignore_patterns=spec.get("ignore"),
@@ -86,7 +91,10 @@ def install_tiny_ava(target: Path) -> None:
 
     from huggingface_hub import hf_hub_download
 
-    repo_root = "https://raw.githubusercontent.com/mallahyari/tiny-ava/main/demo/assets"
+    # Pinned commits: never download weights or assets from a moving branch.
+    tiny_ava_commit = "188fd27c7df8a3672f06ccc172885916256b87e6"
+    tiny_ava_weights_revision = "3640815e1b1b428421b48f4a4b760e678f27dd39"
+    repo_root = f"https://raw.githubusercontent.com/mallahyari/tiny-ava/{tiny_ava_commit}/demo/assets"
     files = [
         ("tiny-ava-v2.onnx", f"{repo_root}/tiny-ava-v2.onnx"),
         ("g2p_encoder.onnx", f"{repo_root}/g2p/g2p_encoder.onnx"),
@@ -105,9 +113,17 @@ def install_tiny_ava(target: Path) -> None:
                     break
                 out.write(chunk)
         tmp.replace(dest)
-    config = hf_hub_download(repo_id="mehdi-hf/tiny-ava", filename="onnx/tiny-ava-v2.json")
+    config = hf_hub_download(
+        repo_id="mehdi-hf/tiny-ava",
+        filename="onnx/tiny-ava-v2.json",
+        revision=tiny_ava_weights_revision,
+    )
     (target / "tiny-ava-v2.json").write_bytes(Path(config).read_bytes())
-    license_path = hf_hub_download(repo_id="mehdi-hf/tiny-ava", filename="LICENSE")
+    license_path = hf_hub_download(
+        repo_id="mehdi-hf/tiny-ava",
+        filename="LICENSE",
+        revision=tiny_ava_weights_revision,
+    )
     (target / "LICENSE-tiny-ava-weights.txt").write_bytes(Path(license_path).read_bytes())
     (target / "SOURCE.txt").write_text(
         "tiny-ava v2 — Mehdi Allahyari (mallahyari)\n"

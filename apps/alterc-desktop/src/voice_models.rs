@@ -26,7 +26,7 @@ pub const LOCAL_MODELS: &[VoiceModelSpec] = &[
         subtitle: "Persian · offline · sherpa-onnx CTC",
         size_label: "~460 MB",
         license: "Apache-2.0",
-        transcribe_deps: &["sherpa-onnx", "soundfile", "numpy"],
+        transcribe_deps: &["sherpa-onnx==2.0.4", "soundfile==0.14.0", "numpy==2.6.0"],
     },
     VoiceModelSpec {
         id: "whisper-large-v3-turbo",
@@ -34,7 +34,7 @@ pub const LOCAL_MODELS: &[VoiceModelSpec] = &[
         subtitle: "Multilingual · Persian, Arabic, Chinese, English + 95 more · MLX 4-bit",
         size_label: "~464 MB",
         license: "MIT",
-        transcribe_deps: &["mlx-whisper"],
+        transcribe_deps: &["mlx-whisper==0.4.3"],
     },
     VoiceModelSpec {
         id: "whisper-small",
@@ -42,7 +42,7 @@ pub const LOCAL_MODELS: &[VoiceModelSpec] = &[
         subtitle: "Multilingual (Persian + English) · MLX",
         size_label: "~481 MB",
         license: "MIT",
-        transcribe_deps: &["mlx-whisper"],
+        transcribe_deps: &["mlx-whisper==0.4.3"],
     },
     VoiceModelSpec {
         id: "nemotron-farsi",
@@ -51,11 +51,11 @@ pub const LOCAL_MODELS: &[VoiceModelSpec] = &[
         size_label: "~2.5 GB",
         license: "Repo Apache-2.0; NVIDIA base terms",
         transcribe_deps: &[
-            "transformers==5.18.0",
-            "torch",
-            "librosa",
-            "numpy",
-            "soundfile",
+            "transformers==5.27.1",
+            "torch==2.16.0",
+            "librosa==1.1.0",
+            "numpy==2.6.0",
+            "soundfile==0.14.0",
         ],
     },
 ];
@@ -68,7 +68,7 @@ pub const TTS_MODELS: &[VoiceModelSpec] = &[VoiceModelSpec {
     subtitle: "Persian + English text to speech · 3 voices (Parisa, Mana, Maya)",
     size_label: "~49 MB",
     license: "Code Apache-2.0 · weights CC BY 4.0",
-    transcribe_deps: &["onnxruntime", "numpy"],
+    transcribe_deps: &["onnxruntime==1.32.0", "numpy==2.6.0"],
 }];
 
 pub fn spec(id: &str) -> Option<&'static VoiceModelSpec> {
@@ -285,7 +285,7 @@ pub async fn install_model(id: &str) -> Result<(), String> {
         dir.to_string_lossy().into_owned(),
     ];
     let model = spec(id).expect("checked above");
-    let mut deps = vec!["huggingface_hub"];
+    let mut deps = vec!["huggingface_hub==2.8.0"];
     deps.extend_from_slice(model.transcribe_deps);
     let result = run_worker(&worker, &deps, &args, 3600).await?;
     let (ok, message) = parse_worker_json(&result)?;

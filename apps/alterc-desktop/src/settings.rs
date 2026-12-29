@@ -2,7 +2,10 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use alterc_core::{AppConfig, MiniCorner, ProviderConfig, ProviderKey, ThemeMode, UiLanguage};
+use alterc_core::{
+    AppConfig, MiniCorner, ProviderConfig, ProviderKey, RecipeSource, ThemeMode, UiLanguage,
+    Workflow,
+};
 use freya::prelude::*;
 use freya::sdk::use_track_watcher;
 use serde_json::{Value, json};
@@ -11,6 +14,7 @@ use crate::config_store;
 use crate::i18n::{Lang, is_rtl, placeholder_lang, resolve, text_font, tr, ui_font};
 use crate::icons;
 use crate::mark;
+use crate::orchestrator;
 use crate::palette::{Palette, alpha, palette};
 use crate::sidecars;
 use crate::voice_models;
@@ -27,10 +31,11 @@ enum Section {
     Mcp,
     Privacy,
     About,
+    Recipes,
 }
 
 impl Section {
-    const ALL: [Section; 7] = [
+    const ALL: [Section; 8] = [
         Section::General,
         Section::Providers,
         Section::Voice,
@@ -38,6 +43,7 @@ impl Section {
         Section::Mcp,
         Section::Privacy,
         Section::About,
+        Section::Recipes,
     ];
 
     fn label(self, lang: Lang) -> &'static str {
@@ -61,8 +67,14 @@ impl Section {
                 "历史与日志",
             ),
             Section::About => tr(lang, "About", "درباره", "حول", "关于"),
+            Section::Recipes => tr(lang, "Recipes", "دستورها", "الوصفات", "配方"),
         }
     }
+}
+
+/// 1 px separators after sections 01, 03 and 05.
+fn section_has_separator(index: usize) -> bool {
+    matches!(index, 0 | 2 | 4)
 }
 
 pub fn open_settings_window(main_window_id: freya::winit::window::WindowId, _config: AppConfig) {
@@ -343,7 +355,7 @@ fn render_sidebar(
                 .on_press(move |_| section_state.set(item))
                 .child(row),
         );
-        if matches!(item, Section::General | Section::Voice | Section::Mcp) {
+        if section_has_separator(index) {
             list = list.child(
                 rect()
                     .width(Size::fill())
@@ -448,6 +460,18 @@ struct AboutSection {
     p: Palette,
     lang: Lang,
 }
+#[derive(PartialEq)]
+struct RecipesSection {
+    config: AppConfig,
+    p: Palette,
+    lang: Lang,
+}
+
+impl Component for RecipesSection {
+    fn render(&self) -> impl IntoElement {
+        recipes_section(&self.config, self.p, self.lang)
+    }
+}
 
 impl Component for AboutSection {
     fn render(&self) -> impl IntoElement {
@@ -489,6 +513,12 @@ fn section_view(section: Section, config: &AppConfig, p: Palette, lang: Lang) ->
         }
         .into_element(),
         Section::About => AboutSection { p, lang }.into_element(),
+        Section::Recipes => RecipesSection {
+            config: config.clone(),
+            p,
+            lang,
+        }
+        .into_element(),
     }
 }
 
@@ -3862,6 +3892,251 @@ fn summarize_prompt(prompt: &str) -> String {
 
 // --- About --------------------------------------------------------------------
 
+fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
+    let rtl = is_rtl(lang);
+    let align = align_for(lang);
+    let mut revision = use_state(|| 0u32);
+    let _rev = *revision.read();
+    let mut notice = use_state(|| None::<(bool, String)>);
+    let mut notice_set = notice;
+    let (registry, load_errors) = orchestrator::load_registry();
+
+    let mut list = rect().width(Size::fill()).spacing(0.);
+    for workflow in &registry.workflows {
+        let wf = workflow.clone();
+        let source = match wf.source {
+            RecipeSource::Builtin => tr(lang, "Built-in", "داخلی", "مدمج", "内置"),
+            RecipeSource::User => tr(lang, "User", "کاربر", "مستخدم", "用户"),
+            RecipeSource::Learned => tr(lang, "Learned", "یادگرفته", "متعلم", "已学习"),
+            RecipeSource::DocsPack => tr(
+                lang,
+                "Docs pack",
+                "بستهٔ مستندات",
+                "حزمة المستندات",
+                "文档包",
+            ),
+        };
+        let side = match wf.policy.side_effect {
+            alterc_core::SideEffect::ReadOnly => {
+                tr(lang, "Read only", "فقط خواندن", "قراءة فقط", "只读")
+            }
+            alterc_core::SideEffect::Ui => tr(lang, "UI", "رابط", "واجهة", "界面"),
+            alterc_core::SideEffect::System => tr(lang, "System", "سیستم", "النظام", "系统"),
+            alterc_core::SideEffect::Destructive => {
+                tr(lang, "Destructive", "تخریبی", "متلف", "破坏性")
+            }
+        };
+        let status = if wf.enabled {
+            tr(lang, "Enabled", "فعال", "مفعّل", "已启用")
+        } else {
+            tr(lang, "Disabled", "غیرفعال", "معطّل", "已停用")
+        };
+        let meta = format!(
+            "{source} · {status} · {side} · {} {} · {} {}",
+            wf.triggers.len(),
+            tr(lang, "triggers", "trigger", "محفزات", "触发词"),
+            wf.steps.len(),
+            tr(lang, "steps", "گام", "خطوات", "步骤")
+        );
+        let title = label()
+            .text(wf.id.clone())
+            .font_family("Instrument Sans")
+            .font_size(13.)
+            .line_height(20.0 / 13.0)
+            .font_weight(FontWeight::MEDIUM)
+            .color(p.text)
+            .text_align(align)
+            .width(Size::fill());
+        let meta_label = label()
+            .text(meta)
+            .font_family(ui_font(lang))
+            .font_size(12.)
+            .line_height(18.0 / 12.0)
+            .color(p.muted)
+            .text_align(align)
+            .width(Size::fill());
+        let content = rect()
+            .spacing(2.)
+            .child(title)
+            .child(meta_label)
+            .into_element();
+
+        let test_wf = wf.clone();
+        let mut test_notice = notice_set;
+        let test = action_button(
+            tr(lang, "Test", "آزمایش", "اختبار", "测试"),
+            false,
+            p,
+            move |_| match test_wf.validate() {
+                Ok(()) => test_notice.set(Some((
+                    true,
+                    format!(
+                        "{}: {} ({} triggers, {} steps)",
+                        tr(
+                            lang,
+                            "Workflow valid",
+                            "گردش‌کار معتبر است",
+                            "المسار صالح",
+                            "工作流有效"
+                        ),
+                        test_wf.id,
+                        test_wf.triggers.len(),
+                        test_wf.steps.len()
+                    ),
+                ))),
+                Err(errors) => test_notice.set(Some((false, errors.join("; ")))),
+            },
+        );
+        let mut actions: Vec<Button> = vec![test];
+        if wf.source != RecipeSource::Builtin {
+            let toggle_id = wf.id.clone();
+            let mut rev = revision;
+            let mut toggle_notice = notice_set;
+            let toggle_label = if wf.enabled {
+                tr(lang, "Disable", "غیرفعال کن", "تعطيل", "停用")
+            } else {
+                tr(lang, "Enable", "فعال کن", "تفعيل", "启用")
+            };
+            actions.push(action_button(toggle_label, false, p, move |_| {
+                let (mut reg, _) = orchestrator::load_registry();
+                if let Some(item) = reg.workflows.iter_mut().find(|item| item.id == toggle_id) {
+                    item.enabled = !item.enabled;
+                    let saved = orchestrator::save_registry(&reg);
+                    toggle_notice.set(Some(match saved {
+                        Ok(()) => (
+                            true,
+                            format!(
+                                "{}: {}",
+                                tr(lang, "Saved", "ذخیره شد", "تم الحفظ", "已保存"),
+                                toggle_id
+                            ),
+                        ),
+                        Err(err) => (false, err),
+                    }));
+                    let next = rev.read().wrapping_add(1);
+                    rev.set(next);
+                }
+            }));
+            if wf.source == RecipeSource::Learned && wf.policy.requires_confirmation {
+                let confirm_id = wf.id.clone();
+                let mut rev = revision;
+                let mut confirm_notice = notice_set;
+                actions.push(action_button(
+                    tr(lang, "Confirm", "تأیید", "تأكيد", "确认"),
+                    false,
+                    p,
+                    move |_| {
+                        let (mut reg, _) = orchestrator::load_registry();
+                        if let Some(item) =
+                            reg.workflows.iter_mut().find(|item| item.id == confirm_id)
+                        {
+                            item.policy.requires_confirmation = false;
+                            item.status = Some("confirmed".to_owned());
+                            let saved = orchestrator::save_registry(&reg);
+                            confirm_notice.set(Some(match saved {
+                                Ok(()) => (
+                                    true,
+                                    format!(
+                                        "{}: {}",
+                                        tr(lang, "Confirmed", "تأیید شد", "تم التأكيد", "已确认"),
+                                        confirm_id
+                                    ),
+                                ),
+                                Err(err) => (false, err),
+                            }));
+                            let next = rev.read().wrapping_add(1);
+                            rev.set(next);
+                        }
+                    },
+                ));
+            }
+            let delete_id = wf.id.clone();
+            let mut rev = revision;
+            let mut delete_notice = notice_set;
+            actions.push(action_button(
+                tr(lang, "Remove", "حذف", "إزالة", "移除"),
+                false,
+                p,
+                move |_| {
+                    let path = orchestrator::recipes_dir()
+                        .join(orchestrator::recipe_file_name(&delete_id));
+                    delete_notice.set(Some(match std::fs::remove_file(&path) {
+                        Ok(()) => (
+                            true,
+                            format!(
+                                "{}: {}",
+                                tr(lang, "Removed", "حذف شد", "تمت الإزالة", "已移除"),
+                                delete_id
+                            ),
+                        ),
+                        Err(err) => (false, err.to_string()),
+                    }));
+                    let next = rev.read().wrapping_add(1);
+                    rev.set(next);
+                },
+            ));
+        }
+        let row = rect()
+            .width(Size::fill())
+            .padding(Gaps::new(12., 0., 12., 0.))
+            .border(Border::new().fill(p.border).width(BorderWidth {
+                top: 0.,
+                right: 0.,
+                bottom: 1.,
+                left: 0.,
+            }))
+            .child(split_row(
+                rtl,
+                12.,
+                content,
+                action_row(rtl, 6., actions).into_element(),
+            ));
+        list = list.child(row);
+    }
+
+    let mut view = rect().spacing(8.).child(section_header(
+        tr(lang, "Recipes", "دستورها", "الوصفات", "配方"),
+        tr(
+            lang,
+            "Local workflows stored as Workflow IR. Built-in and Docs Pack recipes ship with the app; user and learned recipes live in Application Support/AlterC/recipes. Nothing is uploaded.",
+            "گردش‌کارهای محلی به‌صورت Workflow IR. دستورهای داخلی و بستهٔ مستندات همراه اپ می‌آیند؛ دستورهای کاربر و یادگرفته در Application Support/AlterC/recipes می‌مانند. چیزی آپلود نمی‌شود.",
+            "مسارات عمل محلية بصيغة Workflow IR. الوصفات المدمجة وحزمة المستندات تأتي مع التطبيق؛ وصفات المستخدم والمتعلمة في Application Support/AlterC/recipes. لا يُرفع شيء.",
+            "本地工作流以 Workflow IR 保存。内置和文档包配方随应用发布；用户和已学习配方位于 Application Support/AlterC/recipes。不会上传任何内容。",
+        ),
+        p,
+        lang,
+    ));
+    if let Some((ok, text)) = notice.read().clone() {
+        view = view.child(
+            label()
+                .text(text)
+                .font_family(font_for(lang))
+                .font_size(12.)
+                .line_height(18.0 / 12.0)
+                .color(if ok { p.text } else { p.signal })
+                .text_align(align)
+                .width(Size::fill()),
+        );
+    }
+    for err in load_errors {
+        view = view.child(
+            label()
+                .text(err)
+                .font_family("Menlo")
+                .font_size(11.)
+                .line_height(16.0 / 11.0)
+                .color(p.signal)
+                .text_align(TextAlign::Left)
+                .width(Size::fill()),
+        );
+    }
+    view.child(list)
+}
+
+fn font_for(lang: Lang) -> &'static str {
+    ui_font(lang)
+}
+
 fn about_section(p: Palette, lang: Lang) -> Rect {
     let rtl = is_rtl(lang);
     let align = align_for(lang);
@@ -3988,4 +4263,34 @@ fn about_section(p: Palette, lang: Lang) -> Rect {
             })
             .into_element(),
         )))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sidebar_has_eight_numbered_sections_and_three_separators() {
+        assert_eq!(Section::ALL.len(), 8);
+        assert_eq!(Section::ALL[7], Section::Recipes);
+        let separator_count = (0..Section::ALL.len())
+            .filter(|index| section_has_separator(*index))
+            .count();
+        assert_eq!(separator_count, 3);
+        let labels: std::collections::BTreeSet<&str> = Section::ALL
+            .iter()
+            .flat_map(|section| {
+                [Lang::En, Lang::Fa, Lang::Ar, Lang::Zh].map(|lang| section.label(lang))
+            })
+            .collect();
+        assert_eq!(labels.len(), 8 * 4);
+    }
+
+    #[test]
+    fn recipes_label_is_localized_in_four_languages() {
+        assert_eq!(Section::Recipes.label(Lang::En), "Recipes");
+        assert_eq!(Section::Recipes.label(Lang::Fa), "دستورها");
+        assert_eq!(Section::Recipes.label(Lang::Ar), "الوصفات");
+        assert_eq!(Section::Recipes.label(Lang::Zh), "配方");
+    }
 }

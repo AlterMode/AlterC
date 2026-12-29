@@ -158,7 +158,9 @@ plutil -lint "$BUNDLE/Contents/Info.plist" >/dev/null
 # Accessibility) across rebuilds; ad-hoc signatures change every build and reset
 # those grants. There is no identity on every machine, so ad-hoc stays the
 # fallback and the script prints a warning instead of failing.
+LOCAL_CN="${ALTERC_LOCAL_SIGN_CN:-AlterC Local Signing}"
 SIGN_IDENTITY="${ALTERC_SIGN_IDENTITY:-}"
+SIGN_MODE="developer"
 if [[ -z "$SIGN_IDENTITY" ]]; then
   SIGN_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Developer ID Application/{print $2; exit}')"
 fi
@@ -166,19 +168,36 @@ if [[ -z "$SIGN_IDENTITY" ]]; then
   SIGN_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Apple Development/{print $2; exit}')"
 fi
 if [[ -z "$SIGN_IDENTITY" ]]; then
-  SIGN_IDENTITY="-"
+  # Local self-signed identity for this Mac only (see local_signing.sh).
+  if [[ "${ALTERC_LOCAL_SIGN:-0}" == "1" ]] && ! security find-identity -v -p codesigning "$HOME/Library/Keychains/login.keychain-db" 2>/dev/null | grep -Fq "\"$LOCAL_CN\""; then
+    echo "error: ALTERC_LOCAL_SIGN=1 but '$LOCAL_CN' is not a valid codesigning identity; run apps/alterc-desktop/scripts/local_signing.sh first." >&2
+    exit 1
+  fi
+  if security find-identity -v -p codesigning "$HOME/Library/Keychains/login.keychain-db" 2>/dev/null | grep -Fq "\"$LOCAL_CN\""; then
+    SIGN_IDENTITY="$LOCAL_CN"
+    SIGN_MODE="local"
+  else
+    SIGN_IDENTITY="-"
+    SIGN_MODE="adhoc"
+  fi
 fi
 
-if [[ "$SIGN_IDENTITY" == "-" ]]; then
-  echo "==> Ad-hoc signing (no Developer ID / Apple Development identity found)"
+if [[ "$SIGN_MODE" == "adhoc" ]]; then
+  echo "==> Ad-hoc signing (no Developer ID / Apple Development / local identity found)"
+elif [[ "$SIGN_MODE" == "local" ]]; then
+  echo "==> Signing with local identity: $SIGN_IDENTITY (this Mac only; no notarization, no hardened runtime)"
 else
   echo "==> Signing with: $SIGN_IDENTITY"
 fi
 
 sign_one() {
   local target="$1"
-  if [[ "$SIGN_IDENTITY" == "-" ]]; then
+  if [[ "$SIGN_MODE" == "adhoc" ]]; then
     codesign --force --sign - --timestamp=none "$target" >/dev/null
+  elif [[ "$SIGN_MODE" == "local" ]]; then
+    # Self-signed local identity: no timestamp server, no notarization.
+    # Hardened runtime is intentionally off until verified with a local cert.
+    codesign --force --sign "$SIGN_IDENTITY" --timestamp=none "$target" >/dev/null
   else
     codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$target" >/dev/null
   fi
@@ -189,23 +208,31 @@ done
 sign_one "$BUNDLE/Contents/Resources/bin/alterc-system"
 sign_one "$BUNDLE/Contents/MacOS/alterc-mcp"
 sign_one "$BUNDLE/Contents/MacOS/AlterC"
-if [[ "$SIGN_IDENTITY" == "-" ]]; then
+if [[ "$SIGN_MODE" == "adhoc" ]]; then
   codesign --force --deep --sign - --timestamp=none "$BUNDLE" >/dev/null
+elif [[ "$SIGN_MODE" == "local" ]]; then
+  codesign --force --deep --sign "$SIGN_IDENTITY" --timestamp=none "$BUNDLE" >/dev/null
 else
   codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$BUNDLE" >/dev/null
 fi
 codesign --verify --deep --strict "$BUNDLE"
-if [[ "$SIGN_IDENTITY" == "-" ]]; then
+if [[ "$SIGN_MODE" == "adhoc" ]]; then
   echo "    signature ok (ad-hoc)"
   echo "    note: Screen Recording / Accessibility grants reset after each ad-hoc rebuild."
-  echo "          Set ALTERC_SIGN_IDENTITY (Developer ID or Apple Development) to keep them."
+  echo "          Run apps/alterc-desktop/scripts/local_signing.sh once (free, this Mac only),"
+  echo "          or set ALTERC_SIGN_IDENTITY, to keep TCC/Keychain grants across rebuilds."
+elif [[ "$SIGN_MODE" == "local" ]]; then
+  echo "    signature ok (local: $SIGN_IDENTITY)"
+  echo "    note: this identity is trusted only on this Mac; public distribution still needs Developer ID + notarization."
 else
   echo "    signature ok ($SIGN_IDENTITY)"
 fi
+echo "    designated requirement:"
+codesign -d -r- "$BUNDLE" 2>&1 | grep -E "^designated|^# designated" | sed 's/^/      /' || true
 
 if [[ -n "${ALTERC_NOTARY_PROFILE:-}" ]]; then
-  if [[ "$SIGN_IDENTITY" == "-" ]]; then
-    echo "error: ALTERC_NOTARY_PROFILE is set but the app is ad-hoc signed; notarization needs a Developer ID identity." >&2
+  if [[ "$SIGN_MODE" != "developer" ]]; then
+    echo "error: ALTERC_NOTARY_PROFILE is set but the app is ad-hoc/local signed; notarization needs a Developer ID identity." >&2
     exit 1
   fi
   echo "==> Notarizing with keychain profile: $ALTERC_NOTARY_PROFILE"

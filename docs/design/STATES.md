@@ -70,7 +70,7 @@ The mark menu (`Pick Region`, `Settings`) sits above the dock idle state; Esc, a
 | Final puck | hover/click | 260 ms | Final peek / Report | Done: "Done" + final time (+ "Step k of 18 · m:ss" when k ≥ 1); Stopped: "Stopped"; Failed: "Stopped — error", ring alpha 40%, needle 135°; click reopens same report |
 | Any working puck | drag | live | New position | Position saved as `mini.position`; clamped to work area; changing Mini mode corner clears saved position |
 
-The state machine lives in `main.rs`. `agent.rs` and the planner protocol are not changed by this pass: the UI consumes the existing `Progress`, `Plan`, `Step`, `ToolStarted`, `ToolFinished`, `AssistantText`, `Finished`, `Failed` and `Stopped` events.
+The state machine lives in `main.rs`. The deterministic runner (`crates/core/src/runner.rs`) emits `RunEvent`s and a `TaskOutcome` (`verified_success | partial | failed | cancelled | needs_confirmation`); local T0 runs use the local report path above and keep the Step/Plan/Tool/Workflow evidence lines in Settings → History & logs. `agent.rs` and the planner protocol are not changed by this pass: async LLM work still consumes the existing `Progress`, `Plan`, `Step`, `ToolStarted`, `ToolFinished`, `AssistantText`, `Finished`, `Failed` and `Stopped` events.
 
 ## Peek meta layers
 
@@ -88,7 +88,7 @@ Digits are Latin, tabular and bidi-isolated. No percentage and no synthetic prog
 - The report body is only the final human-readable answer (`report_text`): a `Finished` summary, the `Stopped.` line, or the real error text. Interim narration, `Plan`, `Step`, tool output and logs are never drawn in the floating host. They are stored in `history.json`; Settings → History & logs shows them only when **Show request logs** is on.
 - Report card: 420 px wide, max 420 px high, internal scrolling when longer, 12 px edge fades, no scrollbar. Header "Report" + close. Footer "Close" button. No Activity toggle, planner step, tool call or log.
 - A task with a puck opens and closes the report from the same puck anchor, never by jumping to the top of the screen. If the puck is near a screen edge, the report is edge-aligned to the puck on the nearest side and clamped to the work area.
-- Local commands (`help`, `about`, `scan <app>`, `open <url>`, `recipe list`, `recipe <name>`, `mode <…>`) without a planner open a 420 px report card anchored at the horizontal centre of the dock at the top, with no flight and no puck. `mode` / unknown input keeps the existing v0.2.6 behaviour.
+- Local commands (`help`, `about`, `scan <app>`, `open <url>`, `recipe list`, `recipe <name>`, `mode <…>`) and deterministic T0 workflows (`open appearance settings`, `dark mode`, `light mode`, pane deep links, open/focus installed apps) open a 420 px report card anchored at the horizontal centre of the dock at the top, with no flight and no puck. This happens even when a provider is ready, before any Keychain or network call. A successful T0 report comes from the workflow template only after the verifier (app frontmost/running, appearance setting) passes; a failed step or verify shows the real error and never the success template. Ambiguous local matches do not run: without a provider the report asks for confirmation, with a provider the prompt escalates to T2. `mode` / unknown input keeps the existing v0.2.6 behaviour.
 - TTS: when enabled and installed, the finished report is read with `afplay` independently of whether the report card is open.
 
 ## Recording, VU and transcribing
@@ -121,7 +121,7 @@ Digits are Latin, tabular and bidi-isolated. No percentage and no synthetic prog
 
 ## Settings states
 
-- Seven sections with the existing names: `01 General`, `02 Models`, `03 Voice`, `04 Permissions`, `05 Agents & MCP`, `06 History & logs`, `07 About`. No new sections.
+- Eight sections: `01 General`, `02 Models`, `03 Voice`, `04 Permissions`, `05 Agents & MCP`, `06 History & logs`, `07 About`, `08 Recipes`. Recipes lists Workflow IR entries (built-in / user / learned / docs pack), validates with Test, enables/disables or confirms learned entries and removes user files; nothing is uploaded.
 - Window 880 × 620, min 760 × 540; sidebar 216 px; content max 640 px with 32 px padding. Switching sections resets scroll to the top. No cards/shadows/gradients/hero headers; data is in table-like rows with 52 px height and hairlines.
 - Controls: switches 34 × 20 with a 16 px knob and 140 ms travel; inputs/segmented buttons 32 px; focus border 2 px signal with no glow; hover 140 ms; primary/secondary button styles as in `TOKENS.md`.
 - Destructive actions (`Clear history`, `Remove model`, `Remove key`, etc.) use a secondary button. First click arms it and the label becomes `Sure? {label}` (Persian: `مطمئنی؟ {label}`); second click executes; outside click, Esc or 3 s without action disarms. No modal confirmation.
@@ -132,6 +132,7 @@ Digits are Latin, tabular and bidi-isolated. No percentage and no synthetic prog
 - Agents & MCP: Enable is off by default; copyable `mcpServers` snippet; no listening port.
 - History & logs: two switch rows, `Save local history` and `Show request logs` (off by default); explicit note that the floating panel shows only the final report; count + data path; Clear history with in-place arming; the request list is shown only when both history saving and Show request logs are on. Log blocks are LTR monospace with bidi isolation.
 - About: mark 64 px + AlterC + version + existing About lines.
+- Recipes (08): flat table of local workflows from the built-in registry and `Application Support/AlterC/recipes`; id, source, enabled state, side effect, trigger/step counts; Test validates the IR; non-built-ins can be toggled, confirmed (learned) or removed. Trigger/param editing and a real test-run mode remain open (see `docs/ROADMAP.md`).
 
 ## v0.2.6 behaviour that must keep working
 

@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "id": "open-microphone-settings",
+  "source": "builtin",
+  "enabled": true,
+  "triggers": [
+    "open microphone settings",
+    "microphone privacy",
+    "system settings microphone",
+    "تنظیمات میکروفون",
+    "حریم خصوصی میکروفون",
+    "الميكروفون",
+    "إعدادات الميكروفون",
+    "麦克风设置",
+    "打开麦克风设置"
+  ],
+  "params": {},
+  "preconditions": [
+    {
+      "predicate": "app_exists",
+      "bundle_id": "com.apple.systempreferences"
+    }
+  ],
+  "steps": [
+    {
+      "id": "run",
+      "uses": "native.open_settings",
+      "args": {
+        "pane": "microphone"
+      },
+      "expect": [
+        {
+          "predicate": "app_running",
+          "bundle_id": "com.apple.systempreferences"
+        }
+      ],
+      "on_fail": []
+    }
+  ],
+  "verify": [
+    {
+      "predicate": "app_running",
+      "bundle_id": "com.apple.systempreferences"
+    }
+  ],
+  "policy": {
+    "side_effect": "ui",
+    "permissions": [],
+    "timeout_ms": 8000,
+    "max_retries": 0,
+    "idempotent": true,
+    "tools": [
+      "native.open_settings"
+    ],
+    "requires_confirmation": false
+  },
+  "report": {
+    "en": "System Settings opened on Microphone privacy.",
+    "fa": "تنظیمات سیستم روی «حریم خصوصی میکروفون» باز شد.",
+    "ar": "فُتحت إعدادات النظام على خصوصية الميكروفون.",
+    "zh": "已打开系统设置的“麦克风”隐私页。"
+  }
+}

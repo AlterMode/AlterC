@@ -1,0 +1,15 @@
+# AlterC 0.2.8 (draft, not published)
+
+This build starts the local-first workflow runtime refactor on top of 0.2.7. It is not published; the release checklist in `docs/RELEASING.md` still has open items.
+
+## What is in this draft
+
+- Workflow IR and validation in `crates/core` (`workflow.rs`, `policy.rs`, `intent.rs`, `slot.rs`), deterministic runner (`runner.rs`) with bounded retries, fallback, structured `TaskOutcome` and explicit verifier predicates. `TaskOutcome` can be `verified_success`, `partial`, `failed`, `cancelled` or `needs_confirmation`; no success is shown when verification fails.
+- File-backed recipe registry with ten built-in workflows (appearance, privacy, microphone, accessibility, network, sound, keyboard, display settings panes; light and dark appearance). T0 routing is normalized for Persian/Arabic/Persian digits and runs before any provider/Keychain/network call even when a cloud planner is configured. Local reports stay on the dock path and show only the verified template or real error.
+- Settings section `08 Recipes`: lists built-in/user/learned/docs pack workflows, Test validates the IR, non-built-ins can be toggled, learned entries confirmed and user files removed. Trigger/param editing and bench mode are not done yet.
+- Free local signing for this Mac: `scripts/local_signing.sh` and `bundle_macos.sh` identity order; local signing uses `--timestamp=none`, skips notarization/hardened runtime and prints the designated requirement. Two debug builds gave the same requirement. Trust in Keychain Access was not approved here, so TCC/Keychain persistence across rebuilds still needs a manual check.
+- Optional model catalog data in `assets/models.json` with pinned Hugging Face revisions, router SHA-256 and exact `uv` dependency versions; `voice_worker.py` now pins every download revision and tiny-ava uses a commit, not `main`. The model2vec router runtime, T1 benchmark, 100–200 task Docs Pack, T2 planner slimming and MCP routing are still open.
+
+## Not included yet
+
+T1 optional router, Docs Pack, provider slimming, learned-recipe compiler, snapshot/restore, AX relocalization, Settings recipe editing, cargo-audit/deny run and complete license bundle. Do not publish this draft as a verified workflow-runtime release until the items in `docs/ROADMAP.md` are closed.

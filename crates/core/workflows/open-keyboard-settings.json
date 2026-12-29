@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "id": "open-keyboard-settings",
+  "source": "builtin",
+  "enabled": true,
+  "triggers": [
+    "open keyboard settings",
+    "keyboard settings",
+    "تنظیمات کیبورد",
+    "تنظیمات صفحه کلید",
+    "لوحة المفاتيح",
+    "إعدادات لوحة المفاتيح",
+    "键盘设置",
+    "打开键盘设置"
+  ],
+  "params": {},
+  "preconditions": [
+    {
+      "predicate": "app_exists",
+      "bundle_id": "com.apple.systempreferences"
+    }
+  ],
+  "steps": [
+    {
+      "id": "run",
+      "uses": "native.open_settings",
+      "args": {
+        "pane": "keyboard"
+      },
+      "expect": [
+        {
+          "predicate": "app_running",
+          "bundle_id": "com.apple.systempreferences"
+        }
+      ],
+      "on_fail": []
+    }
+  ],
+  "verify": [
+    {
+      "predicate": "app_running",
+      "bundle_id": "com.apple.systempreferences"
+    }
+  ],
+  "policy": {
+    "side_effect": "ui",
+    "permissions": [],
+    "timeout_ms": 8000,
+    "max_retries": 0,
+    "idempotent": true,
+    "tools": [
+      "native.open_settings"
+    ],
+    "requires_confirmation": false
+  },
+  "report": {
+    "en": "System Settings opened on Keyboard.",
+    "fa": "تنظیمات سیستم روی «صفحه‌کلید» باز شد.",
+    "ar": "فُتحت إعدادات النظام على لوحة المفاتيح.",
+    "zh": "已打开系统设置的“键盘”。"
+  }
+}

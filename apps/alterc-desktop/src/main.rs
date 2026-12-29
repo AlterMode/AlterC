@@ -8,6 +8,8 @@ mod i18n;
 mod icons;
 mod mark;
 mod motion;
+mod native;
+mod orchestrator;
 mod palette;
 mod settings;
 mod sidecars;
@@ -19,8 +21,9 @@ use std::time::{Duration, Instant};
 
 use agent::{AgentEvent, ProviderRuntime};
 use alterc_core::{
-    Command, MiniCorner, MiniPosition, ProviderConfig, TextDirection, about_lines, find_recipe,
-    help_lines, normalize_open_target, parse_command, recipe_lines, recipe_list_lines, summarize,
+    Command, MiniCorner, MiniPosition, OutcomeStatus, ProviderConfig, RunEvent, TaskOutcome,
+    TextDirection, Tier, Workflow, about_lines, find_recipe, help_lines, normalize_open_target,
+    parse_command, recipe_lines, recipe_list_lines, summarize,
 };
 use freya::prelude::*;
 use freya::sdk::use_track_watcher;
@@ -131,6 +134,8 @@ enum LogEntry {
         duration_ms: Option<u64>,
         result: Option<(bool, Vec<String>)>,
     },
+    /// Workflow IR step, verification or evidence line (log-only).
+    Workflow(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -911,18 +916,11 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
     let target = config.planner_target();
     let provider_ready = target.is_some();
 
-    // With a ready planner, every prompt goes to the model so natural language
-    // ("open digikala and find adidas shoes") is never hijacked by a local parser.
-    if !provider_ready {
-        let local = parse_command(&prompt);
-        if matches!(
-            local,
-            Command::Help
-                | Command::About
-                | Command::Recipe { .. }
-                | Command::Open { .. }
-                | Command::Scan { .. }
-        ) {
+    // Local-first: deterministic T0 workflows and legacy local commands run
+    // before any provider is consulted, so they never touch Keychain or the
+    // network. Only unmatched prompts reach the optional planner below.
+    match orchestrator::route_local(&prompt, provider_ready) {
+        orchestrator::LocalRoute::Legacy(_) => {
             handles.command.set(String::new());
             handles.overlay.set(Overlay::None);
             handles.closing.set(None);
@@ -931,6 +929,41 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
             kick(handles);
             return;
         }
+        orchestrator::LocalRoute::Workflow { workflow, params } => {
+            handles.command.set(String::new());
+            handles.overlay.set(Overlay::None);
+            handles.closing.set(None);
+            handles.notice.set(None);
+            start_local_workflow(prompt, *workflow, params, handles, lang, config);
+            return;
+        }
+        orchestrator::LocalRoute::NeedsConfirmation { candidates } => {
+            handles.command.set(String::new());
+            handles.overlay.set(Overlay::None);
+            handles.closing.set(None);
+            handles.notice.set(None);
+            let names = candidates.join(", ");
+            let message = match ui_lang {
+                Lang::Fa => format!(
+                    "چند گردش‌کار با این ورودی تطبیق داشت ({names}). دقیق‌تر بگو کدام را می‌خواهی؛ چیزی اجرا نشد."
+                ),
+                Lang::Ar => format!(
+                    "طابقت عدة مسارات عمل هذا الإدخال ({names}). وضّح أكثر أيها تريد؛ لم يُنفَّذ شيء."
+                ),
+                Lang::Zh => {
+                    format!("此输入匹配到多个工作流（{names}）。请说明要哪一个；没有执行任何操作。")
+                }
+                Lang::En => format!(
+                    "More than one workflow matched ({names}). Say which one you mean; nothing was run."
+                ),
+            };
+            show_local_message(prompt, message, handles);
+            return;
+        }
+        orchestrator::LocalRoute::None => {}
+    }
+
+    if !provider_ready {
         let provider = config.active_provider().cloned();
         let text = match provider {
             None => tr(
@@ -1330,6 +1363,7 @@ fn entries_to_history_lines(entries: &[LogEntry]) -> Vec<String> {
                 };
                 lines.push(format!("TOOL {name} {args} -> {state}"));
             }
+            LogEntry::Workflow(text) => lines.push(text.clone()),
         }
     }
     lines
@@ -1378,6 +1412,165 @@ fn show_local_report(mut handles: Handles) {
         handles.final_peek_ready.set(false);
         kick(handles);
     }
+}
+
+fn show_local_message(prompt: String, message: String, mut handles: Handles) {
+    {
+        let mut entries = handles.entries.write();
+        entries.clear();
+        entries.push(LogEntry::User(prompt));
+        entries.push(LogEntry::Assistant(message));
+    }
+    handles.outcome.set(Outcome::None);
+    handles.outcome_at.set(None);
+    handles.task_started.set(None);
+    handles.closing.set(None);
+    handles.notice.set(None);
+    handles.running.set(false);
+    show_local_report(handles);
+}
+
+/// Run a deterministic T0 workflow on the local command path: the host stays
+/// in dock, no collapse/flight/puck, and the verified report opens above it.
+fn start_local_workflow(
+    prompt: String,
+    workflow: Workflow,
+    params: std::collections::BTreeMap<String, String>,
+    mut handles: Handles,
+    lang: Lang,
+    _config: alterc_core::AppConfig,
+) {
+    {
+        let mut entries = handles.entries.write();
+        entries.clear();
+        entries.push(LogEntry::User(prompt.clone()));
+    }
+    let now = Instant::now();
+    handles.overlay.set(Overlay::None);
+    handles.closing.set(None);
+    handles.notice.set(None);
+    handles.final_peek_ready.set(false);
+    handles.outcome.set(Outcome::None);
+    handles.outcome_at.set(None);
+    handles.task_started.set(Some(now));
+    let cancel_flag = Arc::new(AtomicBool::new(false));
+    handles.cancel.set(cancel_flag);
+    handles.running.set(true);
+    kick(handles);
+
+    let mut entries = handles.entries;
+    let mut running = handles.running;
+    let mut overlay = handles.overlay;
+    let mut closing = handles.closing;
+    let mut notice = handles.notice;
+    let mut final_peek = handles.final_peek_ready;
+    let mut kick_state = handles.kick;
+    let lang_code = match lang {
+        Lang::Fa => "fa",
+        Lang::Ar => "ar",
+        Lang::Zh => "zh",
+        Lang::En => "en",
+    };
+    spawn_in_window(async move {
+        let workflow_id = workflow.id.clone();
+        let joined = tokio::task::spawn_blocking(move || {
+            orchestrator::run_local(&workflow, &params, lang_code)
+        })
+        .await;
+        let (outcome, events) = match joined {
+            Ok(pair) => pair,
+            Err(err) => (
+                TaskOutcome {
+                    workflow_id: workflow_id.clone(),
+                    status: OutcomeStatus::Failed,
+                    tier: Tier::T0,
+                    report: format!("Local workflow task failed: {err}"),
+                    changes: Vec::new(),
+                    evidence: Vec::new(),
+                    duration_ms: 0,
+                    token_estimate: 0,
+                    retries: 0,
+                    fallbacks: 0,
+                },
+                Vec::<RunEvent>::new(),
+            ),
+        };
+        {
+            let mut list = entries.write();
+            list.push(LogEntry::Workflow(format!(
+                "WORKFLOW {} tier={:?} status={:?} duration_ms={} token_estimate={} retries={} fallbacks={}",
+                outcome.workflow_id,
+                outcome.tier,
+                outcome.status,
+                outcome.duration_ms,
+                outcome.token_estimate,
+                outcome.retries,
+                outcome.fallbacks
+            )));
+            for event in &events {
+                match event {
+                    RunEvent::Progress { text } => {
+                        list.push(LogEntry::Workflow(format!("PROGRESS {text}")));
+                    }
+                    RunEvent::StepStarted {
+                        step,
+                        total,
+                        id,
+                        uses,
+                    } => {
+                        list.push(LogEntry::Workflow(format!(
+                            "STEP_START {step}/{total} {id} uses={uses}"
+                        )));
+                    }
+                    RunEvent::StepFinished {
+                        step,
+                        id,
+                        ok,
+                        detail,
+                    } => {
+                        list.push(LogEntry::Workflow(format!(
+                            "STEP_FINISH {step} {id} ok={ok} {detail}"
+                        )));
+                    }
+                    RunEvent::Verify {
+                        predicate,
+                        ok,
+                        detail,
+                    } => {
+                        list.push(LogEntry::Workflow(format!(
+                            "VERIFY {predicate} ok={ok} {detail}"
+                        )));
+                    }
+                }
+            }
+            for evidence in &outcome.evidence {
+                list.push(LogEntry::Workflow(format!(
+                    "EVIDENCE {} ok={} {}",
+                    evidence.check, evidence.ok, evidence.detail
+                )));
+            }
+            for change in &outcome.changes {
+                list.push(LogEntry::Workflow(format!(
+                    "CHANGE {} {:?} -> {:?}",
+                    change.target, change.from, change.to
+                )));
+            }
+            list.push(LogEntry::Assistant(outcome.report.clone()));
+        }
+        running.set(false);
+        overlay.set(Overlay::None);
+        closing.set(None);
+        notice.set(None);
+        final_peek.set(false);
+        overlay.set(Overlay::Report {
+            opened: Instant::now(),
+            from_dock: true,
+        });
+        kick_state.read().notify_one();
+        let lines = entries_to_history_lines(&entries.read());
+        let summary = summarize(&outcome.report, 160);
+        config_store::append_history(&prompt, &summary, lines, outcome.duration_ms);
+    });
 }
 
 fn run_local_command(prompt: String, mut handles: Handles, ui_lang: Lang) {

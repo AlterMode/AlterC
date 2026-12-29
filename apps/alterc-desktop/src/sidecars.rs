@@ -314,8 +314,20 @@ pub fn open_settings_pane(pane: &str) -> Result<(), String> {
         "microphone" | "mic" => open_system_settings("Privacy_Microphone"),
         "speech" | "speech_recognition" => open_system_settings("Privacy_SpeechRecognition"),
         "privacy" => open_url("x-apple.systempreferences:com.apple.preference.security?Privacy"),
+        // macOS 13+ System Settings extension identifiers. Opening a pane is
+        // reversible and verified by the caller through System Settings running.
+        "network" | "wifi" | "wi_fi" => {
+            open_url("x-apple.systempreferences:com.apple.Network-Settings.extension")
+        }
+        "sound" | "audio" => {
+            open_url("x-apple.systempreferences:com.apple.Sound-Settings.extension")
+        }
+        "keyboard" => open_url("x-apple.systempreferences:com.apple.Keyboard-Settings.extension"),
+        "displays" | "display" => {
+            open_url("x-apple.systempreferences:com.apple.Displays-Settings.extension")
+        }
         other => Err(format!(
-            "Unknown settings pane `{other}`. Use appearance, screen_recording, accessibility, microphone, speech or privacy."
+            "Unknown settings pane `{other}`. Use appearance, privacy, microphone, accessibility, speech, network, sound, keyboard or displays."
         )),
     }
 }

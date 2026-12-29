@@ -1,0 +1,76 @@
+# Releasing AlterC
+
+This checklist is for the person building the macOS bundle. It records the steps we actually run, plus the checks that still need a machine with the right permissions.
+
+## 1. Before building
+
+```bash
+cargo fmt --all -- --check
+cargo test --workspace
+```
+
+The optional local identity is created once per Mac:
+
+```bash
+apps/alterc-desktop/scripts/local_signing.sh
+```
+
+The script puts a self-signed certificate `AlterC Local Signing` and its private key in the login keychain. The key never enters the repo or the bundle. `codesign` can sign with the identity immediately; for Gatekeeper trust, open Keychain Access → login → Certificates → `AlterC Local Signing` → Trust → Always Trust (Code Signing), or run `ALTERC_LOCAL_TRUST=1 apps/alterc-desktop/scripts/local_signing.sh` and approve the one-time macOS prompt.
+
+`bundle_macos.sh` picks identities in this order: `ALTERC_SIGN_IDENTITY`, `Developer ID Application`, `Apple Development`, the local `AlterC Local Signing` identity, otherwise ad-hoc. Local signing uses `--timestamp=none`, skips hardened runtime and never notarizes; only public distribution needs a paid Developer ID and notarization. Two builds in a row keep the same designated requirement:
+
+```
+designated => identifier "xyz.altermode.alterc" and certificate leaf = H"<certificate hash>"
+```
+
+Keep the app at one fixed path (for example `/Applications/AlterC.app`); moving it to a second copy makes macOS treat it as another app. After switching from ad-hoc, Keychain may ask once for old API keys: choose Always Allow, or re-enter the key from Settings → Models.
+
+## 2. Audit, licenses and bundle size
+
+`cargo-audit` and `cargo-deny` are not installed on the current build Mac. Install them once and keep the reports local:
+
+```bash
+cargo install cargo-audit cargo-deny --locked
+cargo audit
+cargo deny check licenses bans advisories
+```
+
+Generate the third-party license bundle from `Cargo.lock` before any public binary release and update `THIRD_PARTY_NOTICES.md`. The current file still calls this a TODO; do not describe it as complete.
+
+Check that no new model weight entered the app:
+
+```bash
+du -sh dist/AlterC.app dist/AlterC-0.2.8-macos-arm64.zip dist/AlterC-0.2.8-macos-arm64.dmg
+find dist/AlterC.app -type f -size +6M -print
+```
+
+The only files expected above 6 MB are `Contents/MacOS/AlterC` and `Contents/MacOS/alterc-mcp` (plus nothing under `Resources/models` except the 5.2 MB Rocuronium detector already handled by `install.sh`). Optional models stay under `~/Library/Application Support/AlterC/models/<id>`.
+
+`apps/alterc-desktop/assets/models.json` is the manifest for optional models: pinned Hugging Face revisions, allowed files, SHA-256 for the router model files that have published LFS digests, licenses and exact `uv` dependency versions. The Blink multilingual router entry is manifest-only; this build does not include the `model2vec-rs` runtime yet, so T1 routing and its benchmark are still open.
+
+## 3. Build and sign
+
+```bash
+apps/alterc-desktop/scripts/bundle_macos.sh
+open dist/AlterC.app
+codesign --verify --deep --strict dist/AlterC.app
+codesign -d -r- dist/AlterC.app
+```
+
+Run two builds in a row and compare the designated requirement. The local certificate must not be exported to another Mac; public distribution still needs `ALTERC_SIGN_IDENTITY` and `ALTERC_NOTARY_PROFILE`.
+
+## 4. Functional checks before publishing
+
+- T0 without a provider: `open appearance settings`, `dark mode`, `light mode`, `open privacy settings`, and app open/focus commands should finish from the dock with the report above it and no network or Keychain call.
+- T0 with a real provider configured still runs those commands locally; unmatched text still goes through the existing BYOK planner.
+- Failure paths: deny Automation to System Events and run `dark mode`; appearance must remain unchanged and the report must show the real error. Confirm no success text appears when verification fails.
+- Voice with `--levels`, optional model install/remove, TCC regrant after installing, and the real provider task from `docs/CHECKLIST-v0.2.md`.
+- `Settings → Recipes` shows 08 in the sidebar, loads built-ins, validates a workflow with Test, and writes user recipes under `Application Support/AlterC/recipes` only when changed.
+
+## 5. Publish
+
+```bash
+RELEASE_NOTES="$(cat docs/RELEASE-v0.2.8.md)" apps/alterc-desktop/scripts/release_github.sh
+```
+
+Only publish after the checks above and after updating the version-specific notes. Release assets are the DMG and ZIP created by `bundle_macos.sh`.

@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "set-appearance-dark",
+  "source": "builtin",
+  "enabled": true,
+  "triggers": [
+    "dark mode",
+    "switch to dark mode",
+    "set dark mode",
+    "dark appearance",
+    "حالت تیره",
+    "دارک مود",
+    "حالت شب",
+    "الوضع الداكن",
+    "الوضع الليلي",
+    "深色模式",
+    "切换到深色模式"
+  ],
+  "params": {},
+  "preconditions": [
+    {
+      "predicate": "app_exists",
+      "bundle_id": "com.apple.systempreferences"
+    }
+  ],
+  "steps": [
+    {
+      "id": "run",
+      "uses": "native.set_appearance",
+      "args": {
+        "mode": "dark"
+      },
+      "expect": [
+        {
+          "predicate": "setting_equals",
+          "key": "appearance",
+          "value": "dark"
+        }
+      ],
+      "on_fail": [
+        {
+          "kind": "fallback",
+          "uses": "native.open_settings",
+          "args": {
+            "pane": "appearance"
+          }
+        }
+      ]
+    }
+  ],
+  "verify": [
+    {
+      "predicate": "setting_equals",
+      "key": "appearance",
+      "value": "dark"
+    }
+  ],
+  "policy": {
+    "side_effect": "system",
+    "permissions": [
+      "automation"
+    ],
+    "timeout_ms": 8000,
+    "max_retries": 0,
+    "idempotent": true,
+    "tools": [
+      "native.set_appearance",
+      "native.open_settings"
+    ],
+    "requires_confirmation": false
+  },
+  "report": {
+    "en": "macOS appearance set to dark and verified.",
+    "fa": "ظاهر مک روی حالت تیره تنظیم و بررسی شد.",
+    "ar": "تم ضبط مظهر macOS على الداكن وتم التحقق منه.",
+    "zh": "已切换到深色外观并验证。"
+  },
+  "source_url": "https://support.apple.com/guide/mac-help/change-appearance-settings-mchlp1225/mac"
+}

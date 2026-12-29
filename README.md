@@ -53,7 +53,7 @@ ALTERC_SIGN_IDENTITY="Developer ID Application: Name (TEAMID)" \
   apps/alterc-desktop/scripts/bundle_macos.sh
 ```
 
-With `ALTERC_NOTARY_PROFILE` (a `xcrun notarytool store-credentials` profile) the script submits the app, waits, staples the ticket, and validates it before writing the zip and DMG. This repository's published preview builds are still ad-hoc signed because no Developer ID identity is installed on the build Mac; an ad-hoc rebuild changes the CDHash and macOS asks for Screen Recording / Accessibility again.
+With `ALTERC_NOTARY_PROFILE` (a `xcrun notarytool store-credentials` profile) the script submits the app, waits, staples the ticket, and validates it before writing the zip and DMG. On a Mac without any Apple identity, `apps/alterc-desktop/scripts/local_signing.sh` creates a self-signed `AlterC Local Signing` certificate in the login keychain; `bundle_macos.sh` then signs with it (`--timestamp=none`, no notarization) so rebuilds keep one designated requirement. This identity works only on that Mac; public distribution still needs a paid Developer ID and notarization. See `docs/RELEASING.md`.
 
 ## Using AlterC v0.2.7
 
@@ -67,11 +67,16 @@ With `ALTERC_NOTARY_PROFILE` (a `xcrun notarytool store-credentials` profile) th
 - **Tasks:** sending a planner prompt collapses the dock into the mark in 180 ms, then flies it to the saved `mini.position` or the chosen corner as a 48 px puck with a 320 ms spring. The puck shows the 18-step dial: empty ticks and an orbiting needle until the first `Step`, then `k` signal ticks and a needle on tick `k`. Drag the puck to move it; the position is saved and clamped to the work area.
 - **Peek, live panel and report:** hover 120 ms or hold 250 ms opens the 280 px peek with the latest `Progress` status and meta layers (`m:ss`, then `Step k of 18 · m:ss` when real steps exist). Click the puck or peek text while working to open the 420 px live panel; close returns to the puck while work continues, Stop cancels. Success fills the ring, snaps the needle to 45° with a 7% overshoot and opens the report automatically after 160 ms without taking focus. Stopped and failed tasks use their own needle/ring states and report bodies. The report shows only the final answer. Closing it returns to the final puck; clicking the puck reopens it; hovering shows Done/Stopped/error. Double-clicking the final puck while the report is open, or pressing Esc on the final puck, returns to the dock.
 - **Safety valve for the brief:** the original living-dial brief had no path from the final puck back to a fresh dock. The Esc/double-click return is the only addition; every other puck click stays on the report.
+- Local workflows run before the provider even when a cloud key is configured: `open appearance settings`, `dark mode`, `light mode`, pane deep links and `open <installed app>` use deterministic Runner checks (app running/frontmost, appearance reader) and open a verified report above the dock without collapse/flight or a Keychain read. If verification fails, the real error is shown instead of the success template. Unmatched text still goes to the planner; see `docs/ROADMAP.md` for which runtime phases are still open.
 - If a request fails, the report shows the real error instead of an interim plan, and failed UI tools include a permission hint. Interim narration, planner steps and tool output live only in Settings → History & logs behind **Show request logs** (off by default).
 
 ### Deterministic commands (no model needed)
 
-`help`, `about`, `scan <app>` (default Finder), `open <url>`, `recipe list`, `recipe <name>`, and `mode <keys|voice|recipe|agents>` run locally through the sidecars or built-in content. When a planner provider is configured (cloud key or enabled Ollama model), every prompt goes to the planner; local parsing is the no-planner fallback.
+`help`, `about`, `scan <app>` (default Finder), `open <url>`, `recipe list`, `recipe <name>`, and `mode <keys|voice|recipe|agents>` run locally through the sidecars or built-in content. These local commands and the T0 workflows above run first even when a planner is configured; unmatched text goes to the planner.
+
+### Optional workflow models (manifest only)
+
+`apps/alterc-desktop/assets/models.json` pins optional model revisions, licenses, dependencies and the SHA-256 of the router model files. The Blink multilingual router (`minishlab/blink-multilingual-64M-int8`, 64 MB int8 + 11.6 MB tokenizer, MIT) is catalog data only in this draft; its `model2vec-rs` runtime, Install UI and benchmark are still open. Voice downloads from `scripts/voice_worker.py` are pinned to fixed Hugging Face revisions and exact `uv` versions now. Nothing is downloaded on first launch.
 
 ### Models: Ollama is opt-in, cloud providers need keys
 
@@ -113,7 +118,7 @@ Cloud providers follow: each provider is listed by name with an **Add** button. 
 
 ### Settings window
 
-Opened from the mark menu (single instance; the host hides while Settings is open and returns on close). The window is 880 × 620 (minimum 760 × 540): a 216 px sidebar numbered 01–07 with separators after 01, 03 and 05, and a content column capped at 640 px with 32 px padding. Seven sections: General, Models, Voice, Permissions, Agents & MCP, History & logs, About. Settings follows `config.theme` with the light/dark token tables, 32 px controls, flat table rows and no cards, shadows or gradients; the rest of the host stays ink. Switching sections resets scroll to the top. Changing the mini corner clears the saved puck position.
+Opened from the mark menu (single instance; the host hides while Settings is open and returns on close). The window is 880 × 620 (minimum 760 × 540): a 216 px sidebar numbered 01–08 with separators after 01, 03 and 05, and a content column capped at 640 px with 32 px padding. Eight sections: General, Models, Voice, Permissions, Agents & MCP, History & logs, About, Recipes. **Recipes (08)** lists Workflow IR entries from the built-in registry and `Application Support/AlterC/recipes`, validates them with Test, confirms learned entries and removes user files; nothing is uploaded. Settings follows `config.theme` with the light/dark token tables, 32 px controls, flat table rows and no cards, shadows or gradients; the rest of the host stays ink. Switching sections resets scroll to the top. Changing the mini corner clears the saved puck position.
 
 **History & logs** stores prompts, final replies, plan text, planner-step timings, and tool calls with durations locally. **Show request logs** is off by default; turn it on to see each saved request with its full step log and timing metrics. Clearing history removes both.
 

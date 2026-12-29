@@ -6,6 +6,12 @@
 
 pub mod config;
 pub mod direction;
+pub mod intent;
+pub mod policy;
+pub mod recipe;
+pub mod runner;
+pub mod slot;
+pub mod workflow;
 
 pub use config::{
     AppConfig, McpConfig, MiniConfig, MiniCorner, MiniPosition, PlannerTarget, PrivacyConfig,
@@ -13,6 +19,14 @@ pub use config::{
     default_providers,
 };
 pub use direction::{TextDirection, detect_direction, estimate_lines, summarize};
+pub use intent::{ContextPack, InputEnvelope, InputSource, IntentFrame, SlotValue};
+pub use policy::{
+    Change, Evidence, OutcomeStatus, PermissionScope, Policy, SideEffect, TaskOutcome, Tier,
+};
+pub use recipe::{T0Match, WorkflowRegistry};
+pub use runner::{Emitter, NoopEmitter, RunEvent, StepResult, WorkflowBackend, run_workflow};
+pub use slot::{normalize_text, parse_number, parse_percent};
+pub use workflow::{LocalizedText, ParamSpec, Predicate, RecipeSource, Step, Workflow};
 
 /// The four primary modes shown in the UI and on the site.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
