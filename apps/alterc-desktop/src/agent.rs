@@ -5,7 +5,7 @@
 //! user presses Stop, or the step limit is reached.
 
 use std::collections::HashMap;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -468,15 +468,18 @@ fn speculative_preopen(prompt: &str) -> Option<String> {
         return None;
     }
     let started = Instant::now();
-    let status = Command::new("/usr/bin/open")
+    // Do not wait for `open` to return: the app boots in the background while
+    // the planner request starts immediately (detached child, no focus steal).
+    let child = Command::new("/usr/bin/open")
         .args(["-g", "-a", &app])
-        .status()
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
         .ok()?;
-    if !status.success() {
-        return None;
-    }
+    let pid = child.id();
     Some(format!(
-        "app={app} elapsed_ms={}",
+        "app={app} spawned_pid={pid} spawn_ms={}",
         started.elapsed().as_millis()
     ))
 }

@@ -4,7 +4,8 @@
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::time::Instant;
+use std::process::Stdio;
+use std::time::{Duration, Instant};
 
 use alterc_core::{
     OutcomeStatus, RecipeSource, SideEffect, Tier, Workflow, WorkflowBackend, WorkflowIrResponse,
@@ -768,6 +769,163 @@ pub fn run_bench_t2(args: &[String]) -> i32 {
         }
     };
     runtime.block_on(run_bench_t2_async(mock_only))
+}
+
+/// `--bench-preopen`: measure conservative speculative `open -g` overlap on
+/// this Mac with the configured provider. It measures one real planner first
+/// token (explicit IR row, workflow not executed), then launches a safe
+/// not-running built-in app with `open -g -a`, timing the `open` return and
+/// readiness (process running). The estimated saving is comparing planner ->
+/// launch (sequential) with launch hidden behind planner TTFT (speculative).
+const PREOPEN_CANDIDATES: &[(&str, &str)] = &[
+    ("Calculator", "com.apple.calculator"),
+    ("Clock", "com.apple.clock"),
+    ("Font Book", "com.apple.FontBook"),
+    ("Chess", "com.apple.Chess"),
+    ("Weather", "com.apple.weather"),
+    ("Dictionary", "com.apple.Dictionary"),
+    ("Maps", "com.apple.Maps"),
+];
+
+async fn bench_preopen_report(ttft_override: Option<u64>) -> Result<String, String> {
+    let (ttft, provider_note) = if let Some(ttft) = ttft_override {
+        (
+            ttft,
+            format!(
+                "ttft source: --ttft-ms {ttft} (measured real-provider TTFT from bench/t2-bench.md on this Mac/session)"
+            ),
+        )
+    } else {
+        let planner = real_t2_row().await;
+        if planner.status == "skipped" || planner.status == "failed" {
+            return Err(format!(
+                "real planner measurement {}: {}",
+                planner.status, planner.note
+            ));
+        }
+        let ttft = planner
+            .ttft_ms
+            .ok_or_else(|| "real planner row has no ttft_ms".to_owned())?;
+        (
+            ttft,
+            format!(
+                "provider: {} | planner real row status={} usage prompt={} completion={} total={}",
+                planner.note.split(';').next().unwrap_or(""),
+                planner.status,
+                planner
+                    .usage
+                    .as_ref()
+                    .and_then(|u| u.prompt_tokens)
+                    .map(|v| v.to_string())
+                    .unwrap_or_else(|| "?".to_owned()),
+                planner
+                    .usage
+                    .as_ref()
+                    .and_then(|u| u.completion_tokens)
+                    .map(|v| v.to_string())
+                    .unwrap_or_else(|| "?".to_owned()),
+                planner
+                    .usage
+                    .as_ref()
+                    .and_then(|u| u.total())
+                    .map(|v| v.to_string())
+                    .unwrap_or_else(|| "?".to_owned()),
+            ),
+        )
+    };
+    let mut chosen: Option<(&str, &str)> = None;
+    for (app, bundle_id) in PREOPEN_CANDIDATES {
+        if !crate::native::app_running(bundle_id).unwrap_or(true) {
+            chosen = Some((*app, *bundle_id));
+            break;
+        }
+    }
+    let Some((app, bundle_id)) = chosen else {
+        return Err("all preopen candidate apps were already running".to_owned());
+    };
+    let started = Instant::now();
+    let child = std::process::Command::new("/usr/bin/open")
+        .args(["-g", "-a", app])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|err| format!("open -g {app} failed to spawn: {err}"))?;
+    let open_spawn_ms = started.elapsed().as_millis() as u64;
+    drop(child);
+    let ready_deadline = Instant::now() + Duration::from_secs(6);
+    let mut ready_ms: Option<u64> = None;
+    while Instant::now() < ready_deadline {
+        if crate::native::app_running(bundle_id).unwrap_or(false) {
+            ready_ms = Some(started.elapsed().as_millis() as u64);
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    let _ = std::process::Command::new("/usr/bin/pkill")
+        .args(["-x", app])
+        .status();
+    let ready_ms = ready_ms.ok_or_else(|| format!("{app} did not become running within 6 s"))?;
+    let sequential_ms = ttft + ready_ms;
+    let speculative_ms = std::cmp::max(open_spawn_ms + ttft, ready_ms);
+    let savings_ms = sequential_ms.saturating_sub(speculative_ms);
+    Ok(format!(
+        "{provider_note}\n  planner_ttft_ms: {ttft}\napp: {app} ({bundle_id})\n  open_spawn_ms: {open_spawn_ms} (detached `open -g -a`, planner starts immediately)\n  app_ready_ms: {ready_ms} (process running, background `open -g`)\n  sequential_total_ms (planner TTFT then launch): {sequential_ms}\n  speculative_total_ms max(spawn+TTFT, ready): {speculative_ms}\n  overlap_saving_ms: {savings_ms}"
+    ))
+}
+
+pub fn run_bench_preopen(args: &[String]) -> i32 {
+    let mut ttft_override: Option<u64> = None;
+    if let Some(index) = args.iter().position(|arg| arg == "--ttft-ms") {
+        ttft_override = args
+            .get(index + 1)
+            .and_then(|value| value.trim().parse::<u64>().ok());
+        if ttft_override.is_none() {
+            eprintln!("--ttft-ms requires a numeric millisecond value");
+            return 1;
+        }
+    }
+    let runtime = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(err) => {
+            eprintln!("could not start tokio runtime: {err}");
+            return 1;
+        }
+    };
+    let started = Instant::now();
+    let report = match runtime.block_on(bench_preopen_report(ttft_override)) {
+        Ok(body) => format!(
+            "AlterC speculative open -g benchmark\nmode: --bench-preopen\nelapsed_ms: {}\n\n{}\n\nNotes: app readiness is process running, not window-interactive; measured on this Mac only. The planner call never executes a workflow.\n",
+            started.elapsed().as_millis(),
+            body
+        ),
+        Err(err) => {
+            let body = format!(
+                "AlterC speculative open -g benchmark\nmode: --bench-preopen\nstatus: failed\n\n{err}\n"
+            );
+            print!("{body}");
+            let report_path = std::env::temp_dir()
+                .join(format!("alterc-preopen-bench-{}.txt", std::process::id()));
+            let _ = std::fs::write(&report_path, &body);
+            eprintln!(
+                "preopen bench report (temp only): {}",
+                report_path.display()
+            );
+            return 1;
+        }
+    };
+    print!("{report}");
+    let report_path =
+        std::env::temp_dir().join(format!("alterc-preopen-bench-{}.txt", std::process::id()));
+    let _ = std::fs::write(&report_path, &report);
+    eprintln!(
+        "preopen bench report (temp only): {}",
+        report_path.display()
+    );
+    0
 }
 
 #[cfg(test)]
