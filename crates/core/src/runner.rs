@@ -1053,4 +1053,65 @@ mod tests {
             |e| matches!(e, RunEvent::StepFinished { detail, .. } if detail == "parallel batch")
         ));
     }
+
+    #[test]
+    fn requires_confirmation_blocks_until_authorized_once_copy() {
+        let mut wf = wf();
+        wf.policy.requires_confirmation = true;
+        let params: BTreeMap<String, String> =
+            BTreeMap::from([("mode".to_owned(), "dark".to_owned())]);
+        let mut backend = Mock {
+            fail_first: false,
+            state: "light".into(),
+            executed: vec![],
+            predicate_ok: true,
+            calls: 0,
+            snapshots: 0,
+            restores: 0,
+            fail_restore: false,
+            batches: 0,
+        };
+        let mut events = Vec::new();
+        let blocked = run_workflow(
+            &mut backend,
+            &wf,
+            &params,
+            "en",
+            &mut events,
+            Instant::now(),
+        );
+        assert_eq!(blocked.status, OutcomeStatus::NeedsConfirmation);
+        assert_eq!(backend.calls, 0, "no step may run before confirmation");
+        assert!(wf.policy.requires_confirmation);
+        // Dock Confirm & run uses exactly this single-run copy.
+        let authorized = wf.authorize_once();
+        assert!(!authorized.policy.requires_confirmation);
+        assert!(wf.policy.requires_confirmation);
+        let mut backend = Mock {
+            fail_first: false,
+            state: "light".into(),
+            executed: vec![],
+            predicate_ok: true,
+            calls: 0,
+            snapshots: 0,
+            restores: 0,
+            fail_restore: false,
+            batches: 0,
+        };
+        let ran = run_workflow(
+            &mut backend,
+            &authorized,
+            &params,
+            "en",
+            &mut events,
+            Instant::now(),
+        );
+        assert_eq!(
+            ran.status,
+            OutcomeStatus::VerifiedSuccess,
+            "{:?}",
+            ran.report
+        );
+        assert_eq!(backend.calls, 1);
+    }
 }

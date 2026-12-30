@@ -8241,5 +8241,736 @@
     "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
     "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
     "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-appearance-dark-by-click",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "switch appearance to dark by clicking in System Settings",
+      "تغییر ظاهر به تیره با کلیک در تنظیمات سیستم",
+      "تبديل المظهر إلى الداكن بالنقر في إعدادات النظام",
+      "在系统设置中点击切换到深色外观"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-appearance",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "appearance"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "click-appearance-mode",
+        "uses": "native.relocalize_click",
+        "args": {
+          "app": "System Settings",
+          "text": "Dark",
+          "exact": true
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-appearance",
+        "uses": "native.wait_setting",
+        "args": {
+          "key": "appearance",
+          "value": "dark",
+          "timeout_ms": 4000
+        },
+        "expect": [
+          {
+            "predicate": "setting_equals",
+            "key": "appearance",
+            "value": "dark"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "setting_equals",
+        "key": "appearance",
+        "value": "dark"
+      }
+    ],
+    "policy": {
+      "side_effect": "system",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 45000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": true,
+      "tools": [
+        "native.open_settings",
+        "native.relocalize_click",
+        "native.wait_setting",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Clicked Dark in Appearance settings and verified macOS appearance dark; the bench restores the original appearance, the task itself leaves dark.",
+      "fa": "روی Dark در تنظیمات ظاهر کلیک شد و ظاهر مک روی dark بررسی شد؛ bench ظاهر اصلی را برمی‌گرداند، خود تسک روی dark می‌ماند.",
+      "ar": "تم النقر على Dark في إعدادات المظهر والتحقق من أن مظهر macOS أصبح dark.",
+      "zh": "在外观设置中点击了 Dark，并验证 macOS 外观切换为 dark。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-appearance-light-by-click",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "switch appearance to light by clicking in System Settings",
+      "تغییر ظاهر به روشن با کلیک در تنظیمات سیستم",
+      "تبديل المظهر إلى الفاتح بالنقر في إعدادات النظام",
+      "在系统设置中点击切换到浅色外观"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-appearance",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "appearance"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "click-appearance-mode",
+        "uses": "native.relocalize_click",
+        "args": {
+          "app": "System Settings",
+          "text": "Light",
+          "exact": true
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-appearance",
+        "uses": "native.wait_setting",
+        "args": {
+          "key": "appearance",
+          "value": "light",
+          "timeout_ms": 4000
+        },
+        "expect": [
+          {
+            "predicate": "setting_equals",
+            "key": "appearance",
+            "value": "light"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "setting_equals",
+        "key": "appearance",
+        "value": "light"
+      }
+    ],
+    "policy": {
+      "side_effect": "system",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 45000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": true,
+      "tools": [
+        "native.open_settings",
+        "native.relocalize_click",
+        "native.wait_setting",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Clicked Light in Appearance settings and verified macOS appearance light; the bench restores the original appearance, the task itself leaves light.",
+      "fa": "روی Light در تنظیمات ظاهر کلیک شد و ظاهر مک روی light بررسی شد؛ bench ظاهر اصلی را برمی‌گرداند، خود تسک روی light می‌ماند.",
+      "ar": "تم النقر على Light في إعدادات المظهر والتحقق من أن مظهر macOS أصبح light.",
+      "zh": "在外观设置中点击了 Light，并验证 macOS 外观切换为 light。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-search-settings-battery",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "search System Settings for Battery",
+      "جستجوی Battery در تنظیمات سیستم",
+      "البحث عن Battery في إعدادات النظام",
+      "在系统设置中搜索 Battery"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-appearance",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "appearance"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-appearance",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Appearance",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Appearance",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "click-search",
+        "uses": "native.relocalize_click",
+        "args": {
+          "app": "System Settings",
+          "text": "Search",
+          "exact": true
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "type-query",
+        "uses": "native.type_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Battery"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-results",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Battery Health",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "text_present",
+            "text": "Battery Health",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "text_present",
+        "text": "Battery Health",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 45000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.relocalize_click",
+        "native.type_text",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Clicked the System Settings search field, typed Battery and verified the Battery Health search result.",
+      "fa": "روی فیلد جستجوی تنظیمات سیستم کلیک شد، Battery تایپ شد و نتیجهٔ Battery Health بررسی شد.",
+      "ar": "تم النقر على حقل البحث في إعدادات النظام وكتابة Battery والتحقق من نتيجة Battery Health.",
+      "zh": "点击了系统设置的搜索框，输入 Battery，并验证了 Battery Health 搜索结果。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-calculator-frontmost",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Calculator and bring it to the front",
+      "باز کردن Calculator و آوردن آن به پیشانی پنجره‌ها",
+      "فتح Calculator وإحضاره إلى المقدمة",
+      "打开 Calculator 并置于前台"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.calculator"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-calculator",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Calculator"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Calculator",
+          "timeout_ms": 5000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Calculator"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.calculator"
+      },
+      {
+        "predicate": "app_frontmost",
+        "app": "Calculator"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [],
+      "timeout_ms": 15000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Calculator is running and frontmost (verified).",
+      "fa": "Calculator در حال اجرا و در پیشانی پنجره‌هاست (بررسی شد).",
+      "ar": "التطبيق Calculator قيد التشغيل وفي المقدمة (تم التحقق).",
+      "zh": "Calculator 正在运行并位于前台（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-screen-recording-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Screen Recording privacy pane",
+      "باز کردن پنل ضبط صفحه",
+      "فتح لوحة تسجيل الشاشة",
+      "打开屏幕录制隐私面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "screen_recording"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Allow the applications below to record",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Screen & System Audio Recording",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Screen & System Audio Recording",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened System Settings pane screen_recording and verified window title `Screen & System Audio Recording`.",
+      "fa": "پنل screen_recording در تنظیمات سیستم باز شد و عنوان پنجرهٔ `Screen & System Audio Recording` بررسی شد.",
+      "ar": "فُتحت لوحة screen_recording في إعدادات النظام وتم التحقق من عنوان النافذة `Screen & System Audio Recording`.",
+      "zh": "已打开系统设置面板 screen_recording 并验证窗口标题 `Screen & System Audio Recording`。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-microphone-privacy-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Microphone privacy pane",
+      "باز کردن پنل میکروفون",
+      "فتح لوحة الميكروفون",
+      "打开麦克风隐私面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "microphone"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Allow the applications below to access your microphone",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Microphone",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Microphone",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened System Settings pane microphone and verified window title `Microphone`.",
+      "fa": "پنل microphone در تنظیمات سیستم باز شد و عنوان پنجرهٔ `Microphone` بررسی شد.",
+      "ar": "فُتحت لوحة microphone في إعدادات النظام وتم التحقق من عنوان النافذة `Microphone`.",
+      "zh": "已打开系统设置面板 microphone 并验证窗口标题 `Microphone`。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-speech-recognition-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Speech Recognition privacy pane",
+      "باز کردن پنل تشخیص گفتار",
+      "فتح لوحة التعرف على الكلام",
+      "打开语音识别隐私面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "speech"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Allow the applications below to access speech recognition",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Speech Recognition",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Speech Recognition",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened System Settings pane speech and verified window title `Speech Recognition`.",
+      "fa": "پنل speech در تنظیمات سیستم باز شد و عنوان پنجرهٔ `Speech Recognition` بررسی شد.",
+      "ar": "فُتحت لوحة speech في إعدادات النظام وتم التحقق من عنوان النافذة `Speech Recognition`.",
+      "zh": "已打开系统设置面板 speech 并验证窗口标题 `Speech Recognition`。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-privacy-security-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Privacy & Security settings pane",
+      "باز کردن پنل Privacy & Security",
+      "فتح لوحة الخصوصية والأمان",
+      "打开 Privacy & Security 面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "privacy"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Privacy & Security",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Privacy & Security",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Privacy & Security",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened System Settings pane privacy and verified window title `Privacy & Security`.",
+      "fa": "پنل privacy در تنظیمات سیستم باز شد و عنوان پنجرهٔ `Privacy & Security` بررسی شد.",
+      "ar": "فُتحت لوحة privacy في إعدادات النظام وتم التحقق من عنوان النافذة `Privacy & Security`.",
+      "zh": "已打开系统设置面板 privacy 并验证窗口标题 `Privacy & Security`。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
   }
 ]

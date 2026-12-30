@@ -69,6 +69,13 @@ fn is_safe_bench(workflow: &Workflow) -> bool {
         });
     let docs_read_only = workflow.source == RecipeSource::DocsPack
         && workflow.policy.side_effect == SideEffect::ReadOnly;
+    let appearance_click = workflow.steps.iter().any(|step| {
+        step.uses == "native.relocalize_click"
+            && matches!(
+                step.args.get("text").and_then(serde_json::Value::as_str),
+                Some("Dark" | "Light" | "Auto")
+            )
+    });
     let docs_ui = workflow.source == RecipeSource::DocsPack
         && workflow.policy.side_effect == SideEffect::Ui
         && !workflow.policy.requires_confirmation
@@ -79,13 +86,33 @@ fn is_safe_bench(workflow: &Workflow) -> bool {
                     | "native.open_app"
                     | "native.relocalize_click"
                     | "native.wait_text"
+                    | "native.wait_setting"
+                    | "native.wait_frontmost"
+                    | "native.type_text"
                     | "native.click_text"
                     | "native.inspect"
             ) && (step.uses != "native.open_app"
-                || step.args.get("app").and_then(serde_json::Value::as_str)
-                    == Some("System Settings"))
+                || matches!(
+                    step.args.get("app").and_then(serde_json::Value::as_str),
+                    Some("System Settings" | "Calculator")
+                ))
+        })
+        && !(appearance_click && !workflow.policy.snapshot);
+    let docs_appearance = workflow.source == RecipeSource::DocsPack
+        && workflow.policy.side_effect == SideEffect::System
+        && workflow.policy.snapshot
+        && !workflow.policy.requires_confirmation
+        && appearance_click
+        && workflow.steps.iter().all(|step| {
+            matches!(
+                step.uses.as_str(),
+                "native.open_settings"
+                    | "native.relocalize_click"
+                    | "native.wait_setting"
+                    | "native.wait_text"
+            )
         });
-    pane || appearance || docs_read_only || docs_ui
+    pane || appearance || docs_read_only || docs_ui || docs_appearance
 }
 
 /// `--bench-docs [--run]`: dry-run validates every registry entry; `--run`
@@ -108,6 +135,8 @@ pub fn run_bench(args: &[String]) -> i32 {
     }
     let settings_was_running =
         crate::native::app_running("com.apple.systempreferences").unwrap_or(false);
+    let calculator_was_running =
+        crate::native::app_running("com.apple.calculator").unwrap_or(false);
     let started = Instant::now();
     let mut rows: Vec<String> = Vec::new();
     let mut verified = 0usize;
@@ -138,6 +167,7 @@ pub fn run_bench(args: &[String]) -> i32 {
             .steps
             .iter()
             .any(|step| step.uses == "native.set_appearance")
+            || (workflow.source == RecipeSource::DocsPack && workflow.policy.snapshot)
         {
             crate::native::get_appearance().ok()
         } else {
@@ -200,6 +230,12 @@ pub fn run_bench(args: &[String]) -> i32 {
         // Clean up only the Settings instance this bench opened.
         let _ = std::process::Command::new("/usr/bin/pkill")
             .args(["-x", "System Settings"])
+            .status();
+    }
+    if execute && !calculator_was_running {
+        // Calculator tasks open the app; close only the instance this bench launched.
+        let _ = std::process::Command::new("/usr/bin/pkill")
+            .args(["-x", "Calculator"])
             .status();
     }
     let report = format!(
@@ -680,9 +716,13 @@ mod tests {
             let docs_ui = wf.source == RecipeSource::DocsPack
                 && wf.policy.side_effect == SideEffect::Ui
                 && !wf.policy.requires_confirmation;
+            let docs_appearance = wf.source == RecipeSource::DocsPack
+                && wf.policy.side_effect == SideEffect::System
+                && wf.policy.snapshot
+                && !wf.policy.requires_confirmation;
             assert_eq!(
                 is_safe_bench(wf),
-                pane || appearance || docs_readonly || docs_ui,
+                pane || appearance || docs_readonly || docs_ui || docs_appearance,
                 "{}",
                 wf.id
             );
@@ -694,14 +734,33 @@ mod tests {
         bad.policy.side_effect = SideEffect::Ui;
         bad.policy.requires_confirmation = true;
         assert!(!is_safe_bench(&bad));
-        // A Docs Pack UI task that opens a different app is not on the allow-list.
+        // Calculator is explicitly safe for Docs Pack UI tasks; another app is not.
         bad.policy.requires_confirmation = false;
         bad.steps[0].uses = "native.open_app".to_owned();
         bad.steps[0]
             .args
             .insert("app".to_owned(), serde_json::json!("Calculator"));
         bad.policy.tools = vec!["native.open_app".to_owned()];
+        assert!(is_safe_bench(&bad));
+        bad.steps[0]
+            .args
+            .insert("app".to_owned(), serde_json::json!("TextEdit"));
         assert!(!is_safe_bench(&bad));
+        // A click on the appearance Dark/Light/Auto control needs snapshot enabled.
+        let mut appearance_click = registry.find("docs-check-app-app-store").unwrap().clone();
+        appearance_click.policy.side_effect = SideEffect::Ui;
+        appearance_click.steps[0].uses = "native.relocalize_click".to_owned();
+        appearance_click.steps[0]
+            .args
+            .insert("app".to_owned(), serde_json::json!("System Settings"));
+        appearance_click.steps[0]
+            .args
+            .insert("text".to_owned(), serde_json::json!("Light"));
+        appearance_click.policy.tools = vec!["native.relocalize_click".to_owned()];
+        appearance_click.policy.snapshot = false;
+        assert!(!is_safe_bench(&appearance_click));
+        appearance_click.policy.snapshot = true;
+        assert!(is_safe_bench(&appearance_click));
     }
 
     #[test]

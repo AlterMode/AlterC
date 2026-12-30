@@ -260,10 +260,24 @@ pub fn act_wait_text(
     text: &str,
     timeout: f32,
 ) -> Result<String, String> {
-    let id = window_id_for(window_id, app)?;
+    // A pane URL can return before its window has a capturable window id;
+    // retry resolution within the timeout before running ui-act waitText.
+    let started = std::time::Instant::now();
+    let id = loop {
+        match window_id_for(window_id, app) {
+            Ok(id) => break id,
+            Err(err) => {
+                if started.elapsed().as_secs_f32() >= timeout.max(0.5) {
+                    return Err(err);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(80));
+            }
+        }
+    };
+    let remaining = (timeout - started.elapsed().as_secs_f32()).max(0.5);
     act_steps(
         &id,
-        serde_json::json!([{"waitText": text, "timeout": timeout}]),
+        serde_json::json!([{"waitText": text, "timeout": remaining}]),
     )
 }
 

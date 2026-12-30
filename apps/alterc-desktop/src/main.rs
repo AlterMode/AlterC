@@ -270,6 +270,14 @@ struct DimsAnim {
     start: Instant,
 }
 
+#[derive(Clone, PartialEq)]
+struct PendingConfirmation {
+    prompt: String,
+    workflow: Workflow,
+    params: std::collections::BTreeMap<String, String>,
+    tier: Tier,
+}
+
 #[derive(Clone, Copy)]
 struct Handles {
     command: State<String>,
@@ -287,6 +295,7 @@ struct Handles {
     running: State<bool>,
     cancel: State<Arc<AtomicBool>>,
     notice: State<Option<Notice>>,
+    pending_confirmation: State<Option<PendingConfirmation>>,
     context: State<Option<String>>,
     recording: State<bool>,
     transcribing: State<bool>,
@@ -785,6 +794,9 @@ fn request_close_overlay(mut handles: Handles) {
     match overlay {
         Overlay::Report { .. } | Overlay::Live { .. } => {
             if handles.closing.read().is_none() {
+                if matches!(overlay, Overlay::Report { .. }) {
+                    handles.pending_confirmation.set(None);
+                }
                 handles.closing.set(Some(Instant::now()));
                 handles.hover_due.set(None);
                 handles.hold_due.set(None);
@@ -956,6 +968,7 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
     if prompt.is_empty() || *handles.running.read() {
         return;
     }
+    handles.pending_confirmation.set(None);
     let ui_lang = resolve(config.language);
 
     let target = config.planner_target();
@@ -983,6 +996,33 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
             handles.overlay.set(Overlay::None);
             handles.closing.set(None);
             handles.notice.set(None);
+            if workflow.policy.requires_confirmation
+                && workflow.status.as_deref() != Some("confirmed")
+            {
+                let workflow_id = workflow.id.clone();
+                handles.pending_confirmation.set(Some(PendingConfirmation {
+                    prompt: prompt.clone(),
+                    workflow: *workflow,
+                    params,
+                    tier,
+                }));
+                let message = match ui_lang {
+                    Lang::Fa => format!(
+                        "دستور «{workflow_id}» پیش از اجرا نیاز به تأیید شما دارد. برای اجرای همین یک‌بار «تأیید و اجرا» را بزنید یا Cancel کنید. تأیید دائمی در Settings → Recipes است."
+                    ),
+                    Lang::Ar => format!(
+                        "الوصفة «{workflow_id}» تحتاج إلى تأكيدك قبل التشغيل. اضغط «تأكيد وتشغيل» لتنفيذها الآن مرة واحدة أو إلغاء. التأكيد الدائم من Settings ← Recipes."
+                    ),
+                    Lang::Zh => format!(
+                        "配方「{workflow_id}」运行前需要你的确认。按“确认并运行”立即执行一次，或按“取消”。永久确认在 Settings → Recipes。"
+                    ),
+                    Lang::En => format!(
+                        "Recipe `{workflow_id}` needs your confirmation before it runs. Press Confirm & run to run it once now, or Cancel. Permanent confirmation is in Settings → Recipes."
+                    ),
+                };
+                show_local_message(prompt, message, handles);
+                return;
+            }
             start_local_workflow(prompt, *workflow, params, tier, handles, lang, config);
             return;
         }
@@ -1539,6 +1579,7 @@ fn start_local_workflow(
     lang: Lang,
     _config: alterc_core::AppConfig,
 ) {
+    handles.pending_confirmation.set(None);
     {
         let mut entries = handles.entries.write();
         entries.clear();
@@ -3891,21 +3932,99 @@ fn build_report_inner(
         inner = edge_fades(inner, p, body_area, card.x, card.y, true, true);
     }
 
-    let close_label = copy_close(lang).to_owned();
-    let bw = button_width(&close_label, lang, 32.0, 68.0);
-    let footer_x = if rtl { inner_x } else { inner_right - bw };
     let footer_y = card.bottom() - host::CARD_PAD - 32.0;
-    inner = inner.child(
-        at(HRect::new(footer_x, footer_y, bw, 32.0), card.x, card.y).child(text_button(
-            p,
-            bw,
-            32.0,
-            close_label,
-            true,
+    if let Some(pending) = handles.pending_confirmation.read().clone() {
+        // Explicit one-run confirmation for learned/imported recipes that are
+        // enabled but still require confirmation. Confirm authorizes this run
+        // only (in-memory copy); permanent confirmation stays in Settings.
+        let confirm_label = tr(
             lang,
-            close,
-        )),
-    );
+            "Confirm & run",
+            "تأیید و اجرا",
+            "تأكيد وتشغيل",
+            "确认并运行",
+        )
+        .to_owned();
+        let cancel_label = tr(lang, "Cancel", "انصراف", "إلغاء", "取消").to_owned();
+        let confirm_w = button_width(&confirm_label, lang, 32.0, 96.0);
+        let cancel_w = button_width(&cancel_label, lang, 32.0, 68.0);
+        let (confirm_x, cancel_x) = if rtl {
+            (inner_x, inner_x + confirm_w + 8.0)
+        } else {
+            (
+                inner_right - confirm_w,
+                inner_right - confirm_w - 8.0 - cancel_w,
+            )
+        };
+        let mut confirm_handles = handles;
+        let confirm = move |_: Event<PressEventData>| {
+            let pending_now = confirm_handles.pending_confirmation.read().clone();
+            if let Some(pending) = pending_now {
+                confirm_handles.pending_confirmation.set(None);
+                start_local_workflow(
+                    pending.prompt,
+                    pending.workflow.authorize_once(),
+                    pending.params,
+                    pending.tier,
+                    confirm_handles,
+                    lang,
+                    alterc_core::AppConfig::default(),
+                );
+            }
+        };
+        let mut cancel_handles = handles;
+        let cancel = move |_: Event<PressEventData>| {
+            cancel_handles.pending_confirmation.set(None);
+            request_close_overlay(cancel_handles);
+        };
+        inner = inner.child(
+            at(
+                HRect::new(confirm_x, footer_y, confirm_w, 32.0),
+                card.x,
+                card.y,
+            )
+            .child(text_button(
+                p,
+                confirm_w,
+                32.0,
+                confirm_label,
+                true,
+                lang,
+                confirm,
+            )),
+        );
+        inner = inner.child(
+            at(
+                HRect::new(cancel_x, footer_y, cancel_w, 32.0),
+                card.x,
+                card.y,
+            )
+            .child(text_button(
+                p,
+                cancel_w,
+                32.0,
+                cancel_label,
+                false,
+                lang,
+                cancel,
+            )),
+        );
+    } else {
+        let close_label = copy_close(lang).to_owned();
+        let bw = button_width(&close_label, lang, 32.0, 68.0);
+        let footer_x = if rtl { inner_x } else { inner_right - bw };
+        inner = inner.child(
+            at(HRect::new(footer_x, footer_y, bw, 32.0), card.x, card.y).child(text_button(
+                p,
+                bw,
+                32.0,
+                close_label,
+                true,
+                lang,
+                close,
+            )),
+        );
+    }
     inner
 }
 
@@ -4152,6 +4271,7 @@ fn app() -> impl IntoElement {
         running: use_state(|| false),
         cancel: use_state(|| Arc::new(AtomicBool::new(false))),
         notice: use_state(|| None::<Notice>),
+        pending_confirmation: use_state(|| None::<PendingConfirmation>),
         context: use_state(|| None::<String>),
         recording: use_state(|| false),
         transcribing: use_state(|| false),

@@ -227,7 +227,7 @@ impl MacBackend {
                     return Ok(Some("ax"));
                 }
             } else {
-                let ocr = sidecars::scan_app_with_limit(app, 64)
+                let ocr = sidecars::scan_app_with_limit(app, 160)
                     .map(|outcome| outcome.lines.join("\n"))
                     .unwrap_or_default();
                 if selector_strategy("", &ocr, text) == Some("ocr") {
@@ -294,7 +294,7 @@ impl WorkflowBackend for MacBackend {
                 {
                     return Ok(true);
                 }
-                if let Ok(outcome) = sidecars::scan_app(&app)
+                if let Ok(outcome) = sidecars::scan_app_with_limit(&app, 48)
                     && outcome.ok
                     && outcome.lines.join("\n").to_lowercase().contains(&needle)
                 {
@@ -508,6 +508,95 @@ impl WorkflowBackend for MacBackend {
                         detail: format!(
                             "app={app} text={text} {}",
                             out.lines().next().unwrap_or("")
+                        ),
+                    }],
+                    changes: Vec::new(),
+                })
+            }
+            "native.wait_setting" => {
+                let key = str_arg("key").ok_or("native.wait_setting requires key.")?;
+                let value = str_arg("value").ok_or("native.wait_setting requires value.")?;
+                let timeout_ms = args
+                    .get("timeout_ms")
+                    .and_then(serde_json::Value::as_u64)
+                    .unwrap_or(4_000)
+                    .min(15_000);
+                if !key.eq_ignore_ascii_case("appearance") {
+                    return Err(format!(
+                        "native.wait_setting only supports key `appearance` (got `{key}`)."
+                    ));
+                }
+                let started = std::time::Instant::now();
+                loop {
+                    let observed = get_appearance()?;
+                    if observed.eq_ignore_ascii_case(&value) {
+                        return Ok(StepResult {
+                            evidence: vec![Evidence {
+                                check: "native.wait_setting".to_owned(),
+                                ok: true,
+                                detail: format!(
+                                    "key={key} requested={value} observed={observed} waited_ms={}",
+                                    started.elapsed().as_millis()
+                                ),
+                            }],
+                            changes: Vec::new(),
+                        });
+                    }
+                    if started.elapsed().as_millis() as u64 >= timeout_ms {
+                        return Err(format!(
+                            "appearance did not become `{value}` within {timeout_ms} ms (observed `{observed}`)."
+                        ));
+                    }
+                    std::thread::sleep(Duration::from_millis(120));
+                }
+            }
+            "native.wait_frontmost" => {
+                let app = str_arg("app").ok_or("native.wait_frontmost requires app.")?;
+                let timeout_ms = args
+                    .get("timeout_ms")
+                    .and_then(serde_json::Value::as_u64)
+                    .unwrap_or(4_000)
+                    .min(15_000);
+                let started = std::time::Instant::now();
+                loop {
+                    let observed = frontmost_app().unwrap_or_default();
+                    if observed.eq_ignore_ascii_case(&app) {
+                        return Ok(StepResult {
+                            evidence: vec![Evidence {
+                                check: "native.wait_frontmost".to_owned(),
+                                ok: true,
+                                detail: format!(
+                                    "app={app} observed={observed} waited_ms={}",
+                                    started.elapsed().as_millis()
+                                ),
+                            }],
+                            changes: Vec::new(),
+                        });
+                    }
+                    if started.elapsed().as_millis() as u64 >= timeout_ms {
+                        return Err(format!(
+                            "{app} did not become frontmost within {timeout_ms} ms (frontmost `{observed}`)."
+                        ));
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            }
+            "native.type_text" => {
+                let app = str_arg("app").ok_or("native.type_text requires app.")?;
+                let text = str_arg("text").ok_or("native.type_text requires text.")?;
+                let unicode = args
+                    .get("unicode")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false);
+                let out = sidecars::act_type_text(None, Some(&app), &text, unicode)?;
+                Ok(StepResult {
+                    evidence: vec![Evidence {
+                        check: "native.type_text".to_owned(),
+                        ok: true,
+                        detail: format!(
+                            "app={app} chars={} unicode={unicode} {}",
+                            text.chars().count(),
+                            out.lines().last().unwrap_or("")
                         ),
                     }],
                     changes: Vec::new(),

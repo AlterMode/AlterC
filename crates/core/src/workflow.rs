@@ -309,6 +309,15 @@ impl Workflow {
         }
     }
 
+    /// Copy authorized for one explicit run from the dock confirmation panel.
+    /// Clears `requires_confirmation` on the copy only; registry/disk are not
+    /// modified, so the next prompt still asks unless confirmed in Settings.
+    pub fn authorize_once(&self) -> Self {
+        let mut copy = self.clone();
+        copy.policy.requires_confirmation = false;
+        copy
+    }
+
     pub fn allows(&self, uses: &str) -> bool {
         self.policy.tools.iter().any(|tool| tool == uses)
     }
@@ -482,5 +491,17 @@ mod tests {
         // Learned recipes are never exempted by verified docs fields.
         wf.source = RecipeSource::Learned;
         assert!(wf.validate().is_err());
+    }
+
+    #[test]
+    fn authorize_once_clears_confirmation_only_on_the_copy() {
+        let mut pending = base();
+        pending.policy.requires_confirmation = true;
+        pending.status = Some("pending-confirmation".into());
+        let authorized = pending.authorize_once();
+        assert!(pending.policy.requires_confirmation);
+        assert!(!authorized.policy.requires_confirmation);
+        assert_eq!(authorized.id, pending.id);
+        assert_eq!(authorized.status.as_deref(), Some("pending-confirmation"));
     }
 }
