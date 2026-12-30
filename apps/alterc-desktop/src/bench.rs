@@ -89,6 +89,7 @@ fn is_safe_bench(workflow: &Workflow) -> bool {
                     | "native.wait_setting"
                     | "native.wait_frontmost"
                     | "native.type_text"
+                    | "native.press_key"
                     | "native.click_text"
                     | "native.inspect"
             ) && (step.uses != "native.open_app"

@@ -8787,6 +8787,16 @@
         "on_fail": []
       },
       {
+        "id": "select-existing",
+        "uses": "native.press_key",
+        "args": {
+          "app": "System Settings",
+          "key": "cmd+a"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
         "id": "type-query",
         "uses": "native.type_text",
         "args": {
@@ -8835,7 +8845,8 @@
         "native.open_settings",
         "native.relocalize_click",
         "native.type_text",
-        "native.wait_text"
+        "native.wait_text",
+        "native.press_key"
       ],
       "requires_confirmation": false
     },
