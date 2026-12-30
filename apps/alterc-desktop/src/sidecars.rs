@@ -397,6 +397,42 @@ pub fn open_settings_pane(pane: &str) -> Result<(), String> {
         "privacy_automation" | "automation" => {
             open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")
         }
+        // Additional ExtensionKit panes.
+        "battery" | "power" => {
+            open_url("x-apple.systempreferences:com.apple.Battery-Settings.extension")
+        }
+        "storage" => open_url("x-apple.systempreferences:com.apple.settings.Storage"),
+        "software_update" => {
+            open_url("x-apple.systempreferences:com.apple.Software-Update-Settings.extension")
+        }
+        "time_machine" => {
+            open_url("x-apple.systempreferences:com.apple.Time-Machine-Settings.extension")
+        }
+        "touch_id" | "touch_id_password" => {
+            open_url("x-apple.systempreferences:com.apple.Touch-ID-Settings.extension")
+        }
+        "trackpad" => open_url("x-apple.systempreferences:com.apple.Trackpad-Settings.extension"),
+        "mouse" => open_url("x-apple.systempreferences:com.apple.Mouse-Settings.extension"),
+        "printers_scanners" | "printers" => {
+            open_url("x-apple.systempreferences:com.apple.Print-Scan-Settings.extension")
+        }
+        "control_center" | "menu_bar" => {
+            open_url("x-apple.systempreferences:com.apple.ControlCenter-Settings.extension")
+        }
+        "date_time" => open_url("x-apple.systempreferences:com.apple.Date-Time-Settings.extension"),
+        "wallpaper" => open_url("x-apple.systempreferences:com.apple.Wallpaper-Settings.extension"),
+        "game_center" => {
+            open_url("x-apple.systempreferences:com.apple.Game-Center-Settings.extension")
+        }
+        "game_controllers" => {
+            open_url("x-apple.systempreferences:com.apple.Game-Controller-Settings.extension")
+        }
+        "profiles" | "device_management" => {
+            open_url("x-apple.systempreferences:com.apple.Profiles-Settings.extension")
+        }
+        "language_region" | "international" => open_url(
+            "x-apple.systempreferences:com.apple.systempreferences.InternationalSettingsExtension",
+        ),
         other => Err(format!(
             "Unknown settings pane `{other}`. Use appearance, privacy, microphone, accessibility, speech, network, sound, keyboard or displays."
         )),
