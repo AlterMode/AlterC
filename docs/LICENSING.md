@@ -92,9 +92,9 @@ size and SHA-256, and land in
 that directory.
 
 - **TinyASR** is Apache-2.0 on both code and model repository since upstream
-  commit `ded454fb883c967cbb970a866170ada4b7f85fc9` (2026-12-29). The older
-  GPL-3.0-or-later label on crates.io 0.1.0 metadata and earlier docs is
-  superseded; `vendor/tinyasr/SOURCE.txt` records the exact Apache-2.0 commit
+  commit `ded454fb883c967cbb970a866170ada4b7f85fc9` (2026-12-29). Earlier
+  license labels on older metadata and docs are superseded;
+  `vendor/tinyasr/SOURCE.txt` records the exact Apache-2.0 commit
   and `crates/core/src/tinyasr_manifest.json` pins the Hugging Face revision
   `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239` with per-file SHA-256. Apache-2.0
   is compatible with an AGPL-3.0-or-later application.

@@ -2,7 +2,7 @@
 //! Thin macOS platform layer: bundled Swift sidecars, `alterc-system`, and
 //! small `/usr/bin/open` helpers.
 //!
-//! Nothing here links GPL code or bundles speech models. The four `ui-*`
+//! Nothing here links legacy speech-recognition code or bundles speech models. The four `ui-*`
 //! sidecars come from the original local-eyes 1.2.0 release; `alterc-system`
 //! is the Swift speech/permission helper built by the macOS bundler.
 

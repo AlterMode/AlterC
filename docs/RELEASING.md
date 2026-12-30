@@ -87,8 +87,11 @@ cargo run -p alterc-desktop --bin alterc-desktop -- --bench-docs --run
 ```
 
 The bench is isolated with `ALTERC_DATA_DIR` and writes a temp report. On
-2026-12-30 v0.2.8 verified 253/253 workflows. v1.0.0 reruns are recorded in
-`bench/` without changing user config, history or recipes.
+2026-12-30 v0.2.8 verified 253/253 workflows in 507,609 ms; the v1.0.0 local
+release bundle verified 253/253 (243 Docs Pack + 8 Settings panes + 2
+appearance toggles), 0 failed, 0 skipped in 482,655 ms (`bench/docs-pack-bench.md`).
+The bundle smoke test `apps/alterc-desktop/scripts/menu_settings_smoke.sh`
+passed on the v1.0.0 bundle (mark menu -> Settings window).
 
 TinyASR baseline and release-bundle checks are recorded in
 `bench/tinyasr-bench.md`. Tests never download real models in CI; the mock
@@ -159,5 +162,4 @@ certificate or TinyASR weight is in the history at the v1.0.0 tag.
 - `gh attestation verify AlterC-1.0.0-macos-arm64.zip --repo AlterMode/alterc`
   succeeds when attestations were issued.
 - README/release notes/about links resolve on the public repository.
-- `grep -rnEi 'acrcl|lercl|licenseref-acrcl|fsl|busl|source-available|private preview'`
-  over current (non-historical) files returns no matches.
+- `apps/alterc-desktop/scripts/check_release_hygiene.sh` passes.

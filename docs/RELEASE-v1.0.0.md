@@ -74,6 +74,30 @@ open System Settings → Privacy & Security and choose **Open Anyway**, or
 right-click `AlterC.app` and choose **Open**. The local `AlterC Local Signing`
 certificate is only for a developer's own Mac and is not distributed.
 
+## Validation (2026-12-30)
+
+- Unit/integration tests: 198 passed, 2 ignored (61 core + 91 desktop with
+  router/Carbon manual benchmarks ignored + 3 MCP + 12 llm + 31 TinyASR);
+  `cargo fmt --all -- --check`, `cargo-audit 0.23.0`, `cargo-deny 0.22.3`
+  (advisories, bans, licenses, sources) and the third-party license bundle
+  (576/576 registry crates, 1065 files, 0 gaps) pass.
+- GitHub Actions CI passed on a `macos-15` arm64 runner; the release workflow
+  dry-run (tag/version check, locked tests, fmt, audit, deny, license bundle,
+  ad-hoc bundle, no-model-archive check, source archive, SBOM, checksums and
+  dry-run artifact upload) passed in 3m16s. Real tag runs additionally attest
+  the ZIP/DMG and publish the six assets.
+- Bundle smoke: `dist/AlterC.app` mark menu → Settings opened successfully
+  (`menu_settings_smoke.sh`); the bundle has no `.tzf/.tpar/.bin.gz/.onnx.gz`
+  under `Contents/Resources`; local sizes are 43 MB `.app`, 20 MB ZIP,
+  21 MB DMG (CI ad-hoc builds may differ slightly).
+- Docs Pack bench on the 1.0.0 local release bundle: 253/253 verified, 0 failed,
+  0 skipped in 482,655 ms with temporary `ALTERC_DATA_DIR`
+  (`bench/docs-pack-bench.md`).
+- TinyASR worker on M1 8 GB with the `say` sample: release bundle
+  `{ok:true,language:"en",text:"Open the appearance Settings, please."}`,
+  worker latency 361–562 ms, warm wall 0.53–0.57 s, peak RSS 79–88 MiB; one-line
+  `missing_kit` error on a missing models dir (`bench/tinyasr-bench.md`).
+
 ## Known limitations and manual checks
 
 - macOS Apple silicon only in 1.0.0.

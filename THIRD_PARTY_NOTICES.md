@@ -10,9 +10,9 @@ under their own licenses; nothing in `LICENSE` changes those terms.
 - Code (vendored crate `vendor/tinyasr`): https://github.com/dkaraush/tinyasr
 - Pinned revision: `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239`; vendored code commit
   `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`
-- License: Apache License 2.0 (upstream and model repository; the older
-  GPL-3.0-or-later label on early releases was replaced upstream in commit
-  `ded454fb883c967cbb970a866170ada4b7f85fc9`)
+- License: Apache License 2.0 (upstream and model repository; upstream commit
+  `ded454fb883c967cbb970a866170ada4b7f85fc9` changed the earlier license label
+  to Apache-2.0)
 - Weights: the language packs (`.tzf.gz`), `tinylid.bin.gz`,
   `silero_vad.onnx.gz` and `tinypar.tpar.gz` are **not** bundled in the
   repository or in `AlterC.app`. They are downloaded from Hugging Face into

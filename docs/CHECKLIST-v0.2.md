@@ -27,9 +27,11 @@ public 1.0.0 build are listed at the end.
   validation, Settings edit/clear, resume, bench bypass)
 - [x] GitHub Actions CI/release workflows, Dependabot, badges, SECURITY,
   CONTRIBUTING, public hygiene audit, release assets with AGPL source archive
-- [x] Unit/integration tests: existing 125 + new tests for manifest/resolver,
-  config migration, onboarding/downloader/checksum, hotkey, TTS toggle,
-  i18n keys/glossary/geometry/RTL/motion, license headers/grep
+- [x] Unit/integration tests: 198 passing / 2 ignored (61 core + 91 desktop +
+  3 MCP + 12 llm + 31 tinyasr) including manifest/resolver, config migration,
+  onboarding/downloader/checksum, hotkey formatting/conflicts/persistence,
+  Carbon register (ignored manual), TTS toggle, i18n keys/glossary/geometry/
+  RTL/motion and release hygiene grep
 - [ ] Manual-only: TCC reset/grant/relaunch on installed bundle; real mic
   `--levels`; real TinyASR speech samples for fa/en/ar/zh on a TCC-granted
   bundle; Pinyin IME; CJK 7-line height; 100/125/150/200% displays; real

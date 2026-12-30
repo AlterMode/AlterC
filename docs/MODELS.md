@@ -11,8 +11,8 @@ Whisper Small, Whisper Large v3 Turbo and Nemotron Farsi from the app, UI and
 config. The only speech-to-text engine is TinyASR.
 
 - Code: `vendor/tinyasr` (Apache-2.0, pinned commit
-  `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`; upstream relicensed from
-  GPL-3.0-or-later to Apache-2.0 in
+  `c2e03f26442ab2e4b9e14c3919a85eede2f86d84`; upstream changed the license
+  label to Apache-2.0 in
   `ded454fb883c967cbb970a866170ada4b7f85fc9`).
 - Models: https://huggingface.co/TelegramMessenger/TinyASR, pinned revision
   `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239`, license Apache-2.0.
