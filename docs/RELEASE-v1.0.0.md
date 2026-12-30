@@ -81,7 +81,9 @@ certificate is only for a developer's own Mac and is not distributed.
   `cargo fmt --all -- --check`, `cargo-audit 0.23.0`, `cargo-deny 0.22.3`
   (advisories, bans, licenses, sources) and the third-party license bundle
   (576/576 registry crates, 1065 files, 0 gaps) pass.
-- GitHub Actions CI passed on a `macos-15` arm64 runner; the release workflow
+- GitHub Actions CI passed on an arm64 macOS runner (workflows now target
+  `macos-26` and assert `uname -m == arm64`; the initial dry-run ran on
+  `macos-15`); the release workflow
   dry-run (tag/version check, locked tests, fmt, audit, deny, license bundle,
   ad-hoc bundle, no-model-archive check, source archive, SBOM, checksums and
   dry-run artifact upload) passed in 3m16s. Real tag runs additionally attest

@@ -102,8 +102,10 @@ any `--bench*` mode is active.
 ## 5. GitHub Actions and release
 
 Workflows live in `.github/workflows/ci.yml` and `.github/workflows/release.yml`.
-All actions are pinned to commit SHAs, `permissions` are minimal, and PR runs
-never receive secrets. CI asserts `uname -m == arm64`, builds the bundle in
+They target the standard arm64 `macos-26` runner label and assert
+`uname -m == arm64` before doing anything (`macos-15` was also exercised in the
+first dry-run; Intel labels are rejected). All actions are pinned to commit
+SHAs, `permissions` are minimal, and PR runs never receive secrets. CI asserts `uname -m == arm64`, builds the bundle in
 ad-hoc mode, checks that no model archives are in `Resources`, and uploads a
 smoke artifact. Release workflow runs on `v*` tags (first: `v1.0.0`) or manual
 dispatch with a tag input (and `dry_run=true` to build/upload workflow artifacts
