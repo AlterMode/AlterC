@@ -6,6 +6,8 @@
 
 AlterC is in private preview. macOS comes first; Windows and Linux follow.
 
+Release: [AlterC v0.2.8](https://github.com/AlterMode/alterc/releases/tag/v0.2.8) (macOS arm64, locally signed; Developer ID/notarization deferred).
+
 ## What is in this repository today (v0.2.8)
 
 | Part | State |

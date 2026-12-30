@@ -4,7 +4,7 @@ Last updated: 2026-12-30. This is a working list, not a promise of dates.
 
 ## Remaining after v0.2.8 (2026-12-30)
 
-v0.2.8 completes the local-first workflow-runtime refactor and is published with the free local `AlterC Local Signing` certificate. Developer ID signing and Apple notarization were explicitly deferred by the user on 2026-12-30, so the public assets are not notarized for other Macs.
+v0.2.8 completes the local-first workflow-runtime refactor and is published at https://github.com/AlterMode/alterc/releases/tag/v0.2.8 with the free local `AlterC Local Signing` certificate. Developer ID signing and Apple notarization were explicitly deferred by the user on 2026-12-30, so the public assets are not notarized for other Macs.
 
 ### Still open
 - Docs Pack coverage: 243 workflows (120 read-only inventory checks + 123 UI-action tasks) are verified by the release-bundle bench (253 total verified = 243 Docs Pack + 8 Settings panes + 2 appearance toggles; report `bench/docs-pack-bench.md`). Coverage is 123 UI tasks / 133 UI actions, within the lower part of the 100–200 range; anchors that redirected or did not navigate deterministically (Location Services/Home, Language & Region/Mouse/Game Controllers/CDs & DVDs) have no task, and pushing toward the upper end (200) remains open.

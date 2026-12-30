@@ -82,4 +82,4 @@ The bench is isolated: `ALTERC_DATA_DIR` points at a temp directory (no user con
 RELEASE_NOTES="$(cat docs/RELEASE-v0.2.8.md)" apps/alterc-desktop/scripts/release_github.sh
 ```
 
-Release assets are the DMG and ZIP created by `bundle_macos.sh`. v0.2.8 is published with the free local `AlterC Local Signing` certificate (trusted on this Mac; Keychain persistence verified across two rebuilds); Developer ID signing and Apple notarization were explicitly deferred by the user on 2026-12-30, so the public assets are not notarized for other Macs.
+Release assets are the DMG and ZIP created by `bundle_macos.sh`. v0.2.8 is published with the free local `AlterC Local Signing` certificate (trusted on this Mac; Keychain persistence verified across two rebuilds); Developer ID signing and Apple notarization were explicitly deferred by the user on 2026-12-30, so the public assets are not notarized for other Macs. Release URL: https://github.com/AlterMode/alterc/releases/tag/v0.2.8.
