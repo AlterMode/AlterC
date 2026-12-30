@@ -63,8 +63,12 @@ development in public.
   repository at `https://github.com/AlterMode/alterc/tree/v1.0.0` is the same
   source).
 - `third-party-license-texts.tar.gz`, `AlterC-1.0.0-sbom.cdx.json`
-- Build provenance attestations for the ZIP and DMG (verify with
-  `gh attestation verify <asset> --repo AlterMode/alterc`).
+- Build provenance attestations: `release.yml` supports them and will attach
+  them when a hosted macOS runner is available. The initial 2026-12-30 tag run
+  was blocked by GitHub Actions degraded macOS capacity, so the ZIP/DMG
+  currently attached were built locally ad-hoc from tag `af3a35b` with the
+  same bundle script and match `SHA256SUMS-1.0.0.txt`; no attestation is
+  attached to those two files yet.
 
 ## Signing and Gatekeeper
 
@@ -83,11 +87,18 @@ certificate is only for a developer's own Mac and is not distributed.
   (576/576 registry crates, 1065 files, 0 gaps) pass.
 - GitHub Actions CI passed on an arm64 macOS runner (workflows now target
   `macos-26` and assert `uname -m == arm64`; the initial dry-run ran on
-  `macos-15`); the release workflow
-  dry-run (tag/version check, locked tests, fmt, audit, deny, license bundle,
-  ad-hoc bundle, no-model-archive check, source archive, SBOM, checksums and
-  dry-run artifact upload) passed in 3m16s. Real tag runs additionally attest
+  `macos-15`); the release workflow dry-run (tag/version check, locked tests,
+  fmt, audit, deny, license bundle, ad-hoc bundle, no-model-archive check,
+  source archive, SBOM, checksums and dry-run artifact upload) passed in
+  3m16s. When a hosted runner is available, real tag runs additionally attest
   the ZIP/DMG and publish the six assets.
+- Final tag publishing hit GitHub Actions degraded performance on 2026-12-30:
+  the tag-triggered `release.yml` could not acquire a hosted macOS arm64
+  runner before the 15-minute acquisition timeout. The six release assets were
+  therefore built locally ad-hoc from the same tag `af3a35b` with the same
+  bundle script, checksum-verified against `SHA256SUMS-1.0.0.txt`, and uploaded
+  to release `v1.0.0`; re-running `release.yml` when runner capacity is
+  available will refresh the assets with CI build provenance.
 - Bundle smoke: `dist/AlterC.app` mark menu → Settings opened successfully
   (`menu_settings_smoke.sh`); the bundle has no `.tzf/.tpar/.bin.gz/.onnx.gz`
   under `Contents/Resources`; local sizes are 43 MB `.app`, 20 MB ZIP,
