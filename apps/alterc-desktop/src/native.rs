@@ -208,12 +208,18 @@ fn quoted_label(line: &str) -> Option<&str> {
 /// Exact matching compares the quoted label; otherwise substring. Used to
 /// click directly from the same `ui-scan` pass for relocalization instead of
 /// re-scanning inside ui-act clickText (which misses rows lower in long lists).
-fn scan_target_center(lines: &[String], needle: &str, exact: bool) -> Option<(f32, f32)> {
+fn scan_target_center(
+    lines: &[String],
+    needle: &str,
+    exact: bool,
+    prefer_left: bool,
+) -> Option<(f32, f32)> {
     let needle = needle.trim();
     if needle.is_empty() {
         return None;
     }
     let needle_lower = needle.to_lowercase();
+    let mut best_left: Option<(f32, f32)> = None;
     for line in lines {
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed.starts_with('#') {
@@ -243,12 +249,21 @@ fn scan_target_center(lines: &[String], needle: &str, exact: bool) -> Option<(f3
             continue;
         };
         let center = trimmed[pos + 3..].split([' ', '|']).next().unwrap_or("");
-        let (x, y) = center.split_once(',')?;
-        if let (Ok(x), Ok(y)) = (x.trim().parse::<f32>(), y.trim().parse::<f32>()) {
+        let Some((x_raw, y_raw)) = center.split_once(',') else {
+            continue;
+        };
+        let (Ok(x), Ok(y)) = (x_raw.trim().parse::<f32>(), y_raw.trim().parse::<f32>()) else {
+            continue;
+        };
+        if prefer_left {
+            if best_left.map(|(bx, _)| x < bx).unwrap_or(true) {
+                best_left = Some((x, y));
+            }
+        } else {
             return Some((x, y));
         }
     }
-    None
+    best_left
 }
 
 /// AX-first selector strategy with OCR fallback. Pure so it is unit-testable;
@@ -360,6 +375,7 @@ impl MacBackend {
         app: &str,
         text: &str,
         exact: bool,
+        prefer_left: bool,
     ) -> Result<Option<&'static str>, String> {
         let mut store = SelectorStore::load(&SelectorStore::path());
         let remembered = store.get(app, text).map(str::to_owned);
@@ -370,6 +386,12 @@ impl MacBackend {
         };
         for strategy in order {
             if strategy == "ax" {
+                // prefer_left exists because a title and a sidebar row share the
+                // same label; AX clickText cannot pick the leftmost row, so go
+                // straight to OCR coordinate matching in that case.
+                if prefer_left {
+                    continue;
+                }
                 let ax = sidecars::ax_windows(app).unwrap_or_default();
                 if selector_strategy(&ax, "", text) == Some("ax") {
                     sidecars::act_click_text(None, Some(app), text, exact, 1.0)?;
@@ -390,7 +412,7 @@ impl MacBackend {
                         let mut direct_error: Option<String> = None;
                         if let (Some(id), Some((x, y))) = (
                             scan_window_id(&outcome.lines),
-                            scan_target_center(&outcome.lines, text, exact),
+                            scan_target_center(&outcome.lines, text, exact, prefer_left),
                         ) {
                             match sidecars::act_steps(
                                 &id,
@@ -552,10 +574,17 @@ impl WorkflowBackend for MacBackend {
             .get("exact")
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(false);
+        let prefer_left = step
+            .args
+            .get("prefer_left")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
         let (Some(app), Some(text)) = (app, text) else {
             return Ok(false);
         };
-        Ok(self.relocalize_click(app, text, exact)?.is_some())
+        Ok(self
+            .relocalize_click(app, text, exact, prefer_left)?
+            .is_some())
     }
 
     fn snapshot(&mut self) -> Result<Option<serde_json::Value>, String> {
@@ -673,7 +702,11 @@ impl WorkflowBackend for MacBackend {
                     .get("exact")
                     .and_then(serde_json::Value::as_bool)
                     .unwrap_or(false);
-                match self.relocalize_click(&app, &text, exact)? {
+                let prefer_left = args
+                    .get("prefer_left")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false);
+                match self.relocalize_click(&app, &text, exact, prefer_left)? {
                     Some(strategy) => Ok(StepResult {
                         evidence: vec![Evidence {
                             check: "native.relocalize_click".to_owned(),
@@ -918,20 +951,20 @@ mod tests {
         ];
         assert_eq!(scan_window_id(&lines).as_deref(), Some("13958"));
         assert_eq!(
-            scan_target_center(&lines, "Desktop & Dock", true),
+            scan_target_center(&lines, "Desktop & Dock", true, false),
             Some((96.0, 438.0))
         );
-        assert_eq!(scan_target_center(&lines, "Dock", true), None);
+        assert_eq!(scan_target_center(&lines, "Dock", true, false), None);
         assert_eq!(
-            scan_target_center(&lines, "Dock", false),
+            scan_target_center(&lines, "Dock", false, false),
             Some((96.0, 438.0))
         );
         assert_eq!(
-            scan_target_center(&lines, "Battery", false),
+            scan_target_center(&lines, "Battery", false, false),
             Some((72.0, 124.0))
         );
-        assert_eq!(scan_target_center(&lines, "Battery", true), None);
-        assert_eq!(scan_target_center(&lines, "Nothing", false), None);
+        assert_eq!(scan_target_center(&lines, "Battery", true, false), None);
+        assert_eq!(scan_target_center(&lines, "Nothing", false, false), None);
     }
 
     #[test]
@@ -953,5 +986,22 @@ mod tests {
             Some("com.apple.finder")
         );
         assert!(frontmost_bundle_id_from_lsappinfo("no bundle id").is_none());
+    }
+
+    #[test]
+    fn scan_target_center_prefers_leftmost_sidebar_match() {
+        let duplicate = vec![
+            "# window Privacy & Security id=1 bounds=740x882".to_owned(),
+            "2 control \"Privacy & Security\" | c=391,26".to_owned(),
+            "63 control \"Privacy & Security\" | c=104,819".to_owned(),
+        ];
+        assert_eq!(
+            scan_target_center(&duplicate, "Privacy & Security", true, false),
+            Some((391.0, 26.0))
+        );
+        assert_eq!(
+            scan_target_center(&duplicate, "Privacy & Security", true, true),
+            Some((104.0, 819.0))
+        );
     }
 }

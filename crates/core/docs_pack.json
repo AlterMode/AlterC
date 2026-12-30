@@ -10482,5 +10482,509 @@
     "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
     "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
     "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-airport-utility-frontmost",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open AirPort Utility and bring it to the front",
+      "باز کردن AirPort Utility و آوردن آن به پیشانی پنجره‌ها",
+      "فتح AirPort Utility وإحضاره إلى المقدمة",
+      "打开 AirPort Utility 并置于前台"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.airport.airportutility"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "AirPort Utility"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "AirPort Utility",
+          "timeout_ms": 5000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "AirPort Utility"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.airport.airportutility"
+      },
+      {
+        "predicate": "app_frontmost",
+        "app": "AirPort Utility"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [],
+      "timeout_ms": 15000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "AirPort Utility is running and frontmost (verified).",
+      "fa": "AirPort Utility در حال اجرا و در پیشانی پنجره‌هاست (بررسی شد).",
+      "ar": "AirPort Utility قيد التشغيل وفي المقدمة (تم التحقق).",
+      "zh": "AirPort Utility 正在运行并位于前台（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-audio-midi-setup-frontmost",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Audio MIDI Setup and bring it to the front",
+      "باز کردن Audio MIDI Setup و آوردن آن به پیشانی پنجره‌ها",
+      "فتح Audio MIDI Setup وإحضاره إلى المقدمة",
+      "打开 Audio MIDI Setup 并置于前台"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.audio.AudioMIDISetup"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Audio MIDI Setup"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Audio MIDI Setup",
+          "timeout_ms": 5000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Audio MIDI Setup"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.audio.AudioMIDISetup"
+      },
+      {
+        "predicate": "app_frontmost",
+        "app": "Audio MIDI Setup"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [],
+      "timeout_ms": 15000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Audio MIDI Setup is running and frontmost (verified).",
+      "fa": "Audio MIDI Setup در حال اجرا و در پیشانی پنجره‌هاست (بررسی شد).",
+      "ar": "Audio MIDI Setup قيد التشغيل وفي المقدمة (تم التحقق).",
+      "zh": "Audio MIDI Setup 正在运行并位于前台（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-console-frontmost",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Console and bring it to the front",
+      "باز کردن Console و آوردن آن به پیشانی پنجره‌ها",
+      "فتح Console وإحضاره إلى المقدمة",
+      "打开 Console 并置于前台"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.Console"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Console"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Console",
+          "timeout_ms": 5000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Console"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.Console"
+      },
+      {
+        "predicate": "app_frontmost",
+        "app": "Console"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [],
+      "timeout_ms": 15000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Console is running and frontmost (verified).",
+      "fa": "Console در حال اجرا و در پیشانی پنجره‌هاست (بررسی شد).",
+      "ar": "Console قيد التشغيل وفي المقدمة (تم التحقق).",
+      "zh": "Console 正在运行并位于前台（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-system-information-frontmost",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open System Information and bring it to the front",
+      "باز کردن System Information و آوردن آن به پیشانی پنجره‌ها",
+      "فتح System Information وإحضاره إلى المقدمة",
+      "打开 System Information 并置于前台"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.SystemProfiler"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "System Information"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "System Information",
+          "timeout_ms": 5000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "System Information"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.SystemProfiler"
+      },
+      {
+        "predicate": "app_frontmost",
+        "app": "System Information"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [],
+      "timeout_ms": 15000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "System Information is running and frontmost (verified).",
+      "fa": "System Information در حال اجرا و در پیشانی پنجره‌هاست (بررسی شد).",
+      "ar": "System Information قيد التشغيل وفي المقدمة (تم التحقق).",
+      "zh": "System Information 正在运行并位于前台（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-dictionary-frontmost",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Dictionary and bring it to the front",
+      "باز کردن Dictionary و آوردن آن به پیشانی پنجره‌ها",
+      "فتح Dictionary وإحضاره إلى المقدمة",
+      "打开 Dictionary 并置于前台"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.Dictionary"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Dictionary"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Dictionary",
+          "timeout_ms": 5000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Dictionary"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.Dictionary"
+      },
+      {
+        "predicate": "app_frontmost",
+        "app": "Dictionary"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [],
+      "timeout_ms": 15000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Dictionary is running and frontmost (verified).",
+      "fa": "Dictionary در حال اجرا و در پیشانی پنجره‌هاست (بررسی شد).",
+      "ar": "Dictionary قيد التشغيل وفي المقدمة (تم التحقق).",
+      "zh": "Dictionary 正在运行并位于前台（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-click-privacy-security-sidebar-root",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "click Privacy & Security in System Settings sidebar from its root",
+      "کلیک روی Privacy & Security در نوار کناری تنظیمات سیستم از ریشه",
+      "انقر على Privacy & Security في الشريط الجانبي لإعدادات النظام من الجذر",
+      "在系统设置边栏从根页面点击 Privacy & Security"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-privacy-root",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "privacy"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-privacy-root",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Control which apps can access your data",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Privacy & Security",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "click-sidebar",
+        "uses": "native.relocalize_click",
+        "args": {
+          "app": "System Settings",
+          "text": "Privacy & Security",
+          "exact": true,
+          "prefer_left": true
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-after-click",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Control which apps can access your data",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Privacy & Security",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Privacy & Security",
+        "app": "System Settings"
+      },
+      {
+        "predicate": "text_present",
+        "text": "Control which apps can access your data",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 45000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text",
+        "native.relocalize_click"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the Privacy & Security root pane, clicked its leftmost sidebar row (prefer_left relocalization) and verified the root Privacy & Security pane and description.",
+      "fa": "ریشهٔ پنل Privacy & Security باز شد، روی ردیف چپ نوار کناری آن کلیک شد (relocalize با prefer_left) و ریشهٔ پنل Privacy & Security و توضیحات بررسی شد.",
+      "ar": "فُتحت لوحة Privacy & Security الجذرية، وتم النقر على صف الشريط الجانبي الأيسر (إعادة تحديد prefer_left) والتحقق من اللوحة الجذرية ووصفها.",
+      "zh": "打开 Privacy & Security 根面板，点击其最左侧边栏行（prefer_left 重定位），并验证根面板标题和说明文字。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
   }
 ]

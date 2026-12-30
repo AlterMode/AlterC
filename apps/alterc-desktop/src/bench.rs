@@ -106,6 +106,11 @@ fn is_safe_bench(workflow: &Workflow) -> bool {
                             | "Digital Color Meter"
                             | "Grapher"
                             | "ColorSync Utility"
+                            | "AirPort Utility"
+                            | "Audio MIDI Setup"
+                            | "Console"
+                            | "System Information"
+                            | "Dictionary"
                     )
                 ))
         })
@@ -157,6 +162,11 @@ pub fn run_bench(args: &[String]) -> i32 {
         ("com.apple.DigitalColorMeter", "Digital Color Meter"),
         ("com.apple.grapher", "Grapher"),
         ("com.apple.ColorSyncUtility", "ColorSync Utility"),
+        ("com.apple.airport.airportutility", "AirPort Utility"),
+        ("com.apple.audio.AudioMIDISetup", "Audio MIDI Setup"),
+        ("com.apple.Console", "Console"),
+        ("com.apple.SystemProfiler", "System Information"),
+        ("com.apple.Dictionary", "Dictionary"),
     ];
     let managed_was_running: Vec<bool> = managed_apps
         .iter()
