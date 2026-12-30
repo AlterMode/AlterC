@@ -94,7 +94,7 @@ fn is_safe_bench(workflow: &Workflow) -> bool {
             ) && (step.uses != "native.open_app"
                 || matches!(
                     step.args.get("app").and_then(serde_json::Value::as_str),
-                    Some("System Settings" | "Calculator")
+                    Some("System Settings" | "Calculator" | "Clock" | "Font Book" | "Chess")
                 ))
         })
         && !(appearance_click && !workflow.policy.snapshot);
@@ -135,8 +135,16 @@ pub fn run_bench(args: &[String]) -> i32 {
     }
     let settings_was_running =
         crate::native::app_running("com.apple.systempreferences").unwrap_or(false);
-    let calculator_was_running =
-        crate::native::app_running("com.apple.calculator").unwrap_or(false);
+    let managed_apps = [
+        ("com.apple.calculator", "Calculator"),
+        ("com.apple.clock", "Clock"),
+        ("com.apple.FontBook", "Font Book"),
+        ("com.apple.Chess", "Chess"),
+    ];
+    let managed_was_running: Vec<bool> = managed_apps
+        .iter()
+        .map(|(bundle_id, _)| crate::native::app_running(bundle_id).unwrap_or(false))
+        .collect();
     let started = Instant::now();
     let mut rows: Vec<String> = Vec::new();
     let mut verified = 0usize;
@@ -232,11 +240,16 @@ pub fn run_bench(args: &[String]) -> i32 {
             .args(["-x", "System Settings"])
             .status();
     }
-    if execute && !calculator_was_running {
-        // Calculator tasks open the app; close only the instance this bench launched.
-        let _ = std::process::Command::new("/usr/bin/pkill")
-            .args(["-x", "Calculator"])
-            .status();
+    if execute {
+        // App-launch tasks open Calculator/Clock/Font Book/Chess; close only
+        // the instances this bench launched (apps already running are kept).
+        for ((_, process_name), was_running) in managed_apps.iter().zip(managed_was_running) {
+            if !was_running {
+                let _ = std::process::Command::new("/usr/bin/pkill")
+                    .args(["-x", process_name])
+                    .status();
+            }
+        }
     }
     let report = format!(
         "AlterC Docs Pack bench\nmode: {}\nworkflows: {}\nverified: {verified}\nfailed: {failed}\nskipped: {skipped}\nelapsed_ms: {}\n\n{}\n",

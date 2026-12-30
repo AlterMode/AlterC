@@ -183,6 +183,64 @@ fn read_check(args: &BTreeMap<String, serde_json::Value>) -> Result<StepResult, 
     })
 }
 
+/// Window id from a `ui-scan` compact header (`# window ... id=13958 ...`).
+fn scan_window_id(lines: &[String]) -> Option<String> {
+    let header = lines
+        .iter()
+        .find(|line| line.trim_start().starts_with('#'))?;
+    let pos = header.find("id=")?;
+    let digits: String = header[pos + 3..]
+        .chars()
+        .take_while(|ch| ch.is_ascii_digit())
+        .collect();
+    (!digits.is_empty()).then_some(digits)
+}
+
+fn quoted_label(line: &str) -> Option<&str> {
+    let start = line.find('"')? + 1;
+    let rest = &line[start..];
+    let end = rest.find('"')?;
+    Some(&rest[..end])
+}
+
+/// Click center (`c=x,y`) of the OCR/control line whose quoted label matches.
+/// Exact matching compares the quoted label; otherwise substring. Used to
+/// click directly from the same `ui-scan` pass for relocalization instead of
+/// re-scanning inside ui-act clickText (which misses rows lower in long lists).
+fn scan_target_center(lines: &[String], needle: &str, exact: bool) -> Option<(f32, f32)> {
+    let needle = needle.trim();
+    if needle.is_empty() {
+        return None;
+    }
+    let needle_lower = needle.to_lowercase();
+    for line in lines {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let Some(label) = quoted_label(trimmed) else {
+            continue;
+        };
+        let matches = if exact {
+            label.trim().eq_ignore_ascii_case(needle)
+        } else {
+            label.to_lowercase().contains(&needle_lower)
+        };
+        if !matches {
+            continue;
+        }
+        let Some(pos) = trimmed.find(" c=") else {
+            continue;
+        };
+        let center = trimmed[pos + 3..].split([' ', '|']).next().unwrap_or("");
+        let (x, y) = center.split_once(',')?;
+        if let (Ok(x), Ok(y)) = (x.trim().parse::<f32>(), y.trim().parse::<f32>()) {
+            return Some((x, y));
+        }
+    }
+    None
+}
+
 /// AX-first selector strategy with OCR fallback. Pure so it is unit-testable;
 /// actual clicking happens in `MacBackend::relocalize`.
 pub fn selector_strategy(ax_text: &str, ocr_text: &str, needle: &str) -> Option<&'static str> {
@@ -226,12 +284,24 @@ impl MacBackend {
                     store.insert(app, text, "ax")?;
                     return Ok(Some("ax"));
                 }
-            } else {
-                let ocr = sidecars::scan_app_with_limit(app, 160)
-                    .map(|outcome| outcome.lines.join("\n"))
-                    .unwrap_or_default();
+            } else if let Ok(outcome) = sidecars::scan_app_with_limit(app, 160) {
+                let ocr = outcome.lines.join("\n");
                 if selector_strategy("", &ocr, text) == Some("ocr") {
-                    sidecars::act_click_text(None, Some(app), text, exact, 2.0)?;
+                    let mut clicked = false;
+                    if let (Some(id), Some((x, y))) = (
+                        scan_window_id(&outcome.lines),
+                        scan_target_center(&outcome.lines, text, exact),
+                    ) && sidecars::act_steps(
+                        &id,
+                        serde_json::json!([{"click": [x, y]}, {"wait": 0.25}]),
+                    )
+                    .is_ok()
+                    {
+                        clicked = true;
+                    }
+                    if !clicked {
+                        sidecars::act_click_text(None, Some(app), text, exact, 4.0)?;
+                    }
                     store.insert(app, text, "ocr")?;
                     return Ok(Some("ocr"));
                 }
@@ -602,6 +672,19 @@ impl WorkflowBackend for MacBackend {
                     changes: Vec::new(),
                 })
             }
+            "native.press_key" => {
+                let app = str_arg("app").ok_or("native.press_key requires app.")?;
+                let key = str_arg("key").ok_or("native.press_key requires key.")?;
+                let out = sidecars::act_press_key(None, Some(&app), &key)?;
+                Ok(StepResult {
+                    evidence: vec![Evidence {
+                        check: "native.press_key".to_owned(),
+                        ok: true,
+                        detail: format!("app={app} key={key} {}", out.lines().last().unwrap_or("")),
+                    }],
+                    changes: Vec::new(),
+                })
+            }
             "native.inspect" => read_check(args),
             other => Err(format!(
                 "Local workflow tool `{other}` is not allowed in this backend."
@@ -679,5 +762,30 @@ mod tests {
             started.elapsed().as_millis()
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn scan_target_center_and_window_id_parse_compact_lines() {
+        let lines = vec![
+            "# window Appearance id=13958 bounds=740x882".to_owned(),
+            "1 control \"Desktop & Dock\" | c=96,438 | box=40,425,110,24".to_owned(),
+            "2 control \"Battery \\/ Menu Bar\" | c=72,124".to_owned(),
+        ];
+        assert_eq!(scan_window_id(&lines).as_deref(), Some("13958"));
+        assert_eq!(
+            scan_target_center(&lines, "Desktop & Dock", true),
+            Some((96.0, 438.0))
+        );
+        assert_eq!(scan_target_center(&lines, "Dock", true), None);
+        assert_eq!(
+            scan_target_center(&lines, "Dock", false),
+            Some((96.0, 438.0))
+        );
+        assert_eq!(
+            scan_target_center(&lines, "Battery", false),
+            Some((72.0, 124.0))
+        );
+        assert_eq!(scan_target_center(&lines, "Battery", true), None);
+        assert_eq!(scan_target_center(&lines, "Nothing", false), None);
     }
 }

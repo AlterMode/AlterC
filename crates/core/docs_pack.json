@@ -6836,6 +6836,23 @@
         "on_fail": []
       },
       {
+        "id": "wait-appearance-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Appearance",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Appearance",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      },
+      {
         "id": "click-battery",
         "uses": "native.relocalize_click",
         "args": {
@@ -6927,6 +6944,23 @@
           {
             "predicate": "app_running",
             "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-appearance-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Appearance",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Appearance",
+            "app": "System Settings"
           }
         ],
         "on_fail": []
@@ -7028,6 +7062,23 @@
         "on_fail": []
       },
       {
+        "id": "wait-appearance-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Appearance",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Appearance",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      },
+      {
         "id": "click-sidebar",
         "uses": "native.relocalize_click",
         "args": {
@@ -7119,6 +7170,23 @@
           {
             "predicate": "app_running",
             "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-appearance-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Appearance",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Appearance",
+            "app": "System Settings"
           }
         ],
         "on_fail": []
@@ -7220,6 +7288,23 @@
         "on_fail": []
       },
       {
+        "id": "wait-appearance-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Appearance",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Appearance",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      },
+      {
         "id": "click-sidebar",
         "uses": "native.relocalize_click",
         "args": {
@@ -7311,6 +7396,23 @@
           {
             "predicate": "app_running",
             "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-appearance-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Appearance",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Appearance",
+            "app": "System Settings"
           }
         ],
         "on_fail": []
@@ -7412,6 +7514,23 @@
         "on_fail": []
       },
       {
+        "id": "wait-appearance-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Appearance",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Appearance",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      },
+      {
         "id": "click-sidebar",
         "uses": "native.relocalize_click",
         "args": {
@@ -7503,6 +7622,23 @@
           {
             "predicate": "app_running",
             "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-appearance-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Appearance",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Appearance",
+            "app": "System Settings"
           }
         ],
         "on_fail": []
@@ -7604,6 +7740,23 @@
         "on_fail": []
       },
       {
+        "id": "wait-appearance-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Appearance",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Appearance",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      },
+      {
         "id": "click-sidebar",
         "uses": "native.relocalize_click",
         "args": {
@@ -7695,6 +7848,23 @@
           {
             "predicate": "app_running",
             "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-appearance-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Appearance",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Appearance",
+            "app": "System Settings"
           }
         ],
         "on_fail": []
@@ -7796,6 +7966,23 @@
         "on_fail": []
       },
       {
+        "id": "wait-appearance-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Appearance",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Appearance",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      },
+      {
         "id": "click-sidebar",
         "uses": "native.relocalize_click",
         "args": {
@@ -7887,6 +8074,23 @@
           {
             "predicate": "app_running",
             "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-appearance-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Appearance",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Appearance",
+            "app": "System Settings"
           }
         ],
         "on_fail": []
@@ -7988,6 +8192,23 @@
         "on_fail": []
       },
       {
+        "id": "wait-appearance-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Appearance",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Appearance",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      },
+      {
         "id": "click-sidebar",
         "uses": "native.relocalize_click",
         "args": {
@@ -8079,6 +8300,23 @@
           {
             "predicate": "app_running",
             "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-appearance-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Appearance",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Appearance",
+            "app": "System Settings"
           }
         ],
         "on_fail": []
@@ -8180,6 +8418,23 @@
         "on_fail": []
       },
       {
+        "id": "wait-appearance-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Appearance",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Appearance",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      },
+      {
         "id": "click-sidebar",
         "uses": "native.relocalize_click",
         "args": {
@@ -8271,6 +8526,23 @@
           {
             "predicate": "app_running",
             "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-appearance-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Appearance",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Appearance",
+            "app": "System Settings"
           }
         ],
         "on_fail": []
@@ -8368,6 +8640,23 @@
           {
             "predicate": "app_running",
             "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-appearance-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Appearance",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Appearance",
+            "app": "System Settings"
           }
         ],
         "on_fail": []
@@ -8492,7 +8781,7 @@
         "args": {
           "app": "System Settings",
           "text": "Search",
-          "exact": true
+          "exact": false
         },
         "expect": [],
         "on_fail": []
@@ -8968,6 +9257,657 @@
       "fa": "پنل privacy در تنظیمات سیستم باز شد و عنوان پنجرهٔ `Privacy & Security` بررسی شد.",
       "ar": "فُتحت لوحة privacy في إعدادات النظام وتم التحقق من عنوان النافذة `Privacy & Security`.",
       "zh": "已打开系统设置面板 privacy 并验证窗口标题 `Privacy & Security`。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-clock-frontmost",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Clock and bring it to the front",
+      "باز کردن Clock و آوردن آن به پیشانی پنجره‌ها",
+      "فتح Clock وإحضاره إلى المقدمة",
+      "打开 Clock 并置于前台"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.clock"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Clock"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Clock",
+          "timeout_ms": 5000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Clock"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.clock"
+      },
+      {
+        "predicate": "app_frontmost",
+        "app": "Clock"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [],
+      "timeout_ms": 15000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Clock is running and frontmost (verified).",
+      "fa": "Clock در حال اجرا و در پیشانی پنجره‌هاست (بررسی شد).",
+      "ar": "التطبيق Clock قيد التشغيل وفي المقدمة (تم التحقق).",
+      "zh": "Clock 正在运行并位于前台（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-font-book-frontmost",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Font Book and bring it to the front",
+      "باز کردن Font Book و آوردن آن به پیشانی پنجره‌ها",
+      "فتح Font Book وإحضاره إلى المقدمة",
+      "打开 Font Book 并置于前台"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.FontBook"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Font Book"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Font Book",
+          "timeout_ms": 5000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Font Book"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.FontBook"
+      },
+      {
+        "predicate": "app_frontmost",
+        "app": "Font Book"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [],
+      "timeout_ms": 15000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Font Book is running and frontmost (verified).",
+      "fa": "Font Book در حال اجرا و در پیشانی پنجره‌هاست (بررسی شد).",
+      "ar": "التطبيق Font Book قيد التشغيل وفي المقدمة (تم التحقق).",
+      "zh": "Font Book 正在运行并位于前台（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-chess-frontmost",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Chess and bring it to the front",
+      "باز کردن Chess و آوردن آن به پیشانی پنجره‌ها",
+      "فتح Chess وإحضاره إلى المقدمة",
+      "打开 Chess 并置于前台"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.Chess"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Chess"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Chess",
+          "timeout_ms": 5000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Chess"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.Chess"
+      },
+      {
+        "predicate": "app_frontmost",
+        "app": "Chess"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [],
+      "timeout_ms": 15000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Chess is running and frontmost (verified).",
+      "fa": "Chess در حال اجرا و در پیشانی پنجره‌هاست (بررسی شد).",
+      "ar": "التطبيق Chess قيد التشغيل وفي المقدمة (تم التحقق).",
+      "zh": "Chess 正在运行并位于前台（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-accessibility-privacy-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to Accessibility privacy pane",
+      "رفتن مستقیم به پنل Accessibility حریم خصوصی",
+      "رابط مباشر للوحة Accessibility في الخصوصية",
+      "直接打开辅助功能隐私面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "accessibility"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Apps that override system and app protections",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "System & App Protection Override",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "System & App Protection Override",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the Accessibility privacy deep link and verified the `System & App Protection Override` pane title.",
+      "fa": "لینک مستقیم حریم خصوصی Accessibility باز شد و عنوان `System & App Protection Override` بررسی شد.",
+      "ar": "فُتح الرابط المباشر للوحة Accessibility في الخصوصية وتم التحقق من العنوان `System & App Protection Override`.",
+      "zh": "已打开辅助功能隐私深链并验证 `System & App Protection Override` 面板标题。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-network-settings-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to Network settings pane",
+      "رفتن مستقیم به پنل Network تنظیمات",
+      "رابط مباشر للوحة Network في الإعدادات",
+      "直接打开网络设置面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "network"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Firewall",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Network",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Network",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the Network settings pane by deep link and verified the Network window title (Firewall row present).",
+      "fa": "پنل Network تنظیمات با لینک مستقیم باز شد و عنوان پنجرهٔ Network (ردیف Firewall) بررسی شد.",
+      "ar": "فُتحت لوحة Network بالإعدادات عبر رابط مباشر وتم التحقق من العنوان (صف Firewall).",
+      "zh": "通过深链打开网络设置面板并验证 Network 窗口标题（Firewall 行存在）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-sound-settings-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to Sound settings pane",
+      "رفتن مستقیم به پنل Sound تنظیمات",
+      "رابط مباشر للوحة Sound في الإعدادات",
+      "直接打开声音设置面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "sound"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Sound Effects",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Sound",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Sound",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the Sound settings pane by deep link and verified the Sound window title (Sound Effects row present).",
+      "fa": "پنل Sound تنظیمات با لینک مستقیم باز شد و عنوان پنجرهٔ Sound (ردیف Sound Effects) بررسی شد.",
+      "ar": "فُتحت لوحة Sound عبر رابط مباشر وتم التحقق من العنوان (صف Sound Effects).",
+      "zh": "通过深链打开声音设置面板并验证 Sound 窗口标题（Sound Effects 行存在）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-keyboard-settings-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to Keyboard settings pane",
+      "رفتن مستقیم به پنل Keyboard تنظیمات",
+      "رابط مباشر للوحة Keyboard في الإعدادات",
+      "直接打开键盘设置面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "keyboard"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Key repeat rate",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Keyboard",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Keyboard",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the Keyboard settings pane by deep link and verified the Keyboard window title (Key repeat rate row present).",
+      "fa": "پنل Keyboard تنظیمات با لینک مستقیم باز شد و عنوان پنجرهٔ Keyboard (ردیف Key repeat rate) بررسی شد.",
+      "ar": "فُتحت لوحة Keyboard عبر رابط مباشر وتم التحقق من العنوان (صف Key repeat rate).",
+      "zh": "通过深链打开键盘设置面板并验证 Keyboard 窗口标题（Key repeat rate 行存在）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-displays-settings-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to Displays settings pane",
+      "رفتن مستقیم به پنل Displays تنظیمات",
+      "رابط مباشر للوحة Displays في الإعدادات",
+      "直接打开显示器设置面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "display"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Built-in Display",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Displays",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Displays",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the Displays settings pane by deep link and verified the Displays window title (Built-in Display row present).",
+      "fa": "پنل Displays تنظیمات با لینک مستقیم باز شد و عنوان پنجرهٔ Displays (ردیف Built-in Display) بررسی شد.",
+      "ar": "فُتحت لوحة Displays عبر رابط مباشر وتم التحقق من العنوان (صف Built-in Display).",
+      "zh": "通过深链打开显示器设置面板并验证 Displays 窗口标题（Built-in Display 行存在）。"
     },
     "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
     "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",

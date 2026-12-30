@@ -87,6 +87,14 @@ pub fn normalize_t2_trace(steps: &[TraceStep]) -> Option<(Vec<TraceStep>, Vec<Pr
             verify.push(predicate);
         }
     };
+    // Generic postcondition for UI action steps: the target app is frontmost
+    // at the end. Only the last frontmost app is kept (multiple apps conflict).
+    let push_frontmost = |verify: &mut Vec<Predicate>, app: &str| {
+        verify.retain(|predicate| !matches!(predicate, Predicate::AppFrontmost { .. }));
+        verify.push(Predicate::AppFrontmost {
+            app: app.to_owned(),
+        });
+    };
     for step in steps {
         let text_arg = |key: &str| {
             step.args
@@ -137,10 +145,9 @@ pub fn normalize_t2_trace(steps: &[TraceStep]) -> Option<(Vec<TraceStep>, Vec<Pr
             }
             "click_text" | "native.click_text" => {
                 let target = text_arg("text")?;
+                let app = text_arg("app")?;
                 let mut args = BTreeMap::new();
-                if let Some(app) = text_arg("app") {
-                    args.insert("app".to_owned(), Value::String(app));
-                }
+                args.insert("app".to_owned(), Value::String(app.clone()));
                 args.insert("text".to_owned(), Value::String(target));
                 if step.args.get("exact").and_then(Value::as_bool) == Some(true) {
                     args.insert("exact".to_owned(), Value::Bool(true));
@@ -149,14 +156,13 @@ pub fn normalize_t2_trace(steps: &[TraceStep]) -> Option<(Vec<TraceStep>, Vec<Pr
                     uses: "native.click_text".to_owned(),
                     args,
                 });
+                push_frontmost(&mut verify, &app);
             }
             "wait_text" | "native.wait_text" => {
                 let expected = text_arg("text")?;
-                let app = text_arg("app");
+                let app = text_arg("app")?;
                 let mut args = BTreeMap::new();
-                if let Some(app) = &app {
-                    args.insert("app".to_owned(), Value::String(app.clone()));
-                }
+                args.insert("app".to_owned(), Value::String(app.clone()));
                 args.insert("text".to_owned(), Value::String(expected.clone()));
                 if let Some(timeout) = step.args.get("timeout").and_then(Value::as_f64) {
                     args.insert("timeout".to_owned(), serde_json::json!(timeout));
@@ -169,12 +175,39 @@ pub fn normalize_t2_trace(steps: &[TraceStep]) -> Option<(Vec<TraceStep>, Vec<Pr
                     &mut verify,
                     Predicate::TextPresent {
                         text: expected,
-                        app,
+                        app: Some(app),
                     },
                 );
             }
-            // type_text/press_key/open_url/app_launch (and unknown tools) have
-            // no deterministic Mac workflow backend, so the trace is skipped.
+            "type_text" | "native.type_text" => {
+                let text = text_arg("text")?;
+                let app = text_arg("app")?;
+                let mut args = BTreeMap::new();
+                args.insert("app".to_owned(), Value::String(app.clone()));
+                args.insert("text".to_owned(), Value::String(text));
+                if step.args.get("unicode").and_then(Value::as_bool) == Some(true) {
+                    args.insert("unicode".to_owned(), Value::Bool(true));
+                }
+                normalized.push(TraceStep {
+                    uses: "native.type_text".to_owned(),
+                    args,
+                });
+                push_frontmost(&mut verify, &app);
+            }
+            "press_key" | "native.press_key" => {
+                let key = text_arg("key")?;
+                let app = text_arg("app")?;
+                let mut args = BTreeMap::new();
+                args.insert("app".to_owned(), Value::String(app.clone()));
+                args.insert("key".to_owned(), Value::String(key));
+                normalized.push(TraceStep {
+                    uses: "native.press_key".to_owned(),
+                    args,
+                });
+                push_frontmost(&mut verify, &app);
+            }
+            // open_url/app_launch (and unknown tools) have no deterministic
+            // Mac workflow backend, so the trace is skipped.
             _ => return None,
         }
     }
@@ -512,5 +545,102 @@ mod tests {
         let mut bad = wf.clone();
         bad.steps.clear();
         assert!(import_workflow_json(&serde_json::to_string(&bad).unwrap()).is_err());
+    }
+
+    #[test]
+    fn generic_verifiers_for_click_only_type_and_press_traces() {
+        use serde_json::json;
+        // click-only trace: generic AppFrontmost verifier, no wait_text needed.
+        let click = vec![TraceStep {
+            uses: "click_text".into(),
+            args: BTreeMap::from([
+                ("app".into(), json!("System Settings")),
+                ("text".into(), json!("Battery")),
+                ("exact".into(), json!(true)),
+            ]),
+        }];
+        let (steps, verify) = normalize_t2_trace(&click).unwrap();
+        assert_eq!(steps[0].uses, "native.click_text");
+        assert!(verify.contains(&Predicate::AppFrontmost {
+            app: "System Settings".into()
+        }));
+        let compiled = compile_learned(
+            &SuccessfulTrace {
+                prompt: "click battery".into(),
+                steps,
+                verify,
+                summary: "done".into(),
+            },
+            21,
+        )
+        .unwrap();
+        compiled.validate().unwrap();
+        assert_eq!(compiled.policy.side_effect, SideEffect::Ui);
+        // type_text trace: native.type_text + target app frontmost verifier.
+        let typing = vec![TraceStep {
+            uses: "type_text".into(),
+            args: BTreeMap::from([
+                ("app".into(), json!("TextEdit")),
+                ("text".into(), json!("Hello")),
+            ]),
+        }];
+        let (steps, verify) = normalize_t2_trace(&typing).unwrap();
+        assert_eq!(steps[0].uses, "native.type_text");
+        assert_eq!(steps[0].args.get("text"), Some(&json!("Hello")));
+        assert!(verify.contains(&Predicate::AppFrontmost {
+            app: "TextEdit".into()
+        }));
+        // press_key trace: native.press_key + target app frontmost verifier.
+        let pressing = vec![TraceStep {
+            uses: "press_key".into(),
+            args: BTreeMap::from([
+                ("app".into(), json!("TextEdit")),
+                ("key".into(), json!("cmd+s")),
+            ]),
+        }];
+        let (steps, verify) = normalize_t2_trace(&pressing).unwrap();
+        assert_eq!(steps[0].uses, "native.press_key");
+        assert!(verify.contains(&Predicate::AppFrontmost {
+            app: "TextEdit".into()
+        }));
+        // Only the last action app is kept when actions target multiple apps.
+        let both = vec![
+            TraceStep {
+                uses: "click_text".into(),
+                args: BTreeMap::from([
+                    ("app".into(), json!("System Settings")),
+                    ("text".into(), json!("Search")),
+                ]),
+            },
+            TraceStep {
+                uses: "type_text".into(),
+                args: BTreeMap::from([
+                    ("app".into(), json!("TextEdit")),
+                    ("text".into(), json!("Hello")),
+                ]),
+            },
+        ];
+        let (_, verify) = normalize_t2_trace(&both).unwrap();
+        let frontmost: Vec<_> = verify
+            .iter()
+            .filter(|p| matches!(p, Predicate::AppFrontmost { .. }))
+            .collect();
+        assert_eq!(frontmost.len(), 1);
+        assert!(matches!(frontmost[0], Predicate::AppFrontmost { app } if app == "TextEdit"));
+        // Without an app a trace cannot be replayed deterministically and is skipped.
+        assert!(
+            normalize_t2_trace(&[TraceStep {
+                uses: "type_text".into(),
+                args: BTreeMap::from([("text".into(), json!("Hello"))]),
+            }])
+            .is_none()
+        );
+        assert!(
+            normalize_t2_trace(&[TraceStep {
+                uses: "click_text".into(),
+                args: BTreeMap::from([("text".into(), json!("OK"))]),
+            }])
+            .is_none()
+        );
     }
 }

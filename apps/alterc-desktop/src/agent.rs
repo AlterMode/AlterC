@@ -5,6 +5,7 @@
 //! user presses Stop, or the step limit is reached.
 
 use std::collections::HashMap;
+use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -392,6 +393,94 @@ fn extract_window_id(scan_text: &str) -> Option<String> {
     }
 }
 
+/// Connectors that must follow the app name for a speculative pre-open: the
+/// prompt has to ask for something more than just opening the app (exact
+/// `open <App>` is handled locally by T0 before T2 ever starts).
+const SPECULATIVE_CONNECTORS: &[&str] = &[
+    "and ", "to ", "with ", "then ", "for ", "so ", "و ", "سپس ", "ثم ", "并", "並",
+];
+
+/// Conservative target extraction for speculative `open -g`: an explicit
+/// open/launch verb, an installed app name, and a follow-up instruction.
+fn speculative_app_target(prompt: &str, installed: &[String]) -> Option<String> {
+    let query = alterc_core::normalize_text(prompt);
+    let prefixes = [
+        "open ",
+        "launch ",
+        "start ",
+        "باز کن ",
+        "باز کردن ",
+        "اجرا کن ",
+        "افتح ",
+        "فتح ",
+        "打开 ",
+        "打开应用 ",
+    ];
+    let rest = prefixes
+        .iter()
+        .find_map(|prefix| query.strip_prefix(prefix))?
+        .trim();
+    let rest = rest
+        .strip_prefix("the ")
+        .or_else(|| rest.strip_prefix("app "))
+        .or_else(|| rest.strip_prefix("application "))
+        .unwrap_or(rest)
+        .trim();
+    let mut best: Option<(usize, String)> = None;
+    for app in installed {
+        let norm = alterc_core::normalize_text(app);
+        if norm.is_empty() {
+            continue;
+        }
+        let Some(after) = rest.strip_prefix(&norm) else {
+            continue;
+        };
+        if !after.starts_with(' ') {
+            continue;
+        }
+        let after = after.trim_start();
+        if after.is_empty() || !SPECULATIVE_CONNECTORS.iter().any(|c| after.starts_with(c)) {
+            continue;
+        }
+        if best
+            .as_ref()
+            .map(|(len, _)| norm.len() > *len)
+            .unwrap_or(true)
+        {
+            best = Some((norm.len(), app.clone()));
+        }
+    }
+    best.map(|(_, app)| app)
+}
+
+/// Launch the obvious app in the background with `open -g` while the T2
+/// planner handles its first turn. Skips already-running apps and any prompt
+/// that is not unambiguous; the command never steals focus.
+fn speculative_preopen(prompt: &str) -> Option<String> {
+    let installed = crate::orchestrator::installed_apps();
+    let app = speculative_app_target(prompt, &installed)?;
+    let running = Command::new("/usr/bin/pgrep")
+        .args(["-x", &app])
+        .output()
+        .map(|out| out.status.success())
+        .unwrap_or(true);
+    if running {
+        return None;
+    }
+    let started = Instant::now();
+    let status = Command::new("/usr/bin/open")
+        .args(["-g", "-a", &app])
+        .status()
+        .ok()?;
+    if !status.success() {
+        return None;
+    }
+    Some(format!(
+        "app={app} elapsed_ms={}",
+        started.elapsed().as_millis()
+    ))
+}
+
 /// Run one autonomous task. The callback receives streaming progress events
 /// from the event loop thread (safe to update Freya State inside it).
 pub async fn run_task<F: FnMut(AgentEvent)>(
@@ -419,6 +508,13 @@ pub async fn run_task<F: FnMut(AgentEvent)>(
     // prefix stays identical across steps and can be prompt-cached.
     let tools = tool_specs_for_prompt(prompt, context);
     let mut repairs_used: u8 = 0;
+    // T2 only (T0/T1 already ran); a clear "open <installed app> and ..."
+    // request pre-launches the app in the background without stealing focus.
+    if let Some(note) = speculative_preopen(prompt) {
+        emit(AgentEvent::Plan(format!(
+            "Speculative background open (-g): {note}"
+        )));
+    }
 
     // Per-task UI state: TCC is checked once before the first UI sidecar, window
     // ids from scan headers are reused by click/type/key, and a scan result is
@@ -1062,5 +1158,40 @@ mod tests {
         let events = events.lock().unwrap().clone();
         assert!(events.iter().any(|event| matches!(event, AgentEvent::ToolFinished { name, ok: true, result } if name == "workflow_ir" && result.contains("docs-check-app-app-store"))));
         assert!(events.iter().any(|event| matches!(event, AgentEvent::Finished(report) if report.contains("App Store is present"))));
+    }
+
+    #[test]
+    fn speculative_preopen_target_is_conservative() {
+        let installed = vec![
+            "Calculator".to_owned(),
+            "Google Chrome".to_owned(),
+            "System Settings".to_owned(),
+        ];
+        assert_eq!(
+            speculative_app_target("open Calculator and compute 2 plus 2", &installed).as_deref(),
+            Some("Calculator")
+        );
+        assert_eq!(
+            speculative_app_target("open Google Chrome and search for rust", &installed).as_deref(),
+            Some("Google Chrome")
+        );
+        assert_eq!(
+            speculative_app_target("باز کن Calculator و ۱۲ ضربدر ۳", &installed).as_deref(),
+            Some("Calculator")
+        );
+        // Exact open is T0; extra words without a connector are not speculative.
+        assert_eq!(speculative_app_target("open Calculator", &installed), None);
+        assert_eq!(
+            speculative_app_target("open Calculator please", &installed),
+            None
+        );
+        assert_eq!(
+            speculative_app_target("what is Calculator used for", &installed),
+            None
+        );
+        assert_eq!(
+            speculative_app_target("open TextEdit and type hello", &installed),
+            None
+        );
     }
 }
