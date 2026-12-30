@@ -11417,11 +11417,20 @@
         "on_fail": []
       },
       {
+        "id": "reactivate-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Calculator"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
         "id": "focus-frontmost",
         "uses": "native.wait_frontmost",
         "args": {
           "app": "Calculator",
-          "timeout_ms": 4000
+          "timeout_ms": 8000
         },
         "expect": [
           {
@@ -13539,11 +13548,20 @@
         "on_fail": []
       },
       {
+        "id": "reactivate-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Calculator"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
         "id": "focus-frontmost",
         "uses": "native.wait_frontmost",
         "args": {
           "app": "Calculator",
-          "timeout_ms": 4000
+          "timeout_ms": 8000
         },
         "expect": [
           {
@@ -13687,11 +13705,20 @@
         "on_fail": []
       },
       {
+        "id": "reactivate-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Calculator"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
         "id": "focus-frontmost",
         "uses": "native.wait_frontmost",
         "args": {
           "app": "Calculator",
-          "timeout_ms": 4000
+          "timeout_ms": 8000
         },
         "expect": [
           {
@@ -15151,11 +15178,20 @@
         "on_fail": []
       },
       {
+        "id": "reactivate-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Calculator"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
         "id": "focus-frontmost",
         "uses": "native.wait_frontmost",
         "args": {
           "app": "Calculator",
-          "timeout_ms": 4000
+          "timeout_ms": 8000
         },
         "expect": [
           {
@@ -15299,11 +15335,20 @@
         "on_fail": []
       },
       {
+        "id": "reactivate-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Calculator"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
         "id": "focus-frontmost",
         "uses": "native.wait_frontmost",
         "args": {
           "app": "Calculator",
-          "timeout_ms": 4000
+          "timeout_ms": 8000
         },
         "expect": [
           {
@@ -15447,11 +15492,20 @@
         "on_fail": []
       },
       {
+        "id": "reactivate-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Calculator"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
         "id": "focus-frontmost",
         "uses": "native.wait_frontmost",
         "args": {
           "app": "Calculator",
-          "timeout_ms": 4000
+          "timeout_ms": 8000
         },
         "expect": [
           {
@@ -15595,11 +15649,20 @@
         "on_fail": []
       },
       {
+        "id": "reactivate-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Calculator"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
         "id": "focus-frontmost",
         "uses": "native.wait_frontmost",
         "args": {
           "app": "Calculator",
-          "timeout_ms": 4000
+          "timeout_ms": 8000
         },
         "expect": [
           {
@@ -15743,11 +15806,20 @@
         "on_fail": []
       },
       {
+        "id": "reactivate-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Calculator"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
         "id": "focus-frontmost",
         "uses": "native.wait_frontmost",
         "args": {
           "app": "Calculator",
-          "timeout_ms": 4000
+          "timeout_ms": 8000
         },
         "expect": [
           {
@@ -15891,11 +15963,20 @@
         "on_fail": []
       },
       {
+        "id": "reactivate-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Calculator"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
         "id": "focus-frontmost",
         "uses": "native.wait_frontmost",
         "args": {
           "app": "Calculator",
-          "timeout_ms": 4000
+          "timeout_ms": 8000
         },
         "expect": [
           {
@@ -16039,11 +16120,20 @@
         "on_fail": []
       },
       {
+        "id": "reactivate-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Calculator"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
         "id": "focus-frontmost",
         "uses": "native.wait_frontmost",
         "args": {
           "app": "Calculator",
-          "timeout_ms": 4000
+          "timeout_ms": 8000
         },
         "expect": [
           {
@@ -16187,11 +16277,20 @@
         "on_fail": []
       },
       {
+        "id": "reactivate-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Calculator"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
         "id": "focus-frontmost",
         "uses": "native.wait_frontmost",
         "args": {
           "app": "Calculator",
-          "timeout_ms": 4000
+          "timeout_ms": 8000
         },
         "expect": [
           {
@@ -17267,11 +17366,20 @@
         "on_fail": []
       },
       {
+        "id": "reactivate-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Calculator"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
         "id": "focus-frontmost",
         "uses": "native.wait_frontmost",
         "args": {
           "app": "Calculator",
-          "timeout_ms": 4000
+          "timeout_ms": 8000
         },
         "expect": [
           {
@@ -17415,11 +17523,20 @@
         "on_fail": []
       },
       {
+        "id": "reactivate-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Calculator"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
         "id": "focus-frontmost",
         "uses": "native.wait_frontmost",
         "args": {
           "app": "Calculator",
-          "timeout_ms": 4000
+          "timeout_ms": 8000
         },
         "expect": [
           {
@@ -17563,11 +17680,20 @@
         "on_fail": []
       },
       {
+        "id": "reactivate-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Calculator"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
         "id": "focus-frontmost",
         "uses": "native.wait_frontmost",
         "args": {
           "app": "Calculator",
-          "timeout_ms": 4000
+          "timeout_ms": 8000
         },
         "expect": [
           {
@@ -17711,11 +17837,20 @@
         "on_fail": []
       },
       {
+        "id": "reactivate-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Calculator"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
         "id": "focus-frontmost",
         "uses": "native.wait_frontmost",
         "args": {
           "app": "Calculator",
-          "timeout_ms": 4000
+          "timeout_ms": 8000
         },
         "expect": [
           {
@@ -17859,11 +17994,20 @@
         "on_fail": []
       },
       {
+        "id": "reactivate-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Calculator"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
         "id": "focus-frontmost",
         "uses": "native.wait_frontmost",
         "args": {
           "app": "Calculator",
-          "timeout_ms": 4000
+          "timeout_ms": 8000
         },
         "expect": [
           {
