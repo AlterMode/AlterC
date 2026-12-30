@@ -57,6 +57,17 @@ SIDEBAR_W = 216
 TITLEBAR_H = 32
 
 
+def app_version() -> str:
+    root = Path(__file__).resolve().parents[3]
+    for line in (root / "Cargo.toml").read_text().splitlines():
+        if line.strip().startswith("version ="):
+            return line.split('"')[1]
+    return "1.0.0"
+
+
+APP_VERSION = app_version()
+
+
 @dataclass
 class Issue:
     screen: str
@@ -218,7 +229,7 @@ def base_config(lang: str, theme: str, *, onboarding: bool, step: int = 0) -> di
         "ollama_enabled": False,
         "hotkey": {"enabled": True, "keycode": 8, "modifiers": 6},
         "onboarding": {
-            "version": "" if onboarding else "1.0.0",
+            "version": "" if onboarding else APP_VERSION,
             "step": step if onboarding else 3,
             "voice_state": "pending" if onboarding else "installed",
             "shortcut_skipped": False,
@@ -529,7 +540,7 @@ def check_screen(
             if inter > 0.38 * min(aw * ah, bw * bh):
                 ta = str(texts[i][0].get("text", ""))
                 tb = str(texts[j][0].get("text", ""))
-                # The sidebar brand block (AlterC / v1.0.0 / Settings) is
+                # The sidebar brand block (AlterC / version / Settings) is
                 # sometimes detected as one tall OCR line; ignore that pair.
                 in_brand_band = min(ay, by) < 120 and (ax > width - SIDEBAR_W - 20 or bx > width - SIDEBAR_W - 20 or max(ax, bx) < SIDEBAR_W + 20)
                 if in_brand_band and ("AlterC" in ta or "AlterC" in tb):

@@ -622,6 +622,41 @@ pub fn request_accessibility() -> bool {
     }
 }
 
+/// Ask macOS for Microphone access through the same signed helper that later
+/// records, and return the resulting AVCaptureDevice authorization value
+/// (3 = authorized, 2 = denied, 1 = restricted, 0 = not determined).
+pub fn request_microphone() -> Result<i64, String> {
+    #[cfg(target_os = "macos")]
+    {
+        let bin = sidecar_path("alterc-system")
+            .ok_or_else(|| "Microphone helper is missing from this build.".to_owned())?;
+        let output = Command::new(&bin)
+            .arg("request-microphone")
+            .output()
+            .map_err(|err| format!("Could not run microphone request: {err}"))?;
+        if !output.status.success() {
+            let detail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+            return Err(format!("Microphone request failed: {detail}"));
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        let line = text
+            .lines()
+            .rev()
+            .find(|line| line.trim_start().starts_with('{'))
+            .ok_or_else(|| "Microphone helper returned no status.".to_owned())?;
+        let value: serde_json::Value = serde_json::from_str(line)
+            .map_err(|err| format!("Microphone helper JSON invalid: {err}"))?;
+        value
+            .get("microphone")
+            .and_then(serde_json::Value::as_i64)
+            .ok_or_else(|| "Microphone helper returned no microphone status field.".to_owned())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        Err("Microphone authorization is only implemented on macOS.".to_owned())
+    }
+}
+
 /// Permission status as parsed JSON. Screen Recording and Accessibility are
 /// checked directly in the app process so macOS attributes TCC to AlterC.app
 /// itself; microphone/speech authorization and Apple locale support come from

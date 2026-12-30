@@ -6,13 +6,13 @@
 
 **AlterC** 是 [AlterMode](https://altermode.xyz) 的第一款产品：一个本地优先的 macOS 指令层，支持键盘快捷键、语音和自然语言规划。按下快捷键、输入或说话，AlterC 会把它变成 Mac 上经过验证的操作。
 
-- **首个公开版本：** [AlterC v1.0.0](https://github.com/AlterMode/alterc/releases/tag/v1.0.0)（macOS Apple silicon，`.dmg` 和 `.zip`）。
+- **最新版本：** [AlterC v1.0.1](https://github.com/AlterMode/alterc/releases/tag/v1.0.1)（macOS Apple silicon，`.dmg` 和 `.zip`）；首个公开版本为 [v1.0.0](https://github.com/AlterMode/alterc/releases/tag/v1.0.0)。
 - **许可证：** 基于 [AGPL-3.0-or-later](LICENSE) 的自由软件。仓库已公开，第一方代码与文档均采用 `AGPL-3.0-or-later`；详见 [`NOTICE`](NOTICE)、[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 和 [`docs/LICENSING.md`](docs/LICENSING.md)。
-- **本版本源码：** 标签 [`v1.0.0`](https://github.com/AlterMode/alterc/tree/v1.0.0) 以及发布资源 `AlterC-1.0.0-source.tar.gz`（包含构建脚本、vendor 补丁和许可证文本）。
+- **本版本源码：** 标签 [`v1.0.1`](https://github.com/AlterMode/alterc/tree/v1.0.1) 以及发布资源 `AlterC-1.0.1-source.tar.gz`（包含构建脚本、vendor 补丁和许可证文本）。
 
 网站 [altermode.xyz](https://altermode.xyz) 的源码、Docs & Wiki 和站点设计在本仓库之外单独维护。
 
-## 仓库内容（1.0.0）
+## 仓库内容（1.0.1）
 
 - **macOS 桌面应用**（Freya 0.5.4）：常驻墨色“活表盘”宿主（dock → 录音 → puck → peek / live / report），四语言界面 EN/FA/AR/ZH 与完整 RTL，明暗主题 Settings，四步首次引导，全局快捷键，仅 TinyASR 的本地语音识别，可选 TTS 朗读，可选的 Ollama（默认关闭），BYOK/流式 agent 循环，确定性 T0 工作流运行时，243 个 Docs Pack 工作流，可选 MCP 服务器。
 - **`scripts/`**：macOS sidecar（`ui-scan`、`ui-act`、`ui-ax`、`ui-app`）、`install.sh` 以及仅负责可选 TTS（آوا/tiny-ava）的 `voice_worker.py`，固定所有下载和 `uv` 依赖版本。
@@ -37,9 +37,9 @@ open dist/AlterC.app
 `bundle_macos.sh` 在 `dist/` 生成 `AlterC-<version>-macos-arm64.zip` 和 `.dmg`。CI 构建为 **ad-hoc 签名、未 notarize**；Developer ID 与 Apple notarization 暂时推迟。首次在另一台 Mac 上打开时，Gatekeeper 可能拦截：在系统设置 → 隐私与安全性点击 **Open Anyway**，或右键 `AlterC.app` 选择 **Open**。之后配置 `ALTERC_SIGN_IDENTITY` 和 `ALTERC_NOTARY_PROFILE` 即可启用正式签名/公证，无需改构建流程。本机的 `AlterC Local Signing` 证书只用于构建机，不进入 CI，也不随发布分发。
 
 - `.github/workflows/ci.yml` 在 push 到 `main`、PR 和手动 dispatch 时运行：版本/toolchain 检查、`cargo test --workspace --locked`、`cargo fmt --check`、`cargo audit`、`cargo deny`、重新生成许可证包、ad-hoc 构建、检查 `Contents/Resources` 不含 `.tzf.gz`/`.bin.gz`/`.onnx.gz`，并上传 smoke artifact。
-- `.github/workflows/release.yml` 在 `v*` 标签（首个为 `v1.0.0`）或手动输入标签时运行：校验标签与 `Cargo.toml`/`Cargo.lock` 一致，发布 ZIP、DMG、`SHA256SUMS-1.0.0.txt`、`AlterC-1.0.0-source.tar.gz`、第三方许可证包、CycloneDX SBOM 和构建证明。所有 action 固定到 commit SHA，权限最小化，PR 不接触 secrets。
+- `.github/workflows/release.yml` 在 `v*` 标签（首个为 `v1.0.0`）或手动输入标签时运行：校验标签与 `Cargo.toml`/`Cargo.lock` 一致，发布 ZIP、DMG、`SHA256SUMS-1.0.0.txt`、`AlterC-1.0.1-source.tar.gz`、第三方许可证包、CycloneDX SBOM 和构建证明（runner 可用时）。所有 action 固定到 commit SHA，权限最小化，PR 不接触 secrets。
 
-AlterC 采用 AGPL-3.0-or-later：每个二进制版本都附带同一标签的对应源码包（`AlterC-1.0.0-source.tar.gz`）和源码链接。分发修改版时必须保持相同许可证、保留声明并提供源码。
+AlterC 采用 AGPL-3.0-or-later：每个二进制版本都附带同一标签的对应源码包（`AlterC-1.0.1-source.tar.gz`）和源码链接。分发修改版时必须保持相同许可证、保留声明并提供源码。
 
 ## 首次运行：四步引导
 
@@ -72,7 +72,7 @@ AlterC 采用 AGPL-3.0-or-later：每个二进制版本都附带同一标签的�
 - **Permissions：** 圆点 + 文字状态 + Grant/Relaunch 按钮，应用回到前台时刷新。
 - **Agents & MCP：** 默认关闭，可复制的 `mcpServers` 片段，仅 stdio，无监听端口。
 - **History & logs：** `Save local history` 和 `Show request logs`（默认关闭）；日期和计数使用本地化格式与 ICU 复数，计时器和步骤读数保持拉丁数字和等宽；空状态给出下一步操作。
-- **About：** 版本 1.0.0、AGPL-3.0-or-later、无 preview 标签、上述链接。
+- **About：** 版本 1.0.1、AGPL-3.0-or-later、无 preview 标签、上述链接。
 
 ## 无障碍与语言
 
@@ -83,7 +83,7 @@ AlterC 采用 AGPL-3.0-or-later：每个二进制版本都附带同一标签的�
 - 本地优先：无遥测、不上传、无自动更新端点。T0 无需 provider、Keychain 或网络即可工作。
 - API 密钥只保存在 macOS Keychain；配置文件只存标题、URL、模型和 4 字符提示。
 - 仓库和应用内不含任何模型权重。Rocuronium（5.2 MB）是 sidecar 附带的唯一权重；TinyASR、tiny-ava、可选路由器和未来 voice 只在用户明确点击 Install 后按固定 revision 与 SHA-256 下载。
-- v1.0.0 仅支持 macOS arm64。CI 构建为 ad-hoc 且未 notarize，首次启动需通过 Open Anyway 或右键 Open 放行。
+- v1.0.1 仅支持 macOS arm64。CI 与公开发布构建为 ad-hoc 且未 notarize，首次启动需通过 Open Anyway 或右键 Open 放行。
 - 自动任务会真实点击和输入，请随时准备按 Stop。需要给 AlterC 授予屏幕录制和辅助功能权限，部分工作流还需要自动化权限。
 
 ## 许可证

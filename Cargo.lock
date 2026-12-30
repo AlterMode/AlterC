@@ -181,7 +181,7 @@ dependencies = [
 
 [[package]]
 name = "alterc-core"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -189,7 +189,7 @@ dependencies = [
 
 [[package]]
 name = "alterc-desktop"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "alterc-core",
  "alterc-llm",
@@ -212,7 +212,7 @@ dependencies = [
 
 [[package]]
 name = "alterc-llm"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "alterc-core",
  "reqwest",

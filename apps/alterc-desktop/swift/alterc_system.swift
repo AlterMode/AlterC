@@ -3,6 +3,7 @@
 //
 // Usage:
 //   alterc-system status
+//   alterc-system request-microphone
 //   alterc-system record [--max-seconds 15] [--out /path/result.json] [--wav /tmp/out.wav] [--levels]
 //
 // `record` captures from the default microphone into a 16 kHz mono PCM16 WAV
@@ -114,6 +115,15 @@ func requestMicrophone() -> Bool {
     }
     _ = sem.wait(timeout: .now() + 60)
     return granted
+}
+
+func requestMicrophoneAuthorization() -> Int {
+    if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
+        let sem = DispatchSemaphore(value: 0)
+        AVCaptureDevice.requestAccess(for: .audio) { _ in sem.signal() }
+        _ = sem.wait(timeout: .now() + 60)
+    }
+    return AVCaptureDevice.authorizationStatus(for: .audio).rawValue
 }
 
 // Record speech to a 16 kHz mono PCM WAV file for the local TinyASR worker.
@@ -252,6 +262,8 @@ extension String {
 let args = Array(CommandLine.arguments.dropFirst())
 if args.first == "status" || args.first == "--status" {
     statusCommand()
+} else if args.first == "request-microphone" || args.first == "--request-microphone" {
+    print(jsonString(["microphone": requestMicrophoneAuthorization()]))
 } else if args.first == "record" || args.first == "--record" {
     var maxSeconds = 15.0
     var outPath: String? = nil
@@ -275,5 +287,5 @@ if args.first == "status" || args.first == "--status" {
     }
     recordCommand(maxSeconds: maxSeconds, outPath: outPath, wavPath: wavPath, levels: levels)
 } else {
-    print("usage: alterc-system status | record [--max-seconds 15] [--out file] [--wav file] [--levels]")
+    print("usage: alterc-system status | request-microphone | record [--max-seconds 15] [--out file] [--wav file] [--levels]")
 }

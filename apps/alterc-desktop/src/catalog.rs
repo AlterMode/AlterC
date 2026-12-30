@@ -467,7 +467,7 @@ pub const ENTRIES: &[Entry] = &[
         fa: "حق نشر ۲۰۲۶ Morteza Bahmani (@mortezabahmani)، AlterMode. اولین انتشار عمومی 1.0.0. هیچ وزن مدلی همراه برنامه نیست؛ مدل‌های گفتار فقط از تنظیمات → صدا دانلود و از همان‌جا حذف می‌شوند. کلیدهای API در Keychain مک می‌مانند.",
         ar: "حقوق النشر 2026 Morteza Bahmani (@mortezabahmani)، AlterMode. أول إصدار عام 1.0.0. لا تُضمَّن أي أوزان نماذج؛ نماذج الكلام تُنزَّل فقط من الإعدادات ← الصوت ويمكن حذفها هناك. مفاتيح API تبقى في Keychain.",
         zh: "版权所有 (c) 2026 Morteza Bahmani (@mortezabahmani)，AlterMode。首个公开版本 1.0.0。不内置任何模型权重；语音模型只从设置 → 语音下载，并可在那里移除。API 密钥保存在 macOS Keychain。",
-        note: "Version is always 1.0.0; paths and technical names stay LTR.",
+        note: "First public release stays 1.0.0; paths and technical names stay LTR.",
     },
     Entry {
         key: "about.website",

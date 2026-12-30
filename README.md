@@ -9,22 +9,23 @@ local-first macOS command layer driven by keyboard shortcuts, voice, and
 natural-language planning. Press a shortcut, type, or speak; AlterC turns it
 into verified actions on your Mac.
 
-- **First public release:** [AlterC v1.0.0](https://github.com/AlterMode/alterc/releases/tag/v1.0.0)
-  (macOS Apple silicon, `.dmg` and `.zip`).
+- **Latest release:** [AlterC v1.0.1](https://github.com/AlterMode/alterc/releases/tag/v1.0.1)
+  (macOS Apple silicon, `.dmg` and `.zip`); first public release was
+  [v1.0.0](https://github.com/AlterMode/alterc/releases/tag/v1.0.0).
 - **License:** free software under [AGPL-3.0-or-later](LICENSE). The repository
   is public and first-party code/documentation is licensed under
   `AGPL-3.0-or-later`; see [`NOTICE`](NOTICE),
   [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and
   [`docs/LICENSING.md`](docs/LICENSING.md).
 - **Source for this release:** the tag
-  [`v1.0.0`](https://github.com/AlterMode/alterc/tree/v1.0.0) and the
-  `AlterC-1.0.0-source.tar.gz` release asset (build scripts, vendored patches
+  [`v1.0.1`](https://github.com/AlterMode/alterc/tree/v1.0.1) and the
+  `AlterC-1.0.1-source.tar.gz` release asset (build scripts, vendored patches
   and license texts included).
 
 The studio site is [altermode.xyz](https://altermode.xyz). Website, Docs & Wiki
 and site design work live outside this repository and are tracked separately.
 
-## What is in this repository (1.0.0)
+## What is in this repository (1.0.1)
 
 | Part | State |
 |---|---|
@@ -83,12 +84,12 @@ the places listed in `docs/RELEASING.md`; speech packages never enter the app.
   advisories bans licenses sources`, license bundle regeneration, an ad-hoc
   bundle build, a check that `Contents/Resources` has no `.tzf.gz`/`.bin.gz`/
   `.onnx.gz`, and a smoke artifact.
-- `.github/workflows/release.yml` runs on `v*` tags (first `v1.0.0`) or manual
+- `.github/workflows/release.yml` runs on `v*` tags (latest `v1.0.1`) or manual
   dispatch, verifies the tag matches `Cargo.toml`/`Cargo.lock`, builds the
-  bundle on an arm64 runner, and publishes the ZIP, DMG, `SHA256SUMS-1.0.0.txt`,
-  `AlterC-1.0.0-source.tar.gz`, the third-party license bundle, a CycloneDX
-  SBOM and build-provenance attestations. Actions are pinned to commit SHAs and
-  the workflow uses minimal permissions.
+  bundle on an arm64 runner, and publishes the ZIP, DMG, `SHA256SUMS-1.0.1.txt`,
+  `AlterC-1.0.1-source.tar.gz`, the third-party license bundle, a CycloneDX
+  SBOM and build-provenance attestations when a runner is available. Actions are
+  pinned to commit SHAs and the workflow uses minimal permissions.
 
 ### Signing, Gatekeeper, and source
 
@@ -104,7 +105,7 @@ never used in CI or distributed. See [`docs/RELEASING.md`](docs/RELEASING.md)
 for signing modes and release steps.
 
 AlterC is AGPL-3.0-or-later: every binary release ships with a corresponding
-source archive from the same tag (`AlterC-1.0.0-source.tar.gz`) and a link to
+source archive from the same tag (`AlterC-1.0.1-source.tar.gz`) and a link to
 the source tree. If you distribute a modified build, keep the same license and
 notices and provide its source.
 
@@ -245,7 +246,7 @@ notices and Source.
 - **History & logs:** `Save local history` and `Show request logs` (off by
   default); text is locale-aware with ICU plurals, while timers and step
   readouts stay Latin tabular; empty states are action-oriented.
-- **About:** version 1.0.0, AGPL-3.0-or-later, no preview labels, links above.
+- **About:** version 1.0.1, AGPL-3.0-or-later, no preview labels, links above.
 
 ### Accessibility and languages
 
@@ -276,7 +277,7 @@ license/source information.
 - No model weights in the repo or app. Rocuronium (5.2 MB) is the only bundled
   weight for the sidecars; TinyASR, tiny-ava, the optional router and future
   voices download only after explicit Install with pinned revision/checksum.
-- v1.0.0 targets macOS arm64. CI is ad-hoc signed and not notarized; Gatekeeper
+- v1.0.1 targets macOS arm64. CI and the public release are ad-hoc signed and not notarized; Gatekeeper
   requires Open Anyway / right-click Open on first launch.
 - Autonomous tasks perform real clicks and typing; keep Stop handy. Screen
   Recording and Accessibility must be granted to AlterC; some workflows also
@@ -286,7 +287,7 @@ license/source information.
 
 AlterC — Copyright (c) 2026 Morteza Bahmani (@mortezabahmani), AlterMode.
 Licensed under **AGPL-3.0-or-later**. There is no dual license, no open-core
-edition and no commercial restriction in 1.0.0. Third-party materials keep
+edition and no commercial restriction in 1.0.x. Third-party materials keep
 their own permissive licenses; see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)
 and [`docs/LICENSING.md`](docs/LICENSING.md). Contributions use inbound =
 outbound AGPL-3.0-or-later with DCO sign-off ([`CONTRIBUTING.md`](CONTRIBUTING.md)).

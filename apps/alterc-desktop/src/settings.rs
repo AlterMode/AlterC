@@ -885,7 +885,24 @@ fn action_button(
     p: Palette,
     on_press: impl FnMut(Event<PressEventData>) + 'static,
 ) -> Button {
-    let (bg, hover, fg, border) = if primary {
+    action_button_enabled(text, primary, true, p, on_press)
+}
+
+fn action_button_enabled(
+    text: &str,
+    primary: bool,
+    enabled: bool,
+    p: Palette,
+    on_press: impl FnMut(Event<PressEventData>) + 'static,
+) -> Button {
+    let (bg, hover, fg, border) = if !enabled {
+        (
+            alpha(p.surface_2, 255),
+            alpha(p.surface_2, 255),
+            alpha(p.muted, 255),
+            alpha(p.border, 255),
+        )
+    } else if primary {
         (
             alpha(p.signal, 255),
             alpha(p.signal_hover, 255),
@@ -908,6 +925,7 @@ fn action_button(
         .corner_radius(8.)
         .height(Size::px(32.))
         .padding(Gaps::new(0., 12., 0., 12.))
+        .enabled(enabled)
         .on_press(on_press)
         .child(
             label()
@@ -916,6 +934,54 @@ fn action_button(
                 .line_height(20.0 / 13.0)
                 .font_weight(FontWeight::MEDIUM)
                 .color(fg),
+        )
+}
+
+/// Filled chip used by the fixed four-column language grid so every cell in a
+/// row has the same width instead of ragged intrinsic pills.
+fn grid_pill_button(
+    text: &str,
+    selected: bool,
+    lang: Lang,
+    p: Palette,
+    on_press: impl FnMut(Event<PressEventData>) + 'static,
+) -> Button {
+    let bg = if selected {
+        alpha(p.signal, 24)
+    } else {
+        alpha(p.surface, 255)
+    };
+    let border = if selected { p.signal } else { p.border };
+    let fg = if selected { p.signal } else { p.text };
+    Button::new()
+        .flat()
+        .background(bg)
+        .hover_background(if selected {
+            alpha(p.signal, 32)
+        } else {
+            alpha(p.surface_2, 255)
+        })
+        .border_fill(border)
+        .corner_radius(8.)
+        .height(Size::px(32.))
+        .width(Size::fill())
+        .padding(Gaps::new(0., 6., 0., 6.))
+        .enabled(true)
+        .on_press(on_press)
+        .child(
+            label()
+                .text(text.to_owned())
+                .font_family(ui_font(lang))
+                .font_size(12.5)
+                .line_height(18.0 / 12.5)
+                .font_weight(if selected {
+                    FontWeight::MEDIUM
+                } else {
+                    FontWeight::NORMAL
+                })
+                .color(fg)
+                .text_align(TextAlign::Center)
+                .width(Size::fill()),
         )
 }
 
@@ -2800,29 +2866,29 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
     let selected_languages = config.voice.tinyasr_languages.clone();
     let tts_installed = voice_models::is_tts_installed("tiny-ava");
 
-    // Preferred languages chips.
+    // Preferred languages chips: a fixed four-column grid (13 featured
+    // languages -> 4/4/4/1 rows). Cells share width and mirror per row in RTL.
     let mut chips: Vec<Element> = Vec::new();
     for code in FEATURED_LANGUAGES {
         let selected = selected_languages.iter().any(|lang_code| lang_code == code);
         let code_owned = (*code).to_owned();
-        chips.push(
-            pill_button(language_display(code), selected, p, move |_| {
-                let code = code_owned.clone();
-                config_store::update(move |cfg| {
-                    if let Some(pos) = cfg
-                        .voice
-                        .tinyasr_languages
-                        .iter()
-                        .position(|value| value == &code)
-                    {
-                        cfg.voice.tinyasr_languages.remove(pos);
-                    } else {
-                        cfg.voice.tinyasr_languages.push(code.clone());
-                    }
-                });
-            })
-            .into_element(),
-        );
+        let chip = grid_pill_button(&language_display(code), selected, lang, p, move |_| {
+            let code = code_owned.clone();
+            config_store::update(move |cfg| {
+                if let Some(pos) = cfg
+                    .voice
+                    .tinyasr_languages
+                    .iter()
+                    .position(|value| value == &code)
+                {
+                    cfg.voice.tinyasr_languages.remove(pos);
+                } else {
+                    cfg.voice.tinyasr_languages.push(code.clone());
+                }
+            });
+        })
+        .into_element();
+        chips.push(chip);
     }
     let mut chips_grid = rect().width(Size::fill()).spacing(6.);
     for chunk in chips.chunks(4) {
@@ -2832,16 +2898,19 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             .content(Content::Flex)
             .spacing(6.);
         if rtl {
+            for _ in chunk.len()..4 {
+                row = row.child(rect().width(Size::flex(1.)));
+            }
             for chip in chunk.iter().rev() {
-                row = row.child(chip.clone());
+                row = row.child(rect().width(Size::flex(1.)).child(chip.clone()));
             }
         } else {
             for chip in chunk {
-                row = row.child(chip.clone());
+                row = row.child(rect().width(Size::flex(1.)).child(chip.clone()));
             }
-        }
-        for _ in chunk.len()..4 {
-            row = row.child(rect().width(Size::flex(1.)));
+            for _ in chunk.len()..4 {
+                row = row.child(rect().width(Size::flex(1.)));
+            }
         }
         chips_grid = chips_grid.child(row);
     }
@@ -3645,6 +3714,21 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
     let status =
         use_state(|| sidecars::system_status().unwrap_or_else(|_| json!({"error": "unavailable"})));
     let hint = use_state(|| None::<(bool, String)>);
+    // Permissions are granted in System Settings while this window stays
+    // open. Poll while the section is mounted so the page never keeps showing
+    // a stale "Not granted" after the user returns.
+    let mut poll_status = status;
+    use_hook(move || {
+        spawn(async move {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_millis(900)).await;
+                let next = sidecars::system_status().unwrap_or_else(|err| json!({"error": err}));
+                if *poll_status.read() != next {
+                    poll_status.set(next);
+                }
+            }
+        });
+    });
     let mut status_for_focus = status;
     let window = Platform::get().current_window();
     let focused = *window.is_app_focused.read();
@@ -3736,7 +3820,7 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
                             lang,
                             "Turn on AlterC in System Settings → Screen & System Audio Recording, then come back and press Relaunch AlterC (macOS needs a fresh process to apply it).",
                             "در تنظیمات سیستم → ضبط صفحه و صدای سیستم، AlterC را روشن کن، برگرد و Relaunch AlterC را بزن (macOS برای اعمالش به اجرای مجدد نیاز دارد).",
-                            "شغّل AlterC في إعدادات النظام ← تسجيل الشاشة والصوت系统工程， ثم ارجع واضغط إعادة تشغيل AlterC (يحتاج macOS إلى عملية جديدة لتطبيقه).",
+                            "شغّل AlterC في إعدادات النظام ← تسجيل الشاشة والصوت系统工程، ثم ارجع واضغط إعادة تشغيل AlterC (يحتاج macOS إلى عملية جديدة لتطبيقه).",
                             "在系统设置 → 屏幕与系统音频录制里打开 AlterC，然后回来点击重启 AlterC（macOS 需要新进程才会生效）。",
                         )
                         .replace("النظام ← تسجيل الشاشة والصوت系统工程", "النظام ← تسجيل الشاشة والصوت")
@@ -3783,33 +3867,117 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
                     false,
                     tr(
                         lang,
-                        "Turn on AlterC under Accessibility in System Settings. macOS usually applies it immediately; this page refreshes when you come back.",
-                        "در تنظیمات سیستم بخش دسترس‌پذیری AlterC را روشن کن. macOS معمولاً فوراً اعمال می‌کند؛ با برگشتن به این پنجره وضعیت به‌روز می‌شود.",
-                        "شغّل AlterC ضمن إمكانية الوصول في إعدادات النظام. يطبّقه macOS عادةً فورًا؛ تتحدّث هذه الصفحة عند العودة.",
-                        "在系统设置的“辅助功能”里打开 AlterC，macOS 通常立即生效；回到此窗口会自动刷新。",
+                        "Turn on AlterC under Accessibility in System Settings. If it still shows Not granted after switching it on, press Relaunch AlterC (macOS caches permission state per running process).",
+                        "در تنظیمات سیستم بخش دسترس‌پذیری AlterC را روشن کن. اگر بعد از روشن‌کردن هنوز «داده نشده» دیدی، «اجرای مجدد AlterC» را بزن؛ macOS وضعیت دسترسی را برای پردازش در حال اجرا نگه می‌دارد.",
+                        "شغّل AlterC ضمن إمكانية الوصول في إعدادات النظام. إذا بقي «غير ممنوح» بعد التفعيل فاضغط إعادة تشغيل AlterC؛ يحتفظ macOS بحالة الإذن لكل عملية قيد التشغيل.",
+                        "在系统设置的“辅助功能”里打开 AlterC。打开后仍显示“未授权”时，请点击“重启 AlterC”；macOS 会按正在运行的进程缓存权限状态。",
                     )
                     .to_owned(),
                 )));
             },
         )
     };
-    let mic_button = action_button(
-        tr(
-            lang,
-            "Open System Settings",
-            "باز کردن تنظیمات سیستم",
-            "فتح إعدادات النظام",
-            "打开系统设置",
-        ),
-        false,
-        p,
-        move |_| {
-            let _ = sidecars::open_system_settings("Privacy_Microphone");
-        },
-    );
+    let mic_button = if mic_raw == 0 {
+        let mut status_after_request = status;
+        let mut hint_state = hint;
+        action_button(
+            tr(
+                lang,
+                "Grant Microphone",
+                "اعطای دسترسی میکروفون",
+                "منح إذن الميكروفون",
+                "授权麦克风",
+            ),
+            true,
+            p,
+            move |_| match sidecars::request_microphone() {
+                Ok(code) => {
+                    status_after_request
+                        .set(sidecars::system_status().unwrap_or_else(|err| json!({"error": err})));
+                    match code {
+                        3 => hint_state.set(Some((
+                            true,
+                            tr(
+                                lang,
+                                "Microphone access granted.",
+                                "دسترسی میکروفون داده شد.",
+                                "تم منح إذن الميكروفون.",
+                                "已授予麦克风权限。",
+                            )
+                            .to_owned(),
+                        ))),
+                        2 => {
+                            let _ = sidecars::open_system_settings("Privacy_Microphone");
+                            hint_state.set(Some((
+                                    false,
+                                    tr(
+                                        lang,
+                                        "Microphone access is blocked. Enable AlterC in System Settings → Privacy & Security → Microphone, then come back here.",
+                                        "دسترسی میکروفون مسدود است. در تنظیمات سیستم → حریم خصوصی و امنیت → میکروفون AlterC را روشن کن و به این صفحه برگرد.",
+                                        "إذن الميكروفون محظور. شغّل AlterC في إعدادات النظام ← الخصوصية والأمان ← الميكروفون ثم ارجع إلى هنا.",
+                                        "麦克风权限被拒绝。请在系统设置 → 隐私与安全性 → 麦克风中打开 AlterC，然后回到这里。",
+                                    )
+                                    .to_owned(),
+                                )));
+                        }
+                        1 => {
+                            let _ = sidecars::open_system_settings("Privacy_Microphone");
+                            hint_state.set(Some((
+                                    false,
+                                    tr(
+                                        lang,
+                                        "Microphone access is restricted by this Mac's policy. Check System Settings → Privacy & Security → Microphone.",
+                                        "دسترسی میکروفون توسط سیاست این مک محدود شده است. تنظیمات سیستم → حریم خصوصی و امنیت → میکروفون را بررسی کن.",
+                                        "إذن الميكروفون مقيّد بسياسة هذا الـ Mac. راجع إعدادات النظام ← الخصوصية والأمان ← الميكروفون.",
+                                        "此 Mac 的策略限制了麦克风权限。请检查系统设置 → 隐私与安全性 → 麦克风。",
+                                    )
+                                    .to_owned(),
+                                )));
+                        }
+                        _ => {
+                            let _ = sidecars::open_system_settings("Privacy_Microphone");
+                            hint_state.set(Some((
+                                    false,
+                                    tr(
+                                        lang,
+                                        "Microphone access was not granted. Enable AlterC in System Settings → Privacy & Security → Microphone, then press Refresh.",
+                                        "دسترسی میکروفون داده نشد. در تنظیمات سیستم → حریم خصوصی و امنیت → میکروفون AlterC را روشن کن و بعد Refresh را بزن.",
+                                        "لم يُمنح إذن الميكروفون. شغّل AlterC في إعدادات النظام ← الخصوصية والأمان ← الميكروفون ثم اضغط تحديث.",
+                                        "未授予麦克风权限。请在系统设置 → 隐私与安全性 → 麦克风中打开 AlterC，然后点击刷新。",
+                                    )
+                                    .to_owned(),
+                                )));
+                        }
+                    }
+                }
+                Err(err) => {
+                    let _ = sidecars::open_system_settings("Privacy_Microphone");
+                    hint_state.set(Some((false, err)));
+                }
+            },
+        )
+    } else {
+        action_button(
+            tr(
+                lang,
+                "Open System Settings",
+                "باز کردن تنظیمات سیستم",
+                "فتح إعدادات النظام",
+                "打开系统设置",
+            ),
+            false,
+            p,
+            move |_| {
+                let _ = sidecars::open_system_settings("Privacy_Microphone");
+            },
+        )
+    };
     let mut refresh_header = refresh;
-    let relaunch_click = |_: Event<PressEventData>| {
-        let _ = sidecars::relaunch_current_bundle();
+    let mut relaunch_hint = hint;
+    let relaunch_click = move |_: Event<PressEventData>| {
+        if let Err(err) = sidecars::relaunch_current_bundle() {
+            relaunch_hint.set(Some((false, err)));
+        }
     };
 
     let mut out = rect()
@@ -3834,10 +4002,10 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
                     label()
                         .text(tr(
                             lang,
-                            "Screen Recording and Accessibility are checked directly in this window and refresh when AlterC becomes active.",
-                            "Screen Recording و Accessibility مستقیم در همین پنجره چک می‌شوند و با فعال‌شدن AlterC به‌روز می‌شوند.",
-                            "يُفحص تسجيل الشاشة وإمكانية الوصول مباشرة في هذه النافذة ويتحدّثان عند تنشيط AlterC.",
-                            "屏幕录制与辅助功能直接在此窗口检测，AlterC 回到前台时自动刷新。",
+                            "Screen Recording, Accessibility and Microphone refresh automatically while this page is open and whenever AlterC becomes active.",
+                            "Screen Recording، Accessibility و Microphone تا وقتی این صفحه باز است و هر بار AlterC فعال شود خودکار به‌روز می‌شوند.",
+                            "يتحدّث تسجيل الشاشة وإمكانية الوصول والميكروفون تلقائيًا ما دامت هذه الصفحة مفتوحة وعند تنشيط AlterC.",
+                            "只要此页面打开，屏幕录制、辅助功能和麦克风状态就会自动刷新，AlterC 回到前台时也会刷新。",
                         ))
                         .font_family(ui_font(lang))
                         .font_size(11.)
@@ -3856,10 +4024,16 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
                             move |_| refresh_header(),
                         ),
                         action_button(
-                            tr(lang, "Relaunch AlterC", "اجرای مجدد AlterC", "إعادة تشغيل AlterC", "重启 AlterC"),
+                            tr(
+                                lang,
+                                "Relaunch AlterC",
+                                "اجرای مجدد AlterC",
+                                "إعادة تشغيل AlterC",
+                                "重启 AlterC",
+                            ),
                             true,
                             p,
-                            move |e| relaunch_click(e),
+                            relaunch_click,
                         ),
                     ],
                 )),
@@ -3874,7 +4048,7 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
                 .corner_radius(squircle(9., 0.3))
                 .child(
                     label()
-                        .text(text)
+                        .text(bidi_ui_text(&text, lang))
                         .font_family(ui_font(lang))
                         .font_size(11.5)
                         .color(p.text)
@@ -4697,6 +4871,8 @@ fn summarize_prompt(prompt: &str) -> String {
 
 // --- About --------------------------------------------------------------------
 
+const TOTAL_ROUTER_BYTES_FALLBACK: u64 = 86 + 11_647_800 + 64_000_088;
+
 fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
     let rtl = is_rtl(lang);
     let align = align_for(lang);
@@ -4704,10 +4880,20 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
     let _rev = *revision.read();
     let mut notice = use_state(|| None::<(bool, String)>);
     let mut notice_set = notice;
+    let mut notice_id = use_state(|| None::<String>);
+    let mut notice_id_set = notice_id;
+    let mut router_msg = use_state(|| None::<(bool, String)>);
+    let mut router_msg_set = router_msg;
     let mut edit_id = use_state(|| None::<String>);
     let mut edit_triggers = use_state(String::new);
     let mut edit_params = use_state(String::new);
     let import_path = use_state(String::new);
+    let router_rx = crate::router::subscribe_progress();
+    use_track_watcher(&router_rx);
+    let router_progress = { router_rx.borrow().clone() };
+    let active_notice = notice.read().clone();
+    let active_notice_id = notice_id.read().clone();
+    let active_router_msg = router_msg.read().clone();
     let (registry, load_errors) = orchestrator::load_registry();
 
     let mut list = rect().width(Size::fill()).spacing(0.);
@@ -4774,28 +4960,33 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
 
         let test_wf = wf.clone();
         let mut test_notice = notice_set;
+        let mut test_notice_id = notice_id_set;
+        let test_id = wf.id.clone();
         let test = action_button(
             tr(lang, "Test", "آزمایش", "اختبار", "测试"),
             false,
             p,
-            move |_| match test_wf.validate() {
-                Ok(()) => test_notice.set(Some((
-                    true,
-                    format!(
-                        "{}: {} ({} triggers, {} steps)",
-                        tr(
-                            lang,
-                            "Workflow valid",
-                            "گردش‌کار معتبر است",
-                            "المسار صالح",
-                            "工作流有效"
+            move |_| {
+                test_notice_id.set(Some(test_id.clone()));
+                match test_wf.validate() {
+                    Ok(()) => test_notice.set(Some((
+                        true,
+                        format!(
+                            "{}: {} ({} triggers, {} steps)",
+                            tr(
+                                lang,
+                                "Workflow valid",
+                                "گردش‌کار معتبر است",
+                                "المسار صالح",
+                                "工作流有效"
+                            ),
+                            test_wf.id,
+                            test_wf.triggers.len(),
+                            test_wf.steps.len()
                         ),
-                        test_wf.id,
-                        test_wf.triggers.len(),
-                        test_wf.steps.len()
-                    ),
-                ))),
-                Err(errors) => test_notice.set(Some((false, errors.join("; ")))),
+                    ))),
+                    Err(errors) => test_notice.set(Some((false, errors.join("; ")))),
+                }
             },
         );
         let mut actions: Vec<Button> = vec![test];
@@ -4820,6 +5011,7 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             let toggle_id = wf.id.clone();
             let mut rev = revision;
             let mut toggle_notice = notice_set;
+            let mut toggle_notice_id = notice_id_set;
             let toggle_label = if wf.enabled {
                 tr(lang, "Disable", "غیرفعال کن", "تعطيل", "停用")
             } else {
@@ -4830,6 +5022,7 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                 if let Some(item) = reg.workflows.iter_mut().find(|item| item.id == toggle_id) {
                     item.enabled = !item.enabled;
                     let saved = orchestrator::save_registry(&reg);
+                    toggle_notice_id.set(Some(toggle_id.clone()));
                     toggle_notice.set(Some(match saved {
                         Ok(()) => (
                             true,
@@ -4849,6 +5042,7 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                 let confirm_id = wf.id.clone();
                 let mut rev = revision;
                 let mut confirm_notice = notice_set;
+                let mut confirm_notice_id = notice_id_set;
                 actions.push(action_button(
                     tr(lang, "Confirm", "تأیید", "تأكيد", "确认"),
                     false,
@@ -4862,6 +5056,7 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                             item.enabled = true;
                             item.status = Some("confirmed".to_owned());
                             let saved = orchestrator::save_registry(&reg);
+                            confirm_notice_id.set(Some(confirm_id.clone()));
                             confirm_notice.set(Some(match saved {
                                 Ok(()) => (
                                     true,
@@ -4882,26 +5077,31 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             if matches!(wf.source, RecipeSource::User | RecipeSource::Learned) {
                 let export_wf = wf.clone();
                 let mut export_notice = notice_set;
+                let mut export_notice_id = notice_id_set;
                 actions.push(action_button(
                     tr(lang, "Export", "خروجی", "تصدير", "导出"),
                     false,
                     p,
-                    move |_| match orchestrator::export_recipe_file(&export_wf) {
-                        Ok(path) => export_notice.set(Some((
-                            true,
-                            format!(
-                                "{}: {}",
-                                tr(lang, "Exported", "خروجی ذخیره شد", "تم التصدير", "已导出"),
-                                path.display()
-                            ),
-                        ))),
-                        Err(err) => export_notice.set(Some((false, err))),
+                    move |_| {
+                        export_notice_id.set(Some(export_wf.id.clone()));
+                        match orchestrator::export_recipe_file(&export_wf) {
+                            Ok(path) => export_notice.set(Some((
+                                true,
+                                format!(
+                                    "{}: {}",
+                                    tr(lang, "Exported", "خروجی ذخیره شد", "تم التصدير", "已导出"),
+                                    path.display()
+                                ),
+                            ))),
+                            Err(err) => export_notice.set(Some((false, err))),
+                        }
                     },
                 ));
             }
             let delete_id = wf.id.clone();
             let mut rev = revision;
             let mut delete_notice = notice_set;
+            let mut delete_notice_id = notice_id_set;
             actions.push(action_button(
                 tr(lang, "Remove", "حذف", "إزالة", "移除"),
                 false,
@@ -4909,6 +5109,7 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                 move |_| {
                     let path = orchestrator::recipes_dir()
                         .join(orchestrator::recipe_file_name(&delete_id));
+                    delete_notice_id.set(None);
                     delete_notice.set(Some(match std::fs::remove_file(&path) {
                         Ok(()) => (
                             true,
@@ -4942,6 +5143,25 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                 .child(action_row(rtl, 6., actions))
                 .into_element()
         };
+        let mut row_stack = rect()
+            .width(Size::fill())
+            .vertical()
+            .spacing(6.)
+            .child(row_body);
+        if active_notice_id.as_deref() == Some(wf.id.as_str()) {
+            if let Some((ok, text)) = active_notice.clone() {
+                row_stack = row_stack.child(
+                    label()
+                        .text(bidi_ui_text(&text, lang))
+                        .font_family(ui_font(lang))
+                        .font_size(11.5)
+                        .line_height(17.0 / 11.5)
+                        .color(if ok { p.muted } else { p.signal })
+                        .text_align(align)
+                        .width(Size::fill()),
+                );
+            }
+        }
         let row = rect()
             .width(Size::fill())
             .padding(Gaps::new(12., 0., 12., 0.))
@@ -4956,12 +5176,13 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                     })
                     .alignment(BorderAlignment::Inner),
             )
-            .child(row_body);
+            .child(row_stack);
         list = list.child(row);
         if edit_id.read().as_deref() == Some(wf.id.as_str()) {
             let save_id = wf.id.clone();
             let mut rev = revision;
             let mut save_notice = notice_set;
+            let mut save_notice_id = notice_id_set;
             let mut close_edit = edit_id;
             let triggers_state = edit_triggers;
             let params_state = edit_params;
@@ -5004,6 +5225,7 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                         save_id
                     ))
                 })();
+                save_notice_id.set(Some(save_id.clone()));
                 match result {
                     Ok(msg) => {
                         save_notice.set(Some((true, msg)));
@@ -5084,10 +5306,12 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
         p,
         lang,
     ));
-    // Optional T1 router: never bundled, explicit Install/Remove only.
+    // Optional T1 router: never bundled, explicit Install/Remove only. This
+    // was already the top of `view`; its download now reports live progress.
+    let _ = &router_progress;
     let router_installed = crate::router::is_installed();
     let mut router_rev = revision;
-    let mut router_notice = notice_set;
+    let router_busy = crate::router::is_installing() || router_progress.is_active();
     let router_label = if router_installed {
         tr(
             lang,
@@ -5095,6 +5319,14 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             "حذف مدل روتر",
             "إزالة نموذج الموجّه",
             "移除路由模型",
+        )
+    } else if router_busy {
+        tr(
+            lang,
+            "Installing…",
+            "در حال نصب…",
+            "جارٍ التثبيت…",
+            "正在安装…",
         )
     } else {
         tr(
@@ -5105,66 +5337,62 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             "安装路由模型",
         )
     };
-    let router_action = action_button(router_label, false, p, move |_| {
-        let mut rev = router_rev;
-        let mut note = router_notice;
-        if router_installed {
-            match crate::router::remove() {
-                Ok(()) => note.set(Some((
-                    true,
-                    tr(
-                        lang,
-                        "Router model removed.",
-                        "مدل روتر حذف شد.",
-                        "تمت إزالة نموذج الموجّه.",
-                        "路由模型已移除。",
-                    )
-                    .to_owned(),
-                ))),
-                Err(err) => note.set(Some((false, err))),
+    let mut router_msg_state = router_msg_set;
+    let router_action = action_button_enabled(
+        router_label,
+        !router_installed && !router_busy,
+        !router_busy,
+        p,
+        move |_| {
+            if crate::router::is_installing() {
+                return;
             }
-            let next = rev.read().wrapping_add(1);
-            rev.set(next);
-        } else {
-            note.set(Some((
-                true,
-                tr(
-                    lang,
-                    "Downloading router model (~76 MB, pinned revision, checksum verified)…",
-                    "در حال دانلود مدل روتر (حدود ۷۶MB، revision ثابت، checksum بررسی می‌شود)…",
-                    "جارٍ تنزيل نموذج الموجّه (‏~76MB، مراجعة مثبتة وتحقق checksum)…",
-                    "正在下载路由模型（约 76 MB，固定 revision，校验 checksum）…",
-                )
-                .to_owned(),
-            )));
-            spawn(async move {
-                let msg = match crate::router::install().await {
+            let mut rev = router_rev;
+            let mut msg_state = router_msg_state;
+            if router_installed {
+                msg_state.set(Some(match crate::router::remove() {
                     Ok(()) => (
                         true,
                         tr(
                             lang,
-                            "Router model installed; T1 routing is now available.",
-                            "مدل روتر نصب شد؛ مسیر T1 فعال است.",
-                            "تم تثبيت نموذج الموجّه؛ توجيه T1 متاح الآن.",
-                            "路由模型已安装，T1 路由可用。",
+                            "Router model removed.",
+                            "مدل روتر حذف شد.",
+                            "تمت إزالة نموذج الموجّه.",
+                            "路由模型已移除。",
                         )
                         .to_owned(),
                     ),
                     Err(err) => (false, err),
-                };
-                note.set(Some(msg));
+                }));
                 let next = rev.read().wrapping_add(1);
                 rev.set(next);
-            });
-        }
-    });
+            } else {
+                msg_state.set(None);
+                let mut progress_rev = router_rev;
+                spawn_in_window(async move {
+                    if crate::router::install().await.is_ok() {
+                        let next = progress_rev.read().wrapping_add(1);
+                        progress_rev.set(next);
+                    }
+                });
+            }
+        },
+    );
     let router_state = if router_installed {
         tr(
             lang,
             "Installed · MIT · 64 MB int8 + 11.6 MB tokenizer",
             "نصب‌شده · MIT · ۶۴MB int8 + ۱۱٫۶MB توکنایزر",
-            "مثبّت · MIT · 64MB int8 + 11.6MB tokenizer",
+            "مثبّت · MIT · 64MB int8 + 11.6 MB tokenizer",
             "已安装 · MIT · 64 MB int8 + 11.6 MB tokenizer",
+        )
+    } else if router_busy {
+        tr(
+            lang,
+            "Downloading the optional model with live byte progress and SHA-256 verification…",
+            "در حال دانلود مدل اختیاری با پیشرفت واقعی بایت‌ها و بررسی SHA-256…",
+            "جارٍ تنزيل النموذج الاختياري بتقدّم فعلي للبايتات والتحقق من SHA-256…",
+            "正在下载可选模型，实时显示字节进度并校验 SHA-256…",
         )
     } else {
         tr(
@@ -5175,15 +5403,22 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             "未安装 · 可选 · MIT · 约 76 MB · 固定 revision 并校验 SHA-256",
         )
     };
-    let router_row = rect()
+    let mut router_block = rect()
         .width(Size::fill())
+        .vertical()
+        .spacing(8.)
         .padding(Gaps::new(10., 0., 10., 0.))
-        .border(Border::new().fill(p.border).width(BorderWidth {
-            top: 0.,
-            right: 0.,
-            bottom: 1.,
-            left: 0.,
-        }))
+        .border(
+            Border::new()
+                .fill(p.border)
+                .width(BorderWidth {
+                    top: 0.,
+                    right: 0.,
+                    bottom: 1.,
+                    left: 0.,
+                })
+                .alignment(BorderAlignment::Inner),
+        )
         .child(split_row(
             rtl,
             12.,
@@ -5200,6 +5435,7 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                             "موجّه T1 اختياري",
                             "可选 T1 路由",
                         ))
+                        .font_family(ui_font(lang))
                         .font_size(13.)
                         .line_height(20.0 / 13.0)
                         .font_weight(FontWeight::MEDIUM)
@@ -5220,16 +5456,158 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                 .into_element(),
             router_action.into_element(),
         ));
-    view = view.child(router_row);
+    let router_progress_el: Option<Element> = match router_progress.phase {
+        crate::router::RouterPhase::Idle => None,
+        crate::router::RouterPhase::Downloading => {
+            let total = router_progress.total.unwrap_or(TOTAL_ROUTER_BYTES_FALLBACK);
+            let percent = router_progress
+                .percent
+                .unwrap_or_else(|| ((router_progress.done.min(total) * 100) / total.max(1)) as u8);
+            let detail = isolate_ltr(&format!(
+                "{} / {} MB · {}%",
+                progress_ui::mb(router_progress.done.min(total)),
+                progress_ui::mb(total),
+                percent
+            ));
+            Some(
+                progress_ui::progress_message(
+                    tr(
+                        lang,
+                        "Downloading router model…",
+                        "در حال دانلود مدل روتر…",
+                        "جارٍ تنزيل نموذج الموجّه…",
+                        "正在下载路由模型…",
+                    ),
+                    &detail,
+                    router_progress.done as f32 / total.max(1) as f32,
+                    false,
+                    p,
+                    lang,
+                    rtl,
+                )
+                .into_element(),
+            )
+        }
+        crate::router::RouterPhase::Verifying => Some(
+            progress_ui::progress_message(
+                tr(
+                    lang,
+                    "Verifying router model…",
+                    "در حال بررسی مدل روتر…",
+                    "جارٍ التحقق من نموذج الموجّه…",
+                    "正在校验路由模型…",
+                ),
+                "",
+                1.0,
+                false,
+                p,
+                lang,
+                rtl,
+            )
+            .into_element(),
+        ),
+        crate::router::RouterPhase::Installed => Some(
+            progress_ui::progress_message(
+                tr(
+                    lang,
+                    "Router model installed and verified ✓",
+                    "مدل روتر نصب و بررسی شد ✓",
+                    "تم تثبيت نموذج الموجّه والتحقق منه ✓",
+                    "路由模型已安装并验证 ✓",
+                ),
+                "",
+                1.0,
+                false,
+                p,
+                lang,
+                rtl,
+            )
+            .into_element(),
+        ),
+        crate::router::RouterPhase::Failed => Some(
+            progress_ui::progress_message(
+                &router_progress.error.clone().unwrap_or_else(|| {
+                    tr(
+                        lang,
+                        "Router model download failed.",
+                        "دانلود مدل روتر ناموفق بود.",
+                        "فشل تنزيل نموذج الموجّه.",
+                        "路由模型下载失败。",
+                    )
+                    .to_owned()
+                }),
+                "",
+                0.0,
+                true,
+                p,
+                lang,
+                rtl,
+            )
+            .into_element(),
+        ),
+        crate::router::RouterPhase::Cancelled => Some(
+            label()
+                .text(tr(
+                    lang,
+                    "Router model download cancelled.",
+                    "دانلود مدل روتر لغو شد.",
+                    "أُلغي تنزيل نموذج الموجّه.",
+                    "路由模型下载已取消。",
+                ))
+                .font_family(ui_font(lang))
+                .font_size(11.5)
+                .line_height(17.0 / 11.5)
+                .color(p.muted)
+                .text_align(align)
+                .width(Size::fill())
+                .into_element(),
+        ),
+    };
+    if let Some(el) = router_progress_el {
+        router_block = router_block.child(el);
+    }
+    if router_busy {
+        router_block = router_block.child(action_row(
+            rtl,
+            8.,
+            vec![action_button(
+                tr(
+                    lang,
+                    "Cancel download",
+                    "لغو دانلود",
+                    "إلغاء التنزيل",
+                    "取消下载",
+                ),
+                false,
+                p,
+                |_| crate::router::cancel_install(),
+            )],
+        ));
+    }
+    if let Some((ok, text)) = active_router_msg.clone() {
+        router_block = router_block.child(
+            label()
+                .text(bidi_ui_text(&text, lang))
+                .font_family(ui_font(lang))
+                .font_size(11.5)
+                .line_height(17.0 / 11.5)
+                .color(if ok { p.muted } else { p.signal })
+                .text_align(align)
+                .width(Size::fill()),
+        );
+    }
+    view = view.child(router_block);
     // Import an exported workflow JSON file as a pending learned recipe (local
     // file only; explicit Import click; confirmation still required).
     let mut import_path_state = import_path;
     let mut import_rev = revision;
     let mut import_notice = notice_set;
+    let mut import_notice_id = notice_id_set;
     let import_click = move |_: Event<PressEventData>| {
         let path = import_path_state.read().clone();
         match orchestrator::import_recipe_file(&path) {
             Ok(workflow) => {
+                import_notice_id.set(None);
                 import_notice.set(Some((
                     true,
                     format!(
@@ -5249,7 +5627,10 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                 let next = import_rev.read().wrapping_add(1);
                 import_rev.set(next);
             }
-            Err(err) => import_notice.set(Some((false, err))),
+            Err(err) => {
+                import_notice_id.set(None);
+                import_notice.set(Some((false, err)));
+            }
         }
     };
     let import_row = rect()
@@ -5293,17 +5674,19 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             .into_element(),
         ));
     view = view.child(import_row);
-    if let Some((ok, text)) = notice.read().clone() {
-        view = view.child(
-            label()
-                .text(text)
-                .font_family(font_for(lang))
-                .font_size(12.)
-                .line_height(18.0 / 12.0)
-                .color(if ok { p.text } else { p.signal })
-                .text_align(align)
-                .width(Size::fill()),
-        );
+    if active_notice_id.is_none() {
+        if let Some((ok, text)) = active_notice.clone() {
+            view = view.child(
+                label()
+                    .text(bidi_ui_text(&text, lang))
+                    .font_family(font_for(lang))
+                    .font_size(12.)
+                    .line_height(18.0 / 12.0)
+                    .color(if ok { p.text } else { p.signal })
+                    .text_align(align)
+                    .width(Size::fill()),
+            );
+        }
     }
     for err in load_errors {
         view = view.child(
@@ -5366,14 +5749,27 @@ fn about_section(p: Palette, lang: Lang) -> Rect {
     let website = action_button(crate::catalog::t("about.website", lang), false, p, |_| {
         let _ = sidecars::open_url("https://altermode.xyz");
     });
-    let release = action_button(crate::catalog::t("about.release", lang), false, p, |_| {
-        let _ = sidecars::open_url("https://github.com/AlterMode/alterc/releases/tag/v1.0.0");
-    });
-    let changelog = action_button(crate::catalog::t("about.changelog", lang), false, p, |_| {
-        let _ = sidecars::open_url(
-            "https://github.com/AlterMode/alterc/blob/main/docs/RELEASE-v1.0.0.md",
-        );
-    });
+    let app_version: &'static str = env!("CARGO_PKG_VERSION");
+    let release = action_button(
+        crate::catalog::t("about.release", lang),
+        false,
+        p,
+        move |_| {
+            let _ = sidecars::open_url(&format!(
+                "https://github.com/AlterMode/alterc/releases/tag/v{app_version}"
+            ));
+        },
+    );
+    let changelog = action_button(
+        crate::catalog::t("about.changelog", lang),
+        false,
+        p,
+        move |_| {
+            let _ = sidecars::open_url(&format!(
+                "https://github.com/AlterMode/alterc/blob/main/docs/RELEASE-v{app_version}.md"
+            ));
+        },
+    );
     let licenses = action_button(crate::catalog::t("about.licenses", lang), false, p, |_| {
         let _ = sidecars::open_url("https://github.com/AlterMode/alterc/blob/main/LICENSE");
     });
@@ -5387,9 +5783,16 @@ fn about_section(p: Palette, lang: Lang) -> Rect {
             );
         },
     );
-    let source = action_button(crate::catalog::t("about.source", lang), false, p, |_| {
-        let _ = sidecars::open_url("https://github.com/AlterMode/alterc/tree/v1.0.0");
-    });
+    let source = action_button(
+        crate::catalog::t("about.source", lang),
+        false,
+        p,
+        move |_| {
+            let _ = sidecars::open_url(&format!(
+                "https://github.com/AlterMode/alterc/tree/v{app_version}"
+            ));
+        },
+    );
     if rtl {
         for button in [changelog, release, website] {
             row_one = row_one.child(button);

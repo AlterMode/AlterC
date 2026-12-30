@@ -85,11 +85,13 @@ pub fn progress_copy(progress: &InstallProgress, lang: Lang) -> (String, String)
     (phase, detail)
 }
 
-pub fn progress_view(
-    progress: &InstallProgress,
+pub fn progress_layout(
+    phase_text: String,
+    detail_text: String,
+    fraction: f32,
+    is_error: bool,
     p: Palette,
     lang: Lang,
-    width: f32,
     rtl: bool,
 ) -> Rect {
     let align = if rtl {
@@ -97,44 +99,39 @@ pub fn progress_view(
     } else {
         TextAlign::Left
     };
-    let (phase_text, detail_text) = progress_copy(progress, lang);
-
-    let fraction = if progress.phase == TinyAsrPhase::Verifying {
-        1.0
-    } else {
-        match progress.total {
-            Some(total) if total > 0 => {
-                (progress.done.min(total) as f32 / total as f32).clamp(0.0, 1.0)
-            }
-            Some(_) => 1.0,
-            // Indeterminate until content-length arrives: a static 35% bar.
-            None => 0.35,
-        }
-    };
-    let fill_w = (width * fraction).max(if fraction > 0.0 { 4.0 } else { 0.0 });
-    let fill_color = p.signal;
-    let track = rect()
-        .width(Size::px(width))
+    let fraction = fraction.clamp(0.0, 1.0);
+    let mut track = rect()
+        .width(Size::fill())
         .height(Size::px(4.))
         .corner_radius(CornerRadius::new_all(2.))
         .background(p.border)
         .overflow(Overflow::Clip)
-        .horizontal()
-        .main_align(if rtl {
-            Alignment::End
-        } else {
-            Alignment::Start
-        })
-        .child(
+        .horizontal();
+    if fraction >= 1.0 {
+        track = track.child(
             rect()
-                .width(Size::px(fill_w))
+                .width(Size::fill())
                 .height(Size::px(4.))
                 .corner_radius(CornerRadius::new_all(2.))
-                .background(alpha(fill_color, 255)),
+                .background(p.signal),
         );
+    } else if fraction > 0.0 {
+        let fill = rect()
+            .width(Size::flex(fraction))
+            .height(Size::px(4.))
+            .background(p.signal);
+        let rest = rect()
+            .width(Size::flex(1.0 - fraction))
+            .height(Size::px(4.));
+        if rtl {
+            track = track.child(rest).child(fill);
+        } else {
+            track = track.child(fill).child(rest);
+        }
+    }
 
     let mut view = rect()
-        .width(Size::px(width))
+        .width(Size::fill())
         .spacing(7.)
         .child(
             label()
@@ -143,7 +140,7 @@ pub fn progress_view(
                 .font_size(12.5)
                 .line_height(19.0 / 12.5)
                 .font_weight(FontWeight::MEDIUM)
-                .color(p.text)
+                .color(if is_error { p.signal } else { p.text })
                 .text_align(align)
                 .max_lines(3)
                 .width(Size::fill()),
@@ -162,6 +159,58 @@ pub fn progress_view(
         );
     }
     view
+}
+
+/// Generic compact progress/message panel used by the optional router install.
+pub fn progress_message(
+    phase_text: &str,
+    detail_text: &str,
+    fraction: f32,
+    is_error: bool,
+    p: Palette,
+    lang: Lang,
+    rtl: bool,
+) -> Rect {
+    progress_layout(
+        phase_text.to_owned(),
+        detail_text.to_owned(),
+        fraction,
+        is_error,
+        p,
+        lang,
+        rtl,
+    )
+}
+
+pub fn progress_view(
+    progress: &InstallProgress,
+    p: Palette,
+    lang: Lang,
+    _width: f32,
+    rtl: bool,
+) -> Rect {
+    let (phase_text, detail_text) = progress_copy(progress, lang);
+    let fraction = if progress.phase == TinyAsrPhase::Verifying {
+        1.0
+    } else {
+        match progress.total {
+            Some(total) if total > 0 => {
+                (progress.done.min(total) as f32 / total as f32).clamp(0.0, 1.0)
+            }
+            Some(_) => 1.0,
+            // Indeterminate until content-length arrives: a static 35% bar.
+            None => 0.35,
+        }
+    };
+    progress_layout(
+        phase_text,
+        detail_text,
+        fraction,
+        progress.phase == TinyAsrPhase::Failed,
+        p,
+        lang,
+        rtl,
+    )
 }
 
 #[cfg(test)]

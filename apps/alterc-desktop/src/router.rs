@@ -5,11 +5,15 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use alterc_core::{T0Match, WorkflowRegistry, normalize_text};
+use futures_util::StreamExt;
 use model2vec_rs::model::StaticModel;
+use tokio::io::AsyncWriteExt;
+use tokio::sync::watch;
 
 use crate::config_store;
 use crate::orchestrator;
@@ -19,8 +23,81 @@ pub const REPO: &str = "minishlab/blink-multilingual-64M-int8";
 pub const REVISION: &str = "6221f95907a4522e78e9e7663ec65bf86edcffa7";
 pub const LICENSE: &str = "MIT";
 const CONFIG_SIZE: usize = 86;
+const TOKENIZER_SIZE: u64 = 11_647_800;
+const SAFETENSORS_SIZE: u64 = 64_000_088;
+const TOTAL_INSTALL_BYTES: u64 = CONFIG_SIZE as u64 + TOKENIZER_SIZE + SAFETENSORS_SIZE;
 const SAFETENSORS_SHA: &str = "728507cfe6788644c6186c18d883c3804468cd14fa317d938a596c12b34df88d";
 const TOKENIZER_SHA: &str = "ef35c27d219591f17dede1e0c14f4c5b9ccf5240faad4b1bb24bcbf51470b97d";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RouterPhase {
+    Idle,
+    Downloading,
+    Verifying,
+    Installed,
+    Failed,
+    Cancelled,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct RouterProgress {
+    pub phase: RouterPhase,
+    pub done: u64,
+    pub total: Option<u64>,
+    pub percent: Option<u8>,
+    pub error: Option<String>,
+}
+
+impl Default for RouterProgress {
+    fn default() -> Self {
+        Self {
+            phase: RouterPhase::Idle,
+            done: 0,
+            total: None,
+            percent: None,
+            error: None,
+        }
+    }
+}
+
+impl RouterProgress {
+    pub fn is_active(&self) -> bool {
+        matches!(
+            self.phase,
+            RouterPhase::Downloading | RouterPhase::Verifying
+        )
+    }
+}
+
+static BUSY: AtomicBool = AtomicBool::new(false);
+static CANCEL: AtomicBool = AtomicBool::new(false);
+
+fn progress_sender() -> &'static watch::Sender<RouterProgress> {
+    static SENDER: OnceLock<watch::Sender<RouterProgress>> = OnceLock::new();
+    SENDER.get_or_init(|| watch::channel(RouterProgress::default()).0)
+}
+
+fn report_progress(progress: RouterProgress) {
+    progress_sender().send_replace(progress);
+}
+
+pub fn subscribe_progress() -> watch::Receiver<RouterProgress> {
+    progress_sender().subscribe()
+}
+
+pub fn progress_snapshot() -> RouterProgress {
+    progress_sender().borrow().clone()
+}
+
+pub fn is_installing() -> bool {
+    BUSY.load(Ordering::SeqCst)
+}
+
+/// Stop an in-flight router download. The staging directory is removed and
+/// the progress state reports `Cancelled`.
+pub fn cancel_install() {
+    CANCEL.store(true, Ordering::SeqCst);
+}
 
 /// Cosine threshold and required lead over the runner-up. Calibrated by the
 /// benchmark in `router_benchmark_corpus` (kept conservative: escalation is
@@ -41,11 +118,15 @@ pub fn is_installed() -> bool {
 }
 
 pub fn remove() -> Result<(), String> {
+    if is_installing() {
+        return Err("Wait for the router model download to finish before removing it.".to_owned());
+    }
     let dir = model_dir();
     if dir.exists() {
         std::fs::remove_dir_all(&dir)
             .map_err(|err| format!("Could not remove {}: {err}", dir.display()))?;
     }
+    report_progress(RouterProgress::default());
     Ok(())
 }
 
@@ -65,7 +146,111 @@ fn sha256_file(path: &Path) -> Result<String, String> {
         .to_ascii_lowercase())
 }
 
-async fn download_file(client: &reqwest::Client, name: &str, dest: &Path) -> Result<(), String> {
+type ProgressReporter = Arc<dyn Fn(RouterProgress) + Send + Sync>;
+
+async fn wait_for_cancel(cancel: Option<&AtomicBool>) {
+    match cancel {
+        Some(flag) => {
+            while !flag.load(Ordering::SeqCst) {
+                tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+            }
+        }
+        None => std::future::pending::<()>().await,
+    }
+}
+
+async fn download_file(
+    client: &reqwest::Client,
+    name: &str,
+    dest: &Path,
+    base_done: u64,
+    report: &ProgressReporter,
+    cancel: Option<&AtomicBool>,
+) -> Result<u64, String> {
+    let url = format!("https://huggingface.co/{REPO}/resolve/{REVISION}/{name}");
+    if cancel
+        .map(|flag| flag.load(Ordering::SeqCst))
+        .unwrap_or(false)
+    {
+        return Err("Router model download cancelled.".to_owned());
+    }
+    let request = client
+        .get(&url)
+        .header(
+            "User-Agent",
+            format!(
+                "AlterC/{} optional-model-install",
+                env!("CARGO_PKG_VERSION")
+            ),
+        )
+        .send();
+    let response = if cancel.is_some() {
+        tokio::select! {
+            res = request => res.map_err(|err| format!("Download failed for {name}: {err}"))?,
+            _ = wait_for_cancel(cancel) => return Err("Router model download cancelled.".to_owned()),
+        }
+    } else {
+        request
+            .await
+            .map_err(|err| format!("Download failed for {name}: {err}"))?
+    };
+    if !response.status().is_success() {
+        return Err(format!(
+            "Download {name} returned HTTP {}.",
+            response.status()
+        ));
+    }
+    let mut file = tokio::fs::File::create(dest)
+        .await
+        .map_err(|err| format!("Could not write {name}: {err}"))?;
+    let mut stream = response.bytes_stream();
+    let mut done = 0u64;
+    report(RouterProgress {
+        phase: RouterPhase::Downloading,
+        done: base_done,
+        total: Some(TOTAL_INSTALL_BYTES),
+        percent: Some(((base_done.min(TOTAL_INSTALL_BYTES) * 100) / TOTAL_INSTALL_BYTES) as u8),
+        error: None,
+    });
+    loop {
+        let next = if cancel.is_some() {
+            tokio::select! {
+                next = stream.next() => next,
+                _ = wait_for_cancel(cancel) => return Err("Router model download cancelled.".to_owned()),
+            }
+        } else {
+            stream.next().await
+        };
+        let chunk = match next {
+            None => break,
+            Some(chunk) => chunk.map_err(|err| format!("Read failed for {name}: {err}"))?,
+        };
+        file.write_all(&chunk)
+            .await
+            .map_err(|err| format!("Could not write {name}: {err}"))?;
+        done += chunk.len() as u64;
+        let total_done = base_done.saturating_add(done);
+        report(RouterProgress {
+            phase: RouterPhase::Downloading,
+            done: total_done,
+            total: Some(TOTAL_INSTALL_BYTES),
+            percent: Some(
+                ((total_done.min(TOTAL_INSTALL_BYTES) * 100) / TOTAL_INSTALL_BYTES) as u8,
+            ),
+            error: None,
+        });
+    }
+    file.flush()
+        .await
+        .map_err(|err| format!("Could not finish {name}: {err}"))?;
+    Ok(done)
+}
+
+async fn download_optional(
+    client: &reqwest::Client,
+    name: &str,
+    dest: &Path,
+) -> Result<(), String> {
     let url = format!("https://huggingface.co/{REPO}/resolve/{REVISION}/{name}");
     let response = client
         .get(&url)
@@ -89,18 +274,66 @@ async fn download_file(client: &reqwest::Client, name: &str, dest: &Path) -> Res
         .bytes()
         .await
         .map_err(|err| format!("Read failed for {name}: {err}"))?;
-    std::fs::write(dest, &bytes).map_err(|err| format!("Could not write {name}: {err}"))?;
-    Ok(())
+    std::fs::write(dest, &bytes).map_err(|err| format!("Could not write {name}: {err}"))
 }
 
 /// Explicit Install action. Downloads into a sibling temp directory, verifies
 /// sizes and SHA-256, then swaps atomically; an existing install stays intact
-/// when anything fails.
+/// when anything fails. Progress is published to a global watch channel so
+/// switching Settings sections or re-rendering does not cancel or hide it.
 pub async fn install() -> Result<(), String> {
-    install_to(&model_dir()).await
+    if BUSY.swap(true, Ordering::SeqCst) {
+        return Err("Router model is already downloading.".to_owned());
+    }
+    CANCEL.store(false, Ordering::SeqCst);
+    let report: ProgressReporter = Arc::new(|progress| report_progress(progress));
+    report(RouterProgress {
+        phase: RouterPhase::Downloading,
+        done: 0,
+        total: Some(TOTAL_INSTALL_BYTES),
+        percent: Some(0),
+        error: None,
+    });
+    let result = install_to_with_report(&model_dir(), report.clone(), Some(&CANCEL)).await;
+    match &result {
+        Ok(()) => report(RouterProgress {
+            phase: RouterPhase::Installed,
+            done: TOTAL_INSTALL_BYTES,
+            total: Some(TOTAL_INSTALL_BYTES),
+            percent: Some(100),
+            error: None,
+        }),
+        Err(err) if CANCEL.load(Ordering::SeqCst) => report(RouterProgress {
+            phase: RouterPhase::Cancelled,
+            done: 0,
+            total: Some(TOTAL_INSTALL_BYTES),
+            percent: None,
+            error: None,
+        }),
+        Err(err) => report(RouterProgress {
+            phase: RouterPhase::Failed,
+            done: 0,
+            total: Some(TOTAL_INSTALL_BYTES),
+            percent: None,
+            error: Some(err.clone()),
+        }),
+    }
+    CANCEL.store(false, Ordering::SeqCst);
+    BUSY.store(false, Ordering::SeqCst);
+    result
 }
 
+/// Direct install into an explicit target used by tests/benchmarks. Does not
+/// publish global progress; callers can wrap with [`install_to_with_report`].
 pub async fn install_to(target: &Path) -> Result<(), String> {
+    install_to_with_report(target, Arc::new(|_| {}), None).await
+}
+
+async fn install_to_with_report(
+    target: &Path,
+    report: ProgressReporter,
+    cancel: Option<&AtomicBool>,
+) -> Result<(), String> {
     let parent = target.parent().ok_or("model directory has no parent")?;
     std::fs::create_dir_all(parent).map_err(|err| format!("create {}: {err}", parent.display()))?;
     let tmp = target.with_extension("installing");
@@ -109,13 +342,29 @@ pub async fn install_to(target: &Path) -> Result<(), String> {
     }
     std::fs::create_dir_all(&tmp).map_err(|err| err.to_string())?;
     let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(180))
+        .timeout(std::time::Duration::from_secs(300))
         .build()
         .map_err(|err| err.to_string())?;
 
+    let cancelled = |cancel: Option<&AtomicBool>| {
+        cancel
+            .map(|flag| flag.load(Ordering::SeqCst))
+            .unwrap_or(false)
+    };
     let result: Result<(), String> = async {
+        if cancelled(cancel) {
+            return Err("Router model download cancelled.".to_owned());
+        }
         // config.json first so we can reject an unexpected schema early.
-        download_file(&client, "config.json", &tmp.join("config.json")).await?;
+        let config_done = download_file(
+            &client,
+            "config.json",
+            &tmp.join("config.json"),
+            0,
+            &report,
+            cancel,
+        )
+        .await?;
         let config_bytes = std::fs::metadata(tmp.join("config.json"))
             .map(|m| m.len() as usize)
             .unwrap_or(0);
@@ -125,17 +374,51 @@ pub async fn install_to(target: &Path) -> Result<(), String> {
                 config_bytes
             ));
         }
-        download_file(&client, "tokenizer.json", &tmp.join("tokenizer.json")).await?;
-        download_file(&client, "model.safetensors", &tmp.join("model.safetensors")).await?;
+        if cancelled(cancel) {
+            return Err("Router model download cancelled.".to_owned());
+        }
+        let tokenizer_done = download_file(
+            &client,
+            "tokenizer.json",
+            &tmp.join("tokenizer.json"),
+            config_done,
+            &report,
+            cancel,
+        )
+        .await?;
+        if cancelled(cancel) {
+            return Err("Router model download cancelled.".to_owned());
+        }
+        let model_done = download_file(
+            &client,
+            "model.safetensors",
+            &tmp.join("model.safetensors"),
+            config_done.saturating_add(tokenizer_done),
+            &report,
+            cancel,
+        )
+        .await?;
+        let _ = model_done;
+        report(RouterProgress {
+            phase: RouterPhase::Verifying,
+            done: TOTAL_INSTALL_BYTES,
+            total: Some(TOTAL_INSTALL_BYTES),
+            percent: Some(100),
+            error: None,
+        });
         let tok = sha256_file(&tmp.join("tokenizer.json"))?;
         if tok != TOKENIZER_SHA {
-            return Err(format!("tokenizer.json SHA-256 mismatch ({tok}). Refusing to install."));
+            return Err(format!(
+                "tokenizer.json SHA-256 mismatch ({tok}). Refusing to install."
+            ));
         }
         let weights = sha256_file(&tmp.join("model.safetensors"))?;
         if weights != SAFETENSORS_SHA {
-            return Err(format!("model.safetensors SHA-256 mismatch ({weights}). Refusing to install."));
+            return Err(format!(
+                "model.safetensors SHA-256 mismatch ({weights}). Refusing to install."
+            ));
         }
-        let _ = download_file(&client, "README.md", &tmp.join("README.md")).await;
+        let _ = download_optional(&client, "README.md", &tmp.join("README.md")).await;
         std::fs::write(
             tmp.join("SOURCE.txt"),
             format!(
@@ -143,7 +426,7 @@ pub async fn install_to(target: &Path) -> Result<(), String> {
             ),
         )
         .map_err(|err| err.to_string())?;
-        std::fs::write(tmp.join(".installed"), format!("ok\n")).map_err(|err| err.to_string())?;
+        std::fs::write(tmp.join(".installed"), "ok\n").map_err(|err| err.to_string())?;
         // Keep the previous good install until the verified directory is ready.
         if target.exists() {
             let old = target.with_extension("old");

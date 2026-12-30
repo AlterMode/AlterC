@@ -59,7 +59,7 @@ def main() -> int:
         "version": 1,
         "metadata": {
             "timestamp": timestamp,
-            "tools": [{"name": "alterc-generate-sbom", "version": "1.0.0"}],
+            "tools": [{"name": "alterc-generate-sbom", "version": app_version}],
             "component": {
                 "type": "application",
                 "name": "AlterC",

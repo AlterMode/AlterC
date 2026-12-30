@@ -1,6 +1,10 @@
-# Release v1.0.0 checklist
+# Release checklist (first public release v1.0.0; current patch v1.0.1)
 
-This is the first public release. Version 1.0.0 changes the license to
+This file documents the 1.0.0 first-release setup and remains the release
+checklist. Current patch releases use their own notes file
+(`docs/RELEASE-v<version>.md`) and the same commands with the new version.
+
+The first public release, version 1.0.0, changed the license to
 `AGPL-3.0-or-later`, makes the repository public, replaces all legacy speech
 models with TinyASR-only voice, and adds first-run onboarding, a global
 shortcut, optional read-aloud TTS, and GitHub Actions CI/release workflows.
@@ -14,7 +18,7 @@ cargo deny check advisories bans licenses sources
 cargo audit
 ```
 
-The workspace version and crate lock must both read 1.0.0:
+The workspace version and crate lock must both read the release version (1.0.1 for the current patch):
 
 ```bash
 grep '^version' Cargo.toml

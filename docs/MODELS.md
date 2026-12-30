@@ -92,7 +92,11 @@ separate manifest entries.
 
 - **T1 recipe router** (Settings → Recipes): Blink multilingual 64M int8
   (`model2vec-rs 0.6.1` local-only), MIT, downloaded only after explicit Install
-  with revision/size/SHA-256 checks; T0 never needs it.
+  with revision/size/SHA-256 checks; T0 never needs it. Install runs in the
+  background across Settings section changes with live MB/% progress, a
+  Verifying state, inline errors and a **Cancel download** action that aborts
+  the request and cleans staging. Test on each recipe validates its Workflow IR
+  inline under the row.
 - **Rocuronium UI detector**: 5.2 MB Core ML model installed by
   `scripts/install.sh` from pinned Hugging Face commit, Apache-2.0. This is the
   only model file that may appear in the bundle.

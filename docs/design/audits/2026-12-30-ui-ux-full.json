@@ -2,7 +2,7 @@
   "tool": "alterc ui_ux_audit (ممیز)",
   "mode": "full",
   "binary": "/Users/bahmani/Desktop/Projects/alterc/target/release/alterc-desktop",
-  "generated_at": "2026-12-30T23:06:24+0330",
+  "generated_at": "2026-12-31T01:04:28+0330",
   "summary": {
     "screens": 80,
     "errors": 0,
@@ -1018,13 +1018,7 @@
           "AlterC Settings"
         ]
       },
-      "issues": [
-        {
-          "severity": "info",
-          "check": "scroll_cutoff",
-          "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('', [241, 644, 99, 8])]"
-        }
-      ]
+      "issues": []
     },
     {
       "name": "settings-en-light-recipes",
@@ -1049,7 +1043,7 @@
           "box": [
             239,
             64,
-            81,
+            82,
             20
           ],
           "start_edge": 248,
@@ -1102,13 +1096,13 @@
         "header_alignment": {
           "text": "Permissions",
           "box": [
-            239,
-            63,
+            238,
+            64,
             112,
-            21
+            20
           ],
           "start_edge": 248,
-          "delta_px": -9
+          "delta_px": -10
         },
         "sidebar_numbers": [
           "01 General",
@@ -1230,7 +1224,7 @@
         {
           "severity": "info",
           "check": "scroll_cutoff",
-          "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('TOOL scan_window({\"app\": \"Finder\"}) > error (0.34s): ui-scan exited with exit status: 1 || / ui-scan: no capturable wind...', [257, 614, 566, 37])]"
+          "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('TOOL scan_window({\"app\": \"Finder\"}) > error (0.34s): ui-scan exited with exit status: 1 || / ui-scan: no capturable wind...', [256, 614, 567, 37])]"
         }
       ]
     },
@@ -1533,23 +1527,23 @@
         "header_alignment": {
           "text": "",
           "box": [
-            596,
+            597,
             62,
-            48,
+            47,
             19
           ],
           "start_edge": 632,
           "delta_px": -12
         },
         "sidebar_numbers": [
-          "sogac 01",
+          "Logac 01",
           "LoJro 02",
-          "INo 03 -",
-          "Lo,güws 04",
-          "Louis 05",
-          "MCP g locial 06",
-          "Lò ớV g gờu, l 07",
-          "0,4,→ 08"
+          "12o 03 -",
+          "Lo,guws 04",
+          "Lowjüus 05",
+          "MCP g locioul 06",
+          "Lo SV g dạờu, từ 07",
+          "0, 08"
         ],
         "window": [
           584,
@@ -1563,7 +1557,7 @@
         {
           "severity": "info",
           "check": "scroll_cutoff",
-          "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('iŚo salils sgu Sgo j→ I cus ilwj9,/uai .Cul Apache-2.0 min }9 Cubo H9-Ho sgo ažuy j→', [64, 623, 585, 29])]"
+          "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('• ЛiSvo salil sgi jgo ,→ I, cụS vilwj9ja/çuai. cul Apache-2.0 vuinu L 9 Cub[o W9-Ho sgo dinụ yo', [63, 622, 587, 30])]"
         }
       ]
     },
@@ -1588,13 +1582,13 @@
         "header_alignment": {
           "text": "o,gäws",
           "box": [
-            569,
+            570,
             63,
             73,
             19
           ],
           "start_edge": 632,
-          "delta_px": -10
+          "delta_px": -11
         },
         "sidebar_numbers": [
           "Logac 01",
@@ -1641,7 +1635,7 @@
           ]
         },
         "header_alignment": {
-          "text": "",
+          "text": "Louies",
           "box": [
             554,
             62,
@@ -1654,10 +1648,11 @@
         "sidebar_numbers": [
           "Logas 01",
           "LoUro 02",
-          "lua 03",
+          "Is 03",
           "Lo,güws 04",
-          "Louwjiws 05 -",
-          "MCP g Locial 06",
+          "Lowjiws 05 -",
+          "MCP g Lovial 06",
+          "LoSV g agờu, t 07",
           "045 08"
         ],
         "window": [
@@ -1691,9 +1686,9 @@
         "header_alignment": {
           "text": "MCP g Locioul",
           "box": [
-            519,
+            520,
             60,
-            123,
+            122,
             23
           ],
           "start_edge": 632,
@@ -1702,7 +1697,6 @@
         "sidebar_numbers": [
           "Gogas 01",
           "LoUro 02",
-          "To 03",
           "Lo,guns 04",
           "Lousins 05",
           "MCP 9 locial 06 -",
@@ -1750,6 +1744,7 @@
         },
         "sidebar_numbers": [
           "Gogas 01",
+          "LoUro 02",
           "Lo,güws 04",
           "Lousins 05",
           "MCP g Lovicul 06"
@@ -1823,11 +1818,12 @@
         },
         "sidebar_numbers": [
           "Gogac 01",
-          "Is 03",
-          "Lo,güws 04",
-          "Lousins 05",
-          "MCP g locial 06",
-          "LoSV g agờu, t 07",
+          "LoJro 02",
+          "Iwo 03",
+          "Lø,güws 04",
+          "Louins 05",
+          "MCP g lociayl 06",
+          "LoSV g dạờu, từ 07",
           "0,4j2 08 -"
         ],
         "window": [
@@ -1934,7 +1930,7 @@
         {
           "severity": "info",
           "check": "scroll_cutoff",
-          "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('', [266, 636, 375, 16])]"
+          "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('', [265, 636, 376, 16])]"
         }
       ]
     },
@@ -1996,7 +1992,7 @@
           "delta_px": -14
         },
         "sidebar_numbers": [
-          "Gogas 01",
+          "Gogac 01",
           "Les/gües 04",
           "Lowüws 05",
           "MCP g Locial 06",
@@ -2059,25 +2055,25 @@
           ]
         },
         "header_alignment": {
-          "text": "Isuo",
+          "text": "Isua",
           "box": [
-            595,
+            594,
             62,
-            51,
+            52,
             19
           ],
           "start_edge": 632,
           "delta_px": -14
         },
         "sidebar_numbers": [
-          "Gogac 01",
+          "Logac 01",
           "LoJro 02",
           "IJuo 03",
-          "Les,güws 04",
-          "Lovejüns 05",
-          "MCP g locigu! 06",
+          "Lo,güs 04",
+          "Louwjüws 05",
+          "MCP g locigul 06",
           "LoSV g agiu, l 07",
-          "0,4,> 08"
+          "0,4y→ 08"
         ],
         "window": [
           584,
@@ -2091,7 +2087,7 @@
         {
           "severity": "info",
           "check": "scroll_cutoff",
-          "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('riśo salils sge jgio ,s I, cи5 vilw,j9,a/uai uol Apache-2.0 vuinyl 49 ÜvțSo M9-P sgso diny jo', [46, 624, 607, 28])]"
+          "detail": "2 row(s) continue below the scroll viewport (normal scroll): [('', [45, 612, 608, 40]), ('iśo sglils sg Cygio jº |, ünS vilwyj9,a/uai.cul Apache-2.0 uuiny} 4 g uUo W9-Ho sga düny jo', [61, 623, 593, 30])]"
         }
       ]
     },
@@ -2127,12 +2123,12 @@
         "sidebar_numbers": [
           "Gogac 01",
           "LoJio 02",
-          "Isuo 03",
+          "Iso 03",
           "Loggüws 04 -",
-          "Owjüws 05",
+          "@wjüws 05",
           "MCP g locigu! 06",
           "LoS V g agsu, l 07",
-          "•y 08"
+          "•yD 08"
         ],
         "window": [
           584,
@@ -2146,7 +2142,7 @@
         {
           "severity": "info",
           "check": "scroll_cutoff",
-          "detail": "2 row(s) continue below the scroll viewport (normal scroll): [('', [444, 623, 202, 29]), ('vüsloji', [30, 626, 72, 27])]"
+          "detail": "2 row(s) continue below the scroll viewport (normal scroll): [('', [444, 623, 202, 29]), ('vüslaji', [30, 626, 72, 27])]"
         }
       ]
     },
@@ -2180,11 +2176,11 @@
           "delta_px": -14
         },
         "sidebar_numbers": [
-          "Gogac 01",
+          "Logac 01",
           "LoUro 02",
           "1uo 03",
           "Les,güws 04",
-          "Lovejius 05",
+          "Lovejis 05",
           "MCP g Locio! 06",
           "LoV g agay, l 07",
           "0,4,> 08"
@@ -2229,7 +2225,7 @@
           "delta_px": -11
         },
         "sidebar_numbers": [
-          "Gogac 01",
+          "Logac 01",
           "LoUro 02",
           "1uo 03",
           "Les/güws 04",
@@ -2592,11 +2588,11 @@
           ]
         },
         "header_alignment": {
-          "text": "",
+          "text": "Ogia!",
           "box": [
-            574,
+            575,
             61,
-            68,
+            67,
             21
           ],
           "start_edge": 632,
@@ -2604,12 +2600,12 @@
         },
         "sidebar_numbers": [
           "ple 01",
-          "¿slail 02",
-          "gall 03 -",
-          "ClangIl 04",
-          "MCP g = 15g/| 06",
-          "Molly Jal 07",
-          "190 08"
+          "gilaill 02",
+          "Ogiall 03 -",
+          "larog| 04",
+          "Dlgl 05 / MCP g =15g 06",
+          "Mollg Jall 07",
+          "Jo> 08"
         ],
         "window": [
           584,
@@ -2619,7 +2615,13 @@
           "إعدادات AlterC"
         ]
       },
-      "issues": []
+      "issues": [
+        {
+          "severity": "info",
+          "check": "scroll_cutoff",
+          "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('Jựg SHA-256 0 lh tic đjl J ựl/ựl .Apache-2.0 39MB~30 paụ äo 5', [18, 604, 630, 49])]"
+        }
+      ]
     },
     {
       "name": "settings-ar-light-recipes",
@@ -2643,21 +2645,21 @@
           "text": "\"leog!",
           "box": [
             567,
-            61,
-            74,
-            20
+            62,
+            73,
+            19
           ],
           "start_edge": 632,
-          "delta_px": -9
+          "delta_px": -8
         },
         "sidebar_numbers": [
           "ple 01",
           "¿laill 02",
           "giall 03",
-          "lavag/| 04 -",
+          "clavag 04 -",
           "ClgSVI 05",
           "MCP g =15g 06",
-          "Maulg Jall 07",
+          "Maullg Jșml 07",
           "Jo> 08"
         ],
         "window": [
@@ -2710,7 +2712,7 @@
           "¿lail 02",
           "Ügiall 03",
           "Clarog/l 04",
-          "ligsul 05 -",
+          "ligsUl 05 -",
           "MCP g =15gJl 06",
           "Mallg Janll 07",
           "12> 08"
@@ -2744,7 +2746,7 @@
           ]
         },
         "header_alignment": {
-          "text": "MCP g $15g 1",
+          "text": "MCP g 815g 1",
           "box": [
             534,
             60,
@@ -2757,11 +2759,10 @@
         "sidebar_numbers": [
           "ple 01",
           "¿slaill 02",
-          "@giall 03",
-          "Clarogll 04",
-          "CligsVl 05",
-          "MCP g F15g/l 06 -",
-          "Mullg Jall 07",
+          "Egiall 03",
+          "ClangIl 04",
+          "Cligil 05",
+          "Molly Jal 07",
           "Jo> 08"
         ],
         "window": [
@@ -2795,9 +2796,9 @@
         "header_alignment": {
           "text": "",
           "box": [
-            513,
+            512,
             60,
-            133,
+            134,
             23
           ],
           "start_edge": 632,
@@ -2809,7 +2810,7 @@
           "Ügiall 03",
           "ClangIl 04",
           "Cligil 05",
-          "MCP g =15g 06",
+          "MCP g = 15g/l 06",
           "bello sal 07 -",
           "120 08"
         ],
@@ -2874,11 +2875,11 @@
           "box": [
             594,
             62,
-            50,
+            49,
             22
           ],
           "start_edge": 632,
-          "delta_px": -12
+          "delta_px": -11
         },
         "sidebar_numbers": [
           "ple 01",
@@ -2888,7 +2889,7 @@
           "ClgSVI 05",
           "MCP g =15gJl 06",
           "üsbullg Jocull 07",
-          "Je> 08 -"
+          "Jg> 08 -"
         ],
         "window": [
           584,
@@ -2967,7 +2968,7 @@
             [
               246,
               154,
-              79,
+              80,
               33
             ],
             [
@@ -3121,21 +3122,24 @@
           ]
         },
         "header_alignment": {
-          "text": "",
+          "text": "iã ă",
           "box": [
             239,
             62,
-            52,
+            51,
             23
           ],
           "start_edge": 248,
           "delta_px": -9
         },
         "sidebar_numbers": [
-          "02 EU",
+          "01 .B",
+          "02 BEL",
+          "- 03 i",
+          "04 7",
           "05 *XBB",
-          "06 1tH 5 MCP",
-          "07 M*5E8",
+          "06 1t5 MCP",
+          "07 M*5E5",
           "08 *F"
         ],
         "window": [
@@ -3150,7 +3154,7 @@
         {
           "severity": "info",
           "check": "scroll_cutoff",
-          "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('0-39MB Apache-20. /1 SHA-2561', [248, 630, 596, 21])]"
+          "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('TE30-39MB 1 Apache-20. /N F 1 SHA-256', [236, 626, 617, 27])]"
         }
       ]
     },
@@ -3235,8 +3239,9 @@
           "delta_px": -9
         },
         "sidebar_numbers": [
+          "01 .B",
           "02 BEL",
-          "04 187",
+          "04 127",
           "- 05 *XPE",
           "06 101# 5 MCP",
           "08 *F"
@@ -3400,15 +3405,15 @@
             235,
             61,
             58,
-            23
+            24
           ],
           "start_edge": 248,
           "delta_px": -13
         },
         "sidebar_numbers": [
-          "02 EU",
+          "02 #EJ",
           "05 *XBB",
-          "06 1tH 5 MCP",
+          "06 1t5 MCP",
           "- 08 *F"
         ],
         "window": [
@@ -3430,12 +3435,6 @@
       "detail": "5 row(s) continue below the scroll viewport (normal scroll): [('', [246, 614, 38, 36]), ('', [287, 614, 36, 36])]"
     },
     {
-      "screen": "settings-en-light-voice",
-      "severity": "info",
-      "check": "scroll_cutoff",
-      "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('', [241, 644, 99, 8])]"
-    },
-    {
       "screen": "settings-en-light-recipes",
       "severity": "info",
       "check": "scroll_cutoff",
@@ -3445,7 +3444,7 @@
       "screen": "settings-en-light-history",
       "severity": "info",
       "check": "scroll_cutoff",
-      "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('TOOL scan_window({\"app\": \"Finder\"}) > error (0.34s): ui-scan exited with exit status: 1 || / ui-scan: no capturable wind...', [257, 614, 566, 37])]"
+      "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('TOOL scan_window({\"app\": \"Finder\"}) > error (0.34s): ui-scan exited with exit status: 1 || / ui-scan: no capturable wind...', [256, 614, 567, 37])]"
     },
     {
       "screen": "settings-fa-light-general",
@@ -3457,7 +3456,7 @@
       "screen": "settings-fa-light-voice",
       "severity": "info",
       "check": "scroll_cutoff",
-      "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('iŚo salils sgu Sgo j→ I cus ilwj9,/uai .Cul Apache-2.0 min }9 Cubo H9-Ho sgo ažuy j→', [64, 623, 585, 29])]"
+      "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('• ЛiSvo salil sgi jgo ,→ I, cụS vilwj9ja/çuai. cul Apache-2.0 vuinu L 9 Cub[o W9-Ho sgo dinụ yo', [63, 622, 587, 30])]"
     },
     {
       "screen": "settings-fa-light-recipes",
@@ -3469,25 +3468,31 @@
       "screen": "settings-fa-dark-general",
       "severity": "info",
       "check": "scroll_cutoff",
-      "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('', [266, 636, 375, 16])]"
+      "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('', [265, 636, 376, 16])]"
     },
     {
       "screen": "settings-fa-dark-voice",
       "severity": "info",
       "check": "scroll_cutoff",
-      "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('riśo salils sge jgio ,s I, cи5 vilw,j9,a/uai uol Apache-2.0 vuinyl 49 ÜvțSo M9-P sgso diny jo', [46, 624, 607, 28])]"
+      "detail": "2 row(s) continue below the scroll viewport (normal scroll): [('', [45, 612, 608, 40]), ('iśo sglils sg Cygio jº |, ünS vilwyj9,a/uai.cul Apache-2.0 uuiny} 4 g uUo W9-Ho sga düny jo', [61, 623, 593, 30])]"
     },
     {
       "screen": "settings-fa-dark-recipes",
       "severity": "info",
       "check": "scroll_cutoff",
-      "detail": "2 row(s) continue below the scroll viewport (normal scroll): [('', [444, 623, 202, 29]), ('vüsloji', [30, 626, 72, 27])]"
+      "detail": "2 row(s) continue below the scroll viewport (normal scroll): [('', [444, 623, 202, 29]), ('vüslaji', [30, 626, 72, 27])]"
     },
     {
       "screen": "settings-ar-light-general",
       "severity": "info",
       "check": "scroll_cutoff",
       "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('', [208, 635, 433, 17])]"
+    },
+    {
+      "screen": "settings-ar-light-voice",
+      "severity": "info",
+      "check": "scroll_cutoff",
+      "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('Jựg SHA-256 0 lh tic đjl J ựl/ựl .Apache-2.0 39MB~30 paụ äo 5', [18, 604, 630, 49])]"
     },
     {
       "screen": "settings-ar-light-recipes",
@@ -3505,7 +3510,7 @@
       "screen": "settings-zh-light-voice",
       "severity": "info",
       "check": "scroll_cutoff",
-      "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('0-39MB Apache-20. /1 SHA-2561', [248, 630, 596, 21])]"
+      "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('TE30-39MB 1 Apache-20. /N F 1 SHA-256', [236, 626, 617, 27])]"
     },
     {
       "screen": "settings-zh-light-recipes",

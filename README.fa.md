@@ -6,13 +6,13 @@
 
 **AlterC** اولین محصول [AlterMode](https://altermode.xyz) است: یک لایهٔ فرمان محلی‌محور برای macOS که با شورتکات کیبورد، صدا و برنامه‌ریزی زبان طبیعی کار می‌کند. شورتکات را بزن، تایپ کن یا حرف بزن؛ AlterC آن را به کارهای تأییدشده روی مک تو تبدیل می‌کند.
 
-- **اولین انتشار عمومی:** [AlterC v1.0.0](https://github.com/AlterMode/alterc/releases/tag/v1.0.0) (macOS Apple silicon، فرمت‌های `.dmg` و `.zip`).
+- **آخرین انتشار:** [AlterC v1.0.1](https://github.com/AlterMode/alterc/releases/tag/v1.0.1) (macOS Apple silicon، فرمت‌های `.dmg` و `.zip`)؛ اولین انتشار عمومی [v1.0.0](https://github.com/AlterMode/alterc/releases/tag/v1.0.0) بود.
 - **لایسنس:** نرم‌افزار آزاد تحت [AGPL-3.0-or-later](LICENSE). ریپو عمومی است و کد و مستندات first-party با `AGPL-3.0-or-later` منتشر می‌شوند؛ جزئیات در [`NOTICE`](NOTICE)، [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) و [`docs/LICENSING.md`](docs/LICENSING.md).
-- **منبع همین انتشار:** تگ [`v1.0.0`](https://github.com/AlterMode/alterc/tree/v1.0.0) و asset با نام `AlterC-1.0.0-source.tar.gz` (شامل اسکریپت‌های build، پچ‌های vendor و متن لایسنس‌ها).
+- **منبع همین انتشار:** تگ [`v1.0.1`](https://github.com/AlterMode/alterc/tree/v1.0.1) و asset با نام `AlterC-1.0.1-source.tar.gz` (شامل اسکریپت‌های build، پچ‌های vendor و متن لایسنس‌ها).
 
 سایت استودیو [altermode.xyz](https://altermode.xyz) است. کارهای Website، Docs & Wiki و طراحی سایت بیرون از این ریپو و جداگانه پیگیری می‌شوند.
 
-## داخل این ریپو (نسخهٔ 1.0.0)
+## داخل این ریپو (نسخهٔ 1.0.1)
 
 - **اپ دسکتاپ macOS** روی Freya 0.5.4 با هاست جوهری «دیال زنده» (dock → recorder → puck → peek/live/report)، رابط چهارزبانه EN/FA/AR/ZH با RTL کامل، Settings با توکن روشن/تیره، onboarding چهارقدمی، شورتکات سراسری، تشخیص صوت فقط با TinyASR، TTS اختیاری، Ollama اختیاری (خاموش پیش‌فرض)، حلقهٔ agent با streaming و BYOK، موتور قطعی Workflow/T0، Docs Pack با ۲۴۳ workflow و سرور MCP اختیاری.
 - **`scripts/`** شامل sidecarهای macOS (`ui-scan`، `ui-act`، `ui-ax`، `ui-app`) با Apple Vision OCR و دیتکتور Core ML، `install.sh` و `voice_worker.py` که فقط برای TTS اختیاری آوا/tiny-ava مانده و همهٔ دانلودها/وابستگی‌های `uv` را pin می‌کند.
@@ -36,9 +36,9 @@ open dist/AlterC.app
 
 `bundle_macos.sh` خروجی `dist/AlterC-<version>-macos-arm64.zip` و `.dmg` می‌سازد. خروجی CI **ad-hoc امضا شده و notarize نشده** است؛ Developer ID/notarization فعلاً موکول شده‌اند. در اجرای اول روی مک دیگر، Gatekeeper ممکن است جلوی برنامه را بگیرد: از System Settings → Privacy & Security گزینهٔ **Open Anyway** را بزن یا روی `AlterC.app` راست‌کلیک کن و **Open** را انتخاب کن. امضای رسمی بعداً با `ALTERC_SIGN_IDENTITY` و `ALTERC_NOTARY_PROFILE` بدون تغییر build فعال می‌شود. گواهی محلی `AlterC Local Signing` فقط برای همین مک است و در CI استفاده یا توزیع نمی‌شود.
 
-CI در `.github/workflows/ci.yml` روی push به `main`، PRها و dispatch دستی اجرا می‌شود: بررسی نسخه/toolchain، `cargo test --workspace --locked`، `cargo fmt --check`، `cargo audit`، `cargo deny`، بازسازی license bundle، build ad-hoc، بررسی نبودن `.tzf.gz`/`.bin.gz`/`.onnx.gz` در `Contents/Resources` و smoke artifact. workflow انتشار روی تگ‌های `v*` (اولین بار `v1.0.0`) این assetها را منتشر می‌کند: ZIP، DMG، `SHA256SUMS-1.0.0.txt`، `AlterC-1.0.0-source.tar.gz`، license bundle شخص ثالث، SBOM و attestation. همهٔ actionها به SHA پین شده‌اند و permissions حداقل است.
+CI در `.github/workflows/ci.yml` روی push به `main`، PRها و dispatch دستی اجرا می‌شود: بررسی نسخه/toolchain، `cargo test --workspace --locked`، `cargo fmt --check`، `cargo audit`، `cargo deny`، بازسازی license bundle، build ad-hoc، بررسی نبودن `.tzf.gz`/`.bin.gz`/`.onnx.gz` در `Contents/Resources` و smoke artifact. workflow انتشار روی تگ‌های `v*` (اولین بار `v1.0.0`) این assetها را منتشر می‌کند: ZIP، DMG، `SHA256SUMS-1.0.0.txt`، `AlterC-1.0.1-source.tar.gz`، license bundle شخص ثالث، SBOM و attestation (وقتی runner در دسترس باشد). همهٔ actionها به SHA پین شده‌اند و permissions حداقل است.
 
-AlterC نرم‌افزار آزاد تحت `AGPL-3.0-or-later` است: هر بستهٔ باینری همراه با source archive از همان تگ (`AlterC-1.0.0-source.tar.gz`) و لینک درخت منبع منتشر می‌شود. اگر نسخهٔ تغییرداده‌شده‌ای توزیع می‌کنی، باید همان لایسنس و اعلان‌ها را نگه داری و منبعش را در دسترس بگذاری.
+AlterC نرم‌افزار آزاد تحت `AGPL-3.0-or-later` است: هر بستهٔ باینری همراه با source archive از همان تگ (`AlterC-1.0.1-source.tar.gz`) و لینک درخت منبع منتشر می‌شود. اگر نسخهٔ تغییرداده‌شده‌ای توزیع می‌کنی، باید همان لایسنس و اعلان‌ها را نگه داری و منبعش را در دسترس بگذاری.
 
 ## اولین اجرا: onboarding چهارقدمی
 
@@ -71,7 +71,7 @@ AlterC نرم‌افزار آزاد تحت `AGPL-3.0-or-later` است: هر بس
 - **Permissions:** وضعیت با dot + کلمه + دکمه‌های Grant/Relaunch و refresh هنگام فعال‌شدن اپ.
 - **Agents & MCP:** خاموش پیش‌فرض، snippet قابل کپی `mcpServers`، فقط stdio.
 - **History & logs:** `Save local history` و `Show request logs` (خاموش پیش‌فرض)؛ تاریخ/شمارش‌ها با فرمت locale و ICU plural و readoutهای تایمر/گام لاتین و tabular؛ حالت‌های خالی اقدام‌محور.
-- **About:** نسخه 1.0.0، AGPL-3.0-or-later، بدون برچسب preview، لینک‌های بالا.
+- **About:** نسخه 1.0.1، AGPL-3.0-or-later، بدون برچسب preview، لینک‌های بالا.
 
 ## دسترس‌پذیری و زبان‌ها
 
@@ -82,7 +82,7 @@ EN/FA/AR/ZH، RTL/LTR، روشن/تیره/سیستم، Reduce Motion، ناوب�
 - local-first؛ بدون telemetry، بدون upload و بدون endpoint آپدیت خودکار. T0 بدون provider/Keychain/network کار می‌کند.
 - کلیدهای API فقط در macOS Keychain ذخیره می‌شوند؛ config فقط title، URL، model و چهار کاراکتر hint را نگه می‌دارد.
 - هیچ وزن مدلی در ریپو یا `.app` نیست. Rocuronium (۵.۲MB) تنها وزن همراه sidecarهاست؛ TinyASR، tiny-ava، router اختیاری و voiceهای آینده فقط بعد از Install صریح با revision و checksum ثابت دانلود می‌شوند.
-- v1.0.0 فقط macOS arm64 است. خروجی CI ad-hoc و notarize نشده است؛ در اجرای اول Gatekeeper را با Open Anyway / راست‌کلیک Open رد کن.
+- v1.0.1 فقط macOS arm64 است. خروجی CI و انتشار عمومی ad-hoc و notarize نشده است؛ در اجرای اول Gatekeeper را با Open Anyway / راست‌کلیک Open رد کن.
 - وظایف autonomous واقعاً کلیک و تایپ می‌کنند؛ Stop را دم دست داشته باش. Screen Recording و Accessibility باید به AlterC داده شوند و بعضی workflowها به Automation هم نیاز دارند.
 
 ## لایسنس
