@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "model_id": "tiny-ava",
+  "title": "آوا · tiny-ava v2",
+  "license": "Code Apache-2.0; weights CC BY 4.0",
+  "attribution": "Mehdi Allahyari (mallahyari / mehdi-hf); Parisa, Mana/Voa, Maya",
+  "code_repo": "https://github.com/mallahyari/tiny-ava",
+  "code_commit": "188fd27c7df8a3672f06ccc172885916256b87e6",
+  "weights_repo": "https://huggingface.co/mehdi-hf/tiny-ava",
+  "weights_revision": "3640815e1b1b428421b48f4a4b760e678f27dd39",
+  "deps": [
+    "onnxruntime==1.32.0",
+    "numpy==2.6.0"
+  ],
+  "files": [
+    {
+      "name": "tiny-ava-v2.onnx",
+      "url": "https://raw.githubusercontent.com/mallahyari/tiny-ava/188fd27c7df8a3672f06ccc172885916256b87e6/demo/assets/tiny-ava-v2.onnx",
+      "size": 36034045,
+      "sha256": "ee49d4f51882cd7acbcd28ce7ace570e47897018d03db410b6b883bcc818bed2"
+    },
+    {
+      "name": "g2p_encoder.onnx",
+      "url": "https://raw.githubusercontent.com/mallahyari/tiny-ava/188fd27c7df8a3672f06ccc172885916256b87e6/demo/assets/g2p/g2p_encoder.onnx",
+      "size": 3459754,
+      "sha256": "aa22db88525e657f1c1d44ba55ebb1e7e08d8693dcc6a5a22a5c053b518a600f"
+    },
+    {
+      "name": "g2p_decoder.onnx",
+      "url": "https://raw.githubusercontent.com/mallahyari/tiny-ava/188fd27c7df8a3672f06ccc172885916256b87e6/demo/assets/g2p/g2p_decoder.onnx",
+      "size": 5305604,
+      "sha256": "8d6635098a78d9c3c6af4fb0d01f7b6a5f3d4396fc10b0e61959b384c237a4bc"
+    },
+    {
+      "name": "lexicon_en.tsv",
+      "url": "https://raw.githubusercontent.com/mallahyari/tiny-ava/188fd27c7df8a3672f06ccc172885916256b87e6/demo/assets/lexicon_en.tsv",
+      "size": 3454357,
+      "sha256": "3fc930345c6b3cabc533981c4b212fa309eec83913fcdbd42919338270d64b06"
+    },
+    {
+      "name": "tiny-ava-v2.json",
+      "url": "https://huggingface.co/mehdi-hf/tiny-ava/resolve/3640815e1b1b428421b48f4a4b760e678f27dd39/onnx/tiny-ava-v2.json",
+      "size": 1146,
+      "sha256": "a7dbdd2752ca4052431d2bd4bfb710f0decc8095b435c78893f8a0f64e70ea8c"
+    },
+    {
+      "name": "LICENSE-weights.txt",
+      "url": "https://huggingface.co/mehdi-hf/tiny-ava/resolve/3640815e1b1b428421b48f4a4b760e678f27dd39/LICENSE",
+      "size": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    }
+  ]
+}

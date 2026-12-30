@@ -59,8 +59,11 @@ or tool log is read.
 - License: code/assets Apache-2.0; weights CC BY 4.0 (attribution written to
   the installed directory and shown in Settings/docs). Compatible with
   AGPL-3.0-or-later.
-- Downloaded only after Install by `scripts/voice_worker.py` (TTS-only worker)
-  via pinned commits and `uv` dependency versions. The installed directory is
+- Catalog: `crates/core/src/tts_manifest.json` (also embedded through
+  `crates/core/src/tts.rs`) pins the code commit, weights revision, exact
+  `uv` dependencies (`onnxruntime==1.32.0`, `numpy==2.6.0`) and SHA-256 for all
+  six files. Downloaded only after Install by `scripts/voice_worker.py`
+  (TTS-only worker), verified before install. The installed directory is
   `~/Library/Application Support/AlterC/models/tiny-ava`.
 
 ### Candidate evaluation (not installed by 1.0.0)

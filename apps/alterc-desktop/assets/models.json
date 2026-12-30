@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "note": "Bundled manifest for optional non-ASR models (T1 recipe router and tiny-ava TTS). Speech recognition uses the TinyASR manifest in crates/core/src/tinyasr_manifest.json. Model weights are never included in AlterC.app; users install them explicitly from Settings. No telemetry and no automatic download.",
+  "note": "Bundled manifest for the optional T1 recipe router. Speech recognition uses crates/core/src/tinyasr_manifest.json and optional text-to-speech uses crates/core/src/tts_manifest.json. Model weights are never included in AlterC.app; users install them explicitly from Settings. No telemetry and no automatic download.",
   "models": [
     {
       "id": "blink-multilingual-64M-int8",
@@ -36,25 +36,6 @@
         }
       ],
       "status": "optional T1 router; runtime installed in 0.2.8, explicit Install/Remove in Settings → Recipes, checksum verified; benchmark 8/17 hard paraphrases with 0/5 false triggers at 0.80 threshold — not the default winner yet"
-    },
-    {
-      "id": "tiny-ava",
-      "title": "آوا · tiny-ava v2",
-      "purpose": "tts",
-      "repo_id": "malahyari/tiny-ava",
-      "revision": "188fd27c7df8a3672f06ccc172885916256b87e6",
-      "weights_repo_id": "mehdi-hf/tiny-ava",
-      "weights_revision": "3640815e1b1b428421b48f4a4b760e678f27dd39",
-      "license": "Code Apache-2.0; weights CC BY 4.0",
-      "runtime": "uv run --no-project --python 3.12 --with onnxruntime==1.32.0 --with numpy==2.6.0",
-      "deps": [
-        "huggingface_hub==2.8.0",
-        "onnxruntime==1.32.0",
-        "numpy==2.6.0"
-      ],
-      "min_app_version": "0.2.7",
-      "schema_version": 1,
-      "status": "existing optional TTS; code commit and weights revision pinned"
     }
   ]
 }

@@ -1371,11 +1371,11 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     final_peek_ready.set(false);
                     notice_state.set(None);
                     kick_state.read().notify_one();
-                    if speak_replies
-                        && !tts_model.is_empty()
-                        && voice_models::is_tts(&tts_model)
-                        && voice_models::is_tts_installed(&tts_model)
-                    {
+                    if voice_models::should_speak_final_report(
+                        speak_replies,
+                        &tts_model,
+                        voice_models::is_tts_installed(&tts_model),
+                    ) {
                         let model_id = tts_model.clone();
                         let speech = summary.clone();
                         spawn_in_window(async move {
@@ -4340,10 +4340,6 @@ fn app() -> impl IntoElement {
                     }));
                     hh.notice_action.set(None);
                     kick(hh);
-                    Platform::get().with_window(main_window_id, |window| {
-                        window.set_visible(true);
-                        window.focus_window();
-                    });
                 }
             });
         }

@@ -103,8 +103,10 @@ All actions are pinned to commit SHAs, `permissions` are minimal, and PR runs
 never receive secrets. CI asserts `uname -m == arm64`, builds the bundle in
 ad-hoc mode, checks that no model archives are in `Resources`, and uploads a
 smoke artifact. Release workflow runs on `v*` tags (first: `v1.0.0`) or manual
-dispatch with a tag input; it verifies the tag matches `Cargo.toml`/`Cargo.lock`,
-runs the checks, builds the bundle, and publishes:
+dispatch with a tag input (and `dry_run=true` to build/upload workflow artifacts
+without attestation or publishing) in the protected `release` environment; it
+verifies the tag matches `Cargo.toml`/`Cargo.lock`, runs the checks, builds the
+bundle, and publishes:
 
 - `AlterC-1.0.0-macos-arm64.zip`
 - `AlterC-1.0.0-macos-arm64.dmg`
@@ -126,8 +128,14 @@ RELEASE_NOTES="$(cat docs/RELEASE-v1.0.0.md)" apps/alterc-desktop/scripts/releas
 ```
 
 `release_github.sh` uses `gh release create/upload` when the workflow is not
-used, and also creates `SHA256SUMS-1.0.0.txt` and the source tarball if they
-are missing.
+used, and also builds the tag's source tarball, copies the license bundle,
+generates the CycloneDX SBOM and writes `SHA256SUMS-1.0.0.txt`.
+
+Optional Developer ID secrets for the release workflow: `ALTERC_SIGN_IDENTITY`
+(and optionally `ALTERC_NOTARY_PROFILE`), plus `ALTERC_SIGN_P12_BASE64`,
+`ALTERC_SIGN_P12_PASSWORD` and `ALTERC_KEYCHAIN_PASSWORD` to import the
+certificate into a temporary runner keychain. Without them the workflow builds
+ad-hoc; local self-signed trust is never used in CI.
 
 ### Repository visibility
 

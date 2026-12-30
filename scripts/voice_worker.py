@@ -39,53 +39,58 @@ def install(model_id: str, target: Path) -> None:
 
 
 def install_tiny_ava(target: Path) -> None:
-    """Download the tiny-ava v2 ONNX model + Persian G2P + English lexicon.
+    """Download pinned tiny-ava v2 files with SHA-256 verification.
 
     Weights: mehdi-hf/tiny-ava (CC BY 4.0), code/assets: mallahyari/tiny-ava
-    (Apache-2.0). Everything lands under the user's AlterC models directory.
+    (Apache-2.0). Every URL is pinned to a commit/revision and every file is
+    checked against the checksums in crates/core/src/tts_manifest.json.
     """
+    import hashlib
     import urllib.request
 
-    from huggingface_hub import hf_hub_download
-
-    # Pinned commits: never download weights or assets from a moving branch.
-    tiny_ava_commit = "188fd27c7df8a3672f06ccc172885916256b87e6"
-    tiny_ava_weights_revision = "3640815e1b1b428421b48f4a4b760e678f27dd39"
-    repo_root = f"https://raw.githubusercontent.com/mallahyari/tiny-ava/{tiny_ava_commit}/demo/assets"
+    repo_root = "https://raw.githubusercontent.com/mallahyari/tiny-ava/188fd27c7df8a3672f06ccc172885916256b87e6/demo/assets"
+    weights = "https://huggingface.co/mehdi-hf/tiny-ava/resolve/3640815e1b1b428421b48f4a4b760e678f27dd39"
     files = [
-        ("tiny-ava-v2.onnx", f"{repo_root}/tiny-ava-v2.onnx"),
-        ("g2p_encoder.onnx", f"{repo_root}/g2p/g2p_encoder.onnx"),
-        ("g2p_decoder.onnx", f"{repo_root}/g2p/g2p_decoder.onnx"),
-        ("lexicon_en.tsv", f"{repo_root}/lexicon_en.tsv"),
+        ("tiny-ava-v2.onnx", f"{repo_root}/tiny-ava-v2.onnx", "ee49d4f51882cd7acbcd28ce7ace570e47897018d03db410b6b883bcc818bed2"),
+        ("g2p_encoder.onnx", f"{repo_root}/g2p/g2p_encoder.onnx", "aa22db88525e657f1c1d44ba55ebb1e7e08d8693dcc6a5a22a5c053b518a600f"),
+        ("g2p_decoder.onnx", f"{repo_root}/g2p/g2p_decoder.onnx", "8d6635098a78d9c3c6af4fb0d01f7b6a5f3d4396fc10b0e61959b384c237a4bc"),
+        ("lexicon_en.tsv", f"{repo_root}/lexicon_en.tsv", "3fc930345c6b3cabc533981c4b212fa309eec83913fcdbd42919338270d64b06"),
+        ("tiny-ava-v2.json", f"{weights}/onnx/tiny-ava-v2.json", "a7dbdd2752ca4052431d2bd4bfb710f0decc8095b435c78893f8a0f64e70ea8c"),
+        ("LICENSE-weights.txt", f"{weights}/LICENSE", "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"),
     ]
-    for name, url in files:
+
+    def digest(path: Path) -> str:
+        h = hashlib.sha256()
+        with open(path, "rb") as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                h.update(chunk)
+        return h.hexdigest()
+
+    for name, url, expected in files:
         dest = target / name
-        if dest.is_file() and dest.stat().st_size > 0:
+        if dest.is_file() and digest(dest) == expected:
             continue
         tmp = target / (name + ".part")
-        with urllib.request.urlopen(url, timeout=120) as response, open(tmp, "wb") as out:
-            while True:
-                chunk = response.read(1024 * 1024)
-                if not chunk:
-                    break
-                out.write(chunk)
-        tmp.replace(dest)
-    config = hf_hub_download(
-        repo_id="mehdi-hf/tiny-ava",
-        filename="onnx/tiny-ava-v2.json",
-        revision=tiny_ava_weights_revision,
-    )
-    (target / "tiny-ava-v2.json").write_bytes(Path(config).read_bytes())
-    license_path = hf_hub_download(
-        repo_id="mehdi-hf/tiny-ava",
-        filename="LICENSE",
-        revision=tiny_ava_weights_revision,
-    )
-    (target / "LICENSE-tiny-ava-weights.txt").write_bytes(Path(license_path).read_bytes())
+        try:
+            with urllib.request.urlopen(url, timeout=120) as response, open(tmp, "wb") as out:
+                while True:
+                    chunk = response.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    out.write(chunk)
+            got = digest(tmp)
+            if got != expected:
+                raise RuntimeError(f"checksum mismatch for {name}: got {got}, expected {expected}")
+            tmp.replace(dest)
+        finally:
+            if tmp.exists():
+                tmp.unlink()
     (target / "SOURCE.txt").write_text(
         "tiny-ava v2 — Mehdi Allahyari (mallahyari)\n"
         "Model weights: https://huggingface.co/mehdi-hf/tiny-ava (CC BY 4.0)\n"
-        "Code, G2P ONNX, English lexicon: https://github.com/mallahyari/tiny-ava (Apache-2.0)\n",
+        "Code, G2P ONNX, English lexicon: https://github.com/mallahyari/tiny-ava (Apache-2.0)\n"
+        "Pinned code commit: 188fd27c7df8a3672f06ccc172885916256b87e6\n"
+        "Pinned weights revision: 3640815e1b1b428421b48f4a4b760e678f27dd39\n",
         encoding="utf-8",
     )
 

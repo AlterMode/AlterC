@@ -15,6 +15,7 @@ pub mod recipe;
 pub mod runner;
 pub mod slot;
 pub mod tinyasr;
+pub mod tts;
 pub mod workflow;
 
 pub use config::{
@@ -38,6 +39,7 @@ pub use recipe::{T0Match, WorkflowRegistry};
 pub use runner::{Emitter, NoopEmitter, RunEvent, StepResult, WorkflowBackend, run_workflow};
 pub use slot::{normalize_text, parse_number, parse_percent};
 pub use tinyasr::{PackSelection, TinyAsrManifest, TinyFile, TinyKit, TinyPack, select_packs};
+pub use tts::{TtsFile, TtsManifest};
 pub use workflow::{LocalizedText, ParamSpec, Predicate, RecipeSource, Step, Workflow};
 
 /// The four primary modes shown in the UI and on the site.

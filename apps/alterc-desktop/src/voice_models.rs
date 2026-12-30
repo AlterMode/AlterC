@@ -784,6 +784,13 @@ pub fn is_tts_installed(id: &str) -> bool {
     is_tts(id) && model_dir(id).join(".installed").is_file()
 }
 
+/// Read-aloud gate: switch on, a known TTS voice selected and installed.
+/// Callers invoke this only on a successful final report (Finished), never
+/// Stop or Failed.
+pub fn should_speak_final_report(speak_replies: bool, model_id: &str, installed: bool) -> bool {
+    speak_replies && is_tts(model_id.trim()) && installed
+}
+
 pub fn remove_tts_model(id: &str) -> Result<(), String> {
     if !is_tts(id) {
         return Err(format!("Unknown TTS voice: {id}"));
@@ -974,9 +981,7 @@ pub async fn install_tts_model(id: &str) -> Result<(), String> {
         "--dir".to_owned(),
         dir.to_string_lossy().into_owned(),
     ];
-    let mut deps = vec!["huggingface_hub==2.8.0"];
-    deps.extend_from_slice(model.deps);
-    let result = run_worker(&worker, &deps, &args, 1800).await?;
+    let result = run_worker(&worker, model.deps, &args, 1800).await?;
     let (ok, message) = parse_worker_json(&result)?;
     if !ok {
         return Err(message);
@@ -1261,6 +1266,15 @@ mod tests {
         assert_eq!(std::fs::read(target.join("a.bin")).unwrap(), b"hello");
         assert_eq!(attempts.load(Ordering::SeqCst), 2);
         let _ = std::fs::remove_dir_all(&target);
+    }
+
+    #[test]
+    fn tts_toggle_requires_installed_voice_and_never_reads_other_events() {
+        assert!(should_speak_final_report(true, "tiny-ava", true));
+        assert!(!should_speak_final_report(false, "tiny-ava", true));
+        assert!(!should_speak_final_report(true, "tiny-ava", false));
+        assert!(!should_speak_final_report(true, "not-a-voice", true));
+        assert!(!should_speak_final_report(true, "", true));
     }
 
     #[test]

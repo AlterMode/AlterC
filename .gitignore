@@ -14,3 +14,19 @@ __pycache__/
 # Local agent tooling (not part of the app)
 .agents/
 skills-lock.json
+
+# Secrets, credentials, signing material, model weights and staging files
+.env
+.env.*
+*.p12
+*.cer
+*.key
+*.mobileprovision
+*.part
+*.tzf.gz
+*.bin.gz
+*.onnx.gz
+**/models/*.tzf
+**/models/*.onnx
+**/models/*.tpar
+secrets/
