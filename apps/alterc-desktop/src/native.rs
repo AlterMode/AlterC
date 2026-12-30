@@ -3,8 +3,9 @@
 //! appearance setter; reads use lsappinfo/pgrep/mdfind/defaults.
 
 use std::collections::BTreeMap;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -257,6 +258,88 @@ pub fn selector_strategy(ax_text: &str, ocr_text: &str, needle: &str) -> Option<
     }
 }
 
+/// Default https handler bundle id from the LaunchServices plist JSON.
+fn default_https_handler_from_json(value: &serde_json::Value) -> Option<String> {
+    value
+        .get("LSHandlers")?
+        .as_array()?
+        .iter()
+        .find_map(|handler| {
+            if handler
+                .get("LSHandlerURLScheme")
+                .and_then(serde_json::Value::as_str)
+                != Some("https")
+            {
+                return None;
+            }
+            handler
+                .get("LSHandlerRoleAll")
+                .or_else(|| handler.get("LSHandlerRoleViewer"))
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        })
+}
+
+fn default_https_handler() -> Result<String, String> {
+    let export = Command::new("/usr/bin/defaults")
+        .args([
+            "export",
+            "com.apple.LaunchServices/com.apple.launchservices.secure",
+            "-",
+        ])
+        .output()
+        .map_err(|err| format!("defaults export LaunchServices failed: {err}"))?;
+    if !export.status.success() {
+        return Err("defaults export LaunchServices failed".to_owned());
+    }
+    let mut child = Command::new("/usr/bin/plutil")
+        .args(["-convert", "json", "-o", "-", "--", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|err| format!("plutil failed to start: {err}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(&export.stdout)
+            .map_err(|err| format!("plutil stdin: {err}"))?;
+    }
+    let converted = child
+        .wait_with_output()
+        .map_err(|err| format!("plutil failed: {err}"))?;
+    if !converted.status.success() {
+        return Err("plutil could not decode LaunchServices preferences".to_owned());
+    }
+    let value: serde_json::Value = serde_json::from_slice(&converted.stdout)
+        .map_err(|err| format!("LaunchServices plist JSON invalid: {err}"))?;
+    default_https_handler_from_json(&value)
+        .ok_or_else(|| "no default https handler found".to_owned())
+}
+
+fn frontmost_bundle_id_from_lsappinfo(text: &str) -> Option<String> {
+    let start = text.find("bundleID=\"")? + "bundleID=\"".len();
+    let rest = &text[start..];
+    let end = rest.find('"')?;
+    Some(rest[..end].to_owned())
+}
+
+fn frontmost_bundle_id() -> Result<String, String> {
+    let front = Command::new("/usr/bin/lsappinfo")
+        .arg("front")
+        .output()
+        .map_err(|err| format!("Could not read frontmost ASN: {err}"))?;
+    let asn = String::from_utf8_lossy(&front.stdout).trim().to_owned();
+    if asn.is_empty() {
+        return Err("No frontmost application ASN".to_owned());
+    }
+    let info = Command::new("/usr/bin/lsappinfo")
+        .args(["info", "-only", "bundleID", &asn])
+        .output()
+        .map_err(|err| format!("Could not read frontmost bundle id: {err}"))?;
+    frontmost_bundle_id_from_lsappinfo(&String::from_utf8_lossy(&info.stdout))
+        .ok_or_else(|| "Could not parse frontmost bundle id".to_owned())
+}
+
 /// Real backend used by local T0 workflows.
 pub struct MacBackend;
 
@@ -284,26 +367,37 @@ impl MacBackend {
                     store.insert(app, text, "ax")?;
                     return Ok(Some("ax"));
                 }
-            } else if let Ok(outcome) = sidecars::scan_app_with_limit(app, 160) {
-                let ocr = outcome.lines.join("\n");
-                if selector_strategy("", &ocr, text) == Some("ocr") {
-                    let mut clicked = false;
-                    if let (Some(id), Some((x, y))) = (
-                        scan_window_id(&outcome.lines),
-                        scan_target_center(&outcome.lines, text, exact),
-                    ) && sidecars::act_steps(
-                        &id,
-                        serde_json::json!([{"click": [x, y]}, {"wait": 0.25}]),
-                    )
-                    .is_ok()
-                    {
-                        clicked = true;
+            } else {
+                // Short retry loop: a just-opened pane can still be mid-paint
+                // for the first capture even after its window title is set.
+                for attempt in 0..3 {
+                    let Ok(outcome) = sidecars::scan_app_with_limit(app, 160) else {
+                        std::thread::sleep(Duration::from_millis(150));
+                        continue;
+                    };
+                    let ocr = outcome.lines.join("\n");
+                    if selector_strategy("", &ocr, text) == Some("ocr") {
+                        let mut clicked = false;
+                        if let (Some(id), Some((x, y))) = (
+                            scan_window_id(&outcome.lines),
+                            scan_target_center(&outcome.lines, text, exact),
+                        ) && sidecars::act_steps(
+                            &id,
+                            serde_json::json!([{"click": [x, y]}, {"wait": 0.25}]),
+                        )
+                        .is_ok()
+                        {
+                            clicked = true;
+                        }
+                        if !clicked {
+                            sidecars::act_click_text(None, Some(app), text, exact, 4.0)?;
+                        }
+                        store.insert(app, text, "ocr")?;
+                        return Ok(Some("ocr"));
                     }
-                    if !clicked {
-                        sidecars::act_click_text(None, Some(app), text, exact, 4.0)?;
+                    if attempt < 2 {
+                        std::thread::sleep(Duration::from_millis(200));
                     }
-                    store.insert(app, text, "ocr")?;
-                    return Ok(Some("ocr"));
                 }
             }
         }
@@ -371,6 +465,11 @@ impl WorkflowBackend for MacBackend {
                     return Ok(true);
                 }
                 Ok(false)
+            }
+            Predicate::DefaultBrowserFrontmost => {
+                let default_browser = default_https_handler()?;
+                let frontmost = frontmost_bundle_id()?;
+                Ok(frontmost.eq_ignore_ascii_case(&default_browser))
             }
             Predicate::SettingEquals { .. } | Predicate::ShortcutResult { .. } => Err(format!(
                 "This deterministic verifier is not implemented for {predicate:?}."
@@ -672,6 +771,24 @@ impl WorkflowBackend for MacBackend {
                     changes: Vec::new(),
                 })
             }
+            "native.open_url" => {
+                let url = str_arg("url").ok_or("native.open_url requires url.")?;
+                let target = if url.starts_with("x-apple.systempreferences:") {
+                    url.clone()
+                } else {
+                    alterc_core::normalize_open_target(&url)
+                        .ok_or_else(|| format!("Not a valid http(s) URL: {url}"))?
+                };
+                sidecars::open_url(&target)?;
+                Ok(StepResult {
+                    evidence: vec![Evidence {
+                        check: "native.open_url".to_owned(),
+                        ok: true,
+                        detail: format!("url={target}"),
+                    }],
+                    changes: Vec::new(),
+                })
+            }
             "native.press_key" => {
                 let app = str_arg("app").ok_or("native.press_key requires app.")?;
                 let key = str_arg("key").ok_or("native.press_key requires key.")?;
@@ -787,5 +904,26 @@ mod tests {
         );
         assert_eq!(scan_target_center(&lines, "Battery", true), None);
         assert_eq!(scan_target_center(&lines, "Nothing", false), None);
+    }
+
+    #[test]
+    fn parses_default_https_handler_and_lsappinfo_bundle_id() {
+        let json = serde_json::json!({
+            "LSHandlers": [
+                {"LSHandlerURLScheme": "mailto", "LSHandlerRoleAll": "com.apple.mail"},
+                {"LSHandlerURLScheme": "https", "LSHandlerRoleAll": "com.apple.Safari"}
+            ]
+        });
+        assert_eq!(
+            default_https_handler_from_json(&json).as_deref(),
+            Some("com.apple.Safari")
+        );
+        assert!(default_https_handler_from_json(&serde_json::json!({"LSHandlers": []})).is_none());
+        let info = "[ NULL ] ASN:0x0-0x1: (in front)\n    bundleID=\"com.apple.finder\"\n    bundle path=[ NULL ]";
+        assert_eq!(
+            frontmost_bundle_id_from_lsappinfo(info).as_deref(),
+            Some("com.apple.finder")
+        );
+        assert!(frontmost_bundle_id_from_lsappinfo("no bundle id").is_none());
     }
 }

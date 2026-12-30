@@ -90,7 +90,12 @@ pub fn normalize_t2_trace(steps: &[TraceStep]) -> Option<(Vec<TraceStep>, Vec<Pr
     // Generic postcondition for UI action steps: the target app is frontmost
     // at the end. Only the last frontmost app is kept (multiple apps conflict).
     let push_frontmost = |verify: &mut Vec<Predicate>, app: &str| {
-        verify.retain(|predicate| !matches!(predicate, Predicate::AppFrontmost { .. }));
+        verify.retain(|predicate| {
+            !matches!(
+                predicate,
+                Predicate::AppFrontmost { .. } | Predicate::DefaultBrowserFrontmost
+            )
+        });
         verify.push(Predicate::AppFrontmost {
             app: app.to_owned(),
         });
@@ -206,8 +211,82 @@ pub fn normalize_t2_trace(steps: &[TraceStep]) -> Option<(Vec<TraceStep>, Vec<Pr
                 });
                 push_frontmost(&mut verify, &app);
             }
-            // open_url/app_launch (and unknown tools) have no deterministic
-            // Mac workflow backend, so the trace is skipped.
+            "open_url" | "native.open_url" => {
+                let url = text_arg("url")?;
+                if url.starts_with("x-apple.systempreferences:") {
+                    normalized.push(TraceStep {
+                        uses: "native.open_url".to_owned(),
+                        args: BTreeMap::from([("url".to_owned(), Value::String(url))]),
+                    });
+                    push_verify(
+                        &mut verify,
+                        Predicate::AppRunning {
+                            bundle_id: "com.apple.systempreferences".to_owned(),
+                        },
+                    );
+                } else {
+                    let target = crate::normalize_open_target(&url)?;
+                    normalized.push(TraceStep {
+                        uses: "native.open_url".to_owned(),
+                        args: BTreeMap::from([("url".to_owned(), Value::String(target))]),
+                    });
+                    // Opening a URL hands focus to the default browser.
+                    verify.retain(|predicate| {
+                        !matches!(
+                            predicate,
+                            Predicate::AppFrontmost { .. } | Predicate::DefaultBrowserFrontmost
+                        )
+                    });
+                    push_verify(&mut verify, Predicate::DefaultBrowserFrontmost);
+                }
+            }
+            "app_launch" | "native.app_launch" => {
+                let path = text_arg("path")?;
+                let path_ref = std::path::Path::new(&path);
+                if path_ref
+                    .extension()
+                    .and_then(|ext| ext.to_str())
+                    .map(|ext| ext.eq_ignore_ascii_case("app"))
+                    != Some(true)
+                {
+                    return None;
+                }
+                let app = path_ref
+                    .file_stem()
+                    .and_then(|stem| stem.to_str())
+                    .map(str::trim)
+                    .filter(|stem| !stem.is_empty())?
+                    .to_owned();
+                normalized.push(TraceStep {
+                    uses: "native.open_app".to_owned(),
+                    args: BTreeMap::from([("app".to_owned(), Value::String(app.clone()))]),
+                });
+                normalized.push(TraceStep {
+                    uses: "native.wait_frontmost".to_owned(),
+                    args: BTreeMap::from([
+                        ("app".to_owned(), Value::String(app.clone())),
+                        ("timeout_ms".to_owned(), serde_json::json!(4000)),
+                    ]),
+                });
+                push_frontmost(&mut verify, &app);
+            }
+            "open_app" | "native.open_app" => {
+                let app = text_arg("app")?;
+                normalized.push(TraceStep {
+                    uses: "native.open_app".to_owned(),
+                    args: BTreeMap::from([("app".to_owned(), Value::String(app.clone()))]),
+                });
+                normalized.push(TraceStep {
+                    uses: "native.wait_frontmost".to_owned(),
+                    args: BTreeMap::from([
+                        ("app".to_owned(), Value::String(app.clone())),
+                        ("timeout_ms".to_owned(), serde_json::json!(4000)),
+                    ]),
+                });
+                push_frontmost(&mut verify, &app);
+            }
+            // Unknown planner tools have no deterministic Mac workflow backend
+            // and skip the trace instead of saving a broken recipe.
             _ => return None,
         }
     }
@@ -642,5 +721,111 @@ mod tests {
             }])
             .is_none()
         );
+    }
+
+    #[test]
+    fn generic_verifiers_for_open_url_and_app_launch_traces() {
+        use serde_json::json;
+        // https URL: native.open_url + default browser frontmost verifier.
+        let urls = vec![TraceStep {
+            uses: "open_url".into(),
+            args: BTreeMap::from([("url".into(), json!("https://example.com/docs"))]),
+        }];
+        let (steps, verify) = normalize_t2_trace(&urls).unwrap();
+        assert_eq!(steps.len(), 1);
+        assert_eq!(steps[0].uses, "native.open_url");
+        assert_eq!(
+            steps[0].args.get("url"),
+            Some(&json!("https://example.com/docs"))
+        );
+        assert_eq!(verify, vec![Predicate::DefaultBrowserFrontmost]);
+        let compiled = compile_learned(
+            &SuccessfulTrace {
+                prompt: "open docs".into(),
+                steps,
+                verify,
+                summary: "done".into(),
+            },
+            31,
+        )
+        .unwrap();
+        compiled.validate().unwrap();
+        // A bare domain is normalized to https; invalid URLs skip.
+        let (steps, _) = normalize_t2_trace(&[TraceStep {
+            uses: "open_url".into(),
+            args: BTreeMap::from([("url".into(), json!("example.com"))]),
+        }])
+        .unwrap();
+        assert_eq!(
+            steps[0].args.get("url"),
+            Some(&json!("https://example.com"))
+        );
+        assert!(
+            normalize_t2_trace(&[TraceStep {
+                uses: "open_url".into(),
+                args: BTreeMap::from([("url".into(), json!("file:///etc/passwd"))]),
+            }])
+            .is_none()
+        );
+        // x-apple settings URL verifies that System Settings is running.
+        let (steps, verify) = normalize_t2_trace(&[TraceStep {
+            uses: "open_url".into(),
+            args: BTreeMap::from([(
+                "url".into(),
+                json!("x-apple.systempreferences:com.apple.preference.security?Privacy"),
+            )]),
+        }])
+        .unwrap();
+        assert_eq!(steps[0].uses, "native.open_url");
+        assert!(verify.contains(&Predicate::AppRunning {
+            bundle_id: "com.apple.systempreferences".into()
+        }));
+        // app_launch with a .app path maps to open_app + wait_frontmost + AppFrontmost.
+        let launch = vec![TraceStep {
+            uses: "app_launch".into(),
+            args: BTreeMap::from([("path".into(), json!("/System/Applications/Calculator.app"))]),
+        }];
+        let (steps, verify) = normalize_t2_trace(&launch).unwrap();
+        let uses: Vec<&str> = steps.iter().map(|step| step.uses.as_str()).collect();
+        assert_eq!(uses, vec!["native.open_app", "native.wait_frontmost"]);
+        assert_eq!(steps[0].args.get("app"), Some(&json!("Calculator")));
+        assert_eq!(
+            verify,
+            vec![Predicate::AppFrontmost {
+                app: "Calculator".into()
+            }]
+        );
+        // Non-.app paths do not compile.
+        assert!(
+            normalize_t2_trace(&[TraceStep {
+                uses: "app_launch".into(),
+                args: BTreeMap::from([("path".into(), json!("/usr/bin/true"))]),
+            }])
+            .is_none()
+        );
+        // Sequence app_launch -> open_url ends focused in the browser.
+        let mut sequence = launch.clone();
+        sequence.push(TraceStep {
+            uses: "open_url".into(),
+            args: BTreeMap::from([("url".into(), json!("https://example.com"))]),
+        });
+        let (_, verify) = normalize_t2_trace(&sequence).unwrap();
+        assert!(verify.contains(&Predicate::DefaultBrowserFrontmost));
+        assert!(
+            !verify
+                .iter()
+                .any(|p| matches!(p, Predicate::AppFrontmost { .. }))
+        );
+        // Sequence open_url -> app_launch ends focused in the launched app.
+        let mut reverse = vec![TraceStep {
+            uses: "open_url".into(),
+            args: BTreeMap::from([("url".into(), json!("https://example.com"))]),
+        }];
+        reverse.push(launch[0].clone());
+        let (_, verify) = normalize_t2_trace(&reverse).unwrap();
+        assert!(verify.contains(&Predicate::AppFrontmost {
+            app: "Calculator".into()
+        }));
+        assert!(!verify.contains(&Predicate::DefaultBrowserFrontmost));
     }
 }

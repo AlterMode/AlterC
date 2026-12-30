@@ -84,6 +84,7 @@ pub enum Predicate {
         key: String,
         value: String,
     },
+    DefaultBrowserFrontmost,
     FileExists {
         path: String,
     },

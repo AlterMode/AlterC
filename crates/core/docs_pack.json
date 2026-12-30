@@ -8822,12 +8822,47 @@
           }
         ],
         "on_fail": []
+      },
+      {
+        "id": "clear-existing",
+        "uses": "native.press_key",
+        "args": {
+          "app": "System Settings",
+          "key": "cmd+a"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "clear-query",
+        "uses": "native.press_key",
+        "args": {
+          "app": "System Settings",
+          "key": "backspace"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "clear-exit",
+        "uses": "native.press_key",
+        "args": {
+          "app": "System Settings",
+          "key": "escape"
+        },
+        "expect": [],
+        "on_fail": []
       }
     ],
     "verify": [
       {
+        "predicate": "window_title_contains",
+        "text": "Appearance",
+        "app": "System Settings"
+      },
+      {
         "predicate": "text_present",
-        "text": "Battery Health",
+        "text": "Search",
         "app": "System Settings"
       }
     ],
@@ -8851,10 +8886,10 @@
       "requires_confirmation": false
     },
     "report": {
-      "en": "Clicked the System Settings search field, typed Battery and verified the Battery Health search result.",
-      "fa": "روی فیلد جستجوی تنظیمات سیستم کلیک شد، Battery تایپ شد و نتیجهٔ Battery Health بررسی شد.",
-      "ar": "تم النقر على حقل البحث في إعدادات النظام وكتابة Battery والتحقق من نتيجة Battery Health.",
-      "zh": "点击了系统设置的搜索框，输入 Battery，并验证了 Battery Health 搜索结果。"
+      "en": "Clicked the System Settings search field, typed Battery, verified the Battery Health result, then cleared the query and exited search to restore the sidebar.",
+      "fa": "روی فیلد جستجوی تنظیمات سیستم کلیک شد، Battery تایپ شد، نتیجهٔ Battery Health بررسی و سپس عبارت پاک و از حالت جستجو خارج شد تا نوار کناری برگردد.",
+      "ar": "تم النقر على حقل البحث في إعدادات النظام وكتابة Battery والتحقق من نتيجة Battery Health ثم مسح العبارة والخروج من البحث لاستعادة الشريط الجانبي.",
+      "zh": "点击了系统设置的搜索框，输入 Battery，验证 Battery Health 结果，然后清除查询并退出搜索以恢复边栏。"
     },
     "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
     "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
@@ -9919,6 +9954,530 @@
       "fa": "پنل Displays تنظیمات با لینک مستقیم باز شد و عنوان پنجرهٔ Displays (ردیف Built-in Display) بررسی شد.",
       "ar": "فُتحت لوحة Displays عبر رابط مباشر وتم التحقق من العنوان (صف Built-in Display).",
       "zh": "通过深链打开显示器设置面板并验证 Displays 窗口标题（Built-in Display 行存在）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-activity-monitor-frontmost",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Activity Monitor and bring it to the front",
+      "باز کردن Activity Monitor و آوردن آن به پیشانی پنجره‌ها",
+      "فتح Activity Monitor وإحضاره إلى المقدمة",
+      "打开 Activity Monitor 并置于前台"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.ActivityMonitor"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Activity Monitor"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Activity Monitor",
+          "timeout_ms": 5000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Activity Monitor"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.ActivityMonitor"
+      },
+      {
+        "predicate": "app_frontmost",
+        "app": "Activity Monitor"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [],
+      "timeout_ms": 15000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Activity Monitor is running and frontmost (verified).",
+      "fa": "Activity Monitor در حال اجرا و در پیشانی پنجره‌هاست (بررسی شد).",
+      "ar": "Activity Monitor قيد التشغيل وفي المقدمة (تم التحقق).",
+      "zh": "Activity Monitor 正在运行并位于前台（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-disk-utility-frontmost",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Disk Utility and bring it to the front",
+      "باز کردن Disk Utility و آوردن آن به پیشانی پنجره‌ها",
+      "فتح Disk Utility وإحضاره إلى المقدمة",
+      "打开 Disk Utility 并置于前台"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.DiskUtility"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Disk Utility"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Disk Utility",
+          "timeout_ms": 5000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Disk Utility"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.DiskUtility"
+      },
+      {
+        "predicate": "app_frontmost",
+        "app": "Disk Utility"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [],
+      "timeout_ms": 15000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Disk Utility is running and frontmost (verified).",
+      "fa": "Disk Utility در حال اجرا و در پیشانی پنجره‌هاست (بررسی شد).",
+      "ar": "Disk Utility قيد التشغيل وفي المقدمة (تم التحقق).",
+      "zh": "Disk Utility 正在运行并位于前台（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-digital-color-meter-frontmost",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Digital Color Meter and bring it to the front",
+      "باز کردن Digital Color Meter و آوردن آن به پیشانی پنجره‌ها",
+      "فتح Digital Color Meter وإحضاره إلى المقدمة",
+      "打开 Digital Color Meter 并置于前台"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.DigitalColorMeter"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Digital Color Meter"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Digital Color Meter",
+          "timeout_ms": 5000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Digital Color Meter"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.DigitalColorMeter"
+      },
+      {
+        "predicate": "app_frontmost",
+        "app": "Digital Color Meter"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [],
+      "timeout_ms": 15000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Digital Color Meter is running and frontmost (verified).",
+      "fa": "Digital Color Meter در حال اجرا و در پیشانی پنجره‌هاست (بررسی شد).",
+      "ar": "Digital Color Meter قيد التشغيل وفي المقدمة (تم التحقق).",
+      "zh": "Digital Color Meter 正在运行并位于前台（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-grapher-frontmost",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Grapher and bring it to the front",
+      "باز کردن Grapher و آوردن آن به پیشانی پنجره‌ها",
+      "فتح Grapher وإحضاره إلى المقدمة",
+      "打开 Grapher 并置于前台"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.grapher"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Grapher"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Grapher",
+          "timeout_ms": 5000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Grapher"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.grapher"
+      },
+      {
+        "predicate": "app_frontmost",
+        "app": "Grapher"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [],
+      "timeout_ms": 15000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Grapher is running and frontmost (verified).",
+      "fa": "Grapher در حال اجرا و در پیشانی پنجره‌هاست (بررسی شد).",
+      "ar": "Grapher قيد التشغيل وفي المقدمة (تم التحقق).",
+      "zh": "Grapher 正在运行并位于前台（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-colorsync-utility-frontmost",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open ColorSync Utility and bring it to the front",
+      "باز کردن ColorSync Utility و آوردن آن به پیشانی پنجره‌ها",
+      "فتح ColorSync Utility وإحضاره إلى المقدمة",
+      "打开 ColorSync Utility 并置于前台"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.ColorSyncUtility"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "ColorSync Utility"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "ColorSync Utility",
+          "timeout_ms": 5000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "ColorSync Utility"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.ColorSyncUtility"
+      },
+      {
+        "predicate": "app_frontmost",
+        "app": "ColorSync Utility"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [],
+      "timeout_ms": 15000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "ColorSync Utility is running and frontmost (verified).",
+      "fa": "ColorSync Utility در حال اجرا و در پیشانی پنجره‌هاست (بررسی شد).",
+      "ar": "ColorSync Utility قيد التشغيل وفي المقدمة (تم التحقق).",
+      "zh": "ColorSync Utility 正在运行并位于前台（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-vpn-pane-by-click",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open VPN pane by clicking in System Settings",
+      "باز کردن پنل VPN با کلیک در تنظیمات سیستم",
+      "فتح لوحة VPN بالنقر في إعدادات النظام",
+      "在系统设置中点击打开 VPN 面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-appearance",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "appearance"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-appearance-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Appearance",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Appearance",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "focus-settings",
+        "uses": "native.open_app",
+        "args": {
+          "app": "System Settings"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-settings-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "System Settings",
+          "timeout_ms": 4000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "click-sidebar",
+        "uses": "native.relocalize_click",
+        "args": {
+          "app": "System Settings",
+          "text": "VPN",
+          "exact": true
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "VPN",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "VPN",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "VPN",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 45000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text",
+        "native.relocalize_click",
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Clicked VPN in the System Settings sidebar and verified the VPN pane window title (connection names are not asserted).",
+      "fa": "روی VPN در نوار کناری تنظیمات سیستم کلیک شد و عنوان پنجرهٔ پنل VPN بررسی شد (نام اتصال‌ها بررسی نمی‌شوند).",
+      "ar": "تم النقر على VPN في الشريط الجانبي لإعدادات النظام والتحقق من عنوان لوحة VPN (لا تُفحص أسماء الاتصالات).",
+      "zh": "通过边栏点击了系统设置中的 VPN，并验证了 VPN 面板窗口标题（不检查连接名称）。"
     },
     "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
     "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",

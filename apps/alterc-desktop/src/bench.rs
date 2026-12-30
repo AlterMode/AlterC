@@ -95,7 +95,18 @@ fn is_safe_bench(workflow: &Workflow) -> bool {
             ) && (step.uses != "native.open_app"
                 || matches!(
                     step.args.get("app").and_then(serde_json::Value::as_str),
-                    Some("System Settings" | "Calculator" | "Clock" | "Font Book" | "Chess")
+                    Some(
+                        "System Settings"
+                            | "Calculator"
+                            | "Clock"
+                            | "Font Book"
+                            | "Chess"
+                            | "Activity Monitor"
+                            | "Disk Utility"
+                            | "Digital Color Meter"
+                            | "Grapher"
+                            | "ColorSync Utility"
+                    )
                 ))
         })
         && !(appearance_click && !workflow.policy.snapshot);
@@ -141,6 +152,11 @@ pub fn run_bench(args: &[String]) -> i32 {
         ("com.apple.clock", "Clock"),
         ("com.apple.FontBook", "Font Book"),
         ("com.apple.Chess", "Chess"),
+        ("com.apple.ActivityMonitor", "Activity Monitor"),
+        ("com.apple.DiskUtility", "Disk Utility"),
+        ("com.apple.DigitalColorMeter", "Digital Color Meter"),
+        ("com.apple.grapher", "Grapher"),
+        ("com.apple.ColorSyncUtility", "ColorSync Utility"),
     ];
     let managed_was_running: Vec<bool> = managed_apps
         .iter()
