@@ -313,6 +313,49 @@ impl Default for PrivacyConfig {
     }
 }
 
+/// Four-step first-run onboarding state. `version` is empty until Done is
+/// pressed; `step` and choices are saved atomically on every change so closing
+/// mid-way resumes at the same step.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OnboardingConfig {
+    /// Completed release version (empty when not completed yet).
+    pub version: String,
+    /// Current step 0..=3: Welcome, Voice, Shortcut, Done.
+    pub step: u32,
+    /// `pending`, `installed`, or `skipped`.
+    pub voice_state: String,
+    pub shortcut_skipped: bool,
+    /// Languages selected in onboarding (mirrors voice.tinyasr_languages).
+    pub languages: Vec<String>,
+}
+
+impl Default for OnboardingConfig {
+    fn default() -> Self {
+        Self {
+            version: String::new(),
+            step: 0,
+            voice_state: "pending".to_owned(),
+            shortcut_skipped: false,
+            languages: Vec::new(),
+        }
+    }
+}
+
+impl OnboardingConfig {
+    pub fn completed(&self, current_version: &str) -> bool {
+        !current_version.trim().is_empty() && self.version.trim() == current_version
+    }
+
+    pub fn voice_installed(&self) -> bool {
+        self.voice_state == "installed"
+    }
+
+    pub fn voice_skipped(&self) -> bool {
+        self.voice_state == "skipped"
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
@@ -331,6 +374,8 @@ pub struct AppConfig {
     /// Ollama is opt-in; while off Settings hides its connection details and
     /// AlterC never probes the local server.
     pub ollama_enabled: bool,
+    pub hotkey: crate::HotkeyConfig,
+    pub onboarding: OnboardingConfig,
 }
 
 impl Default for AppConfig {
@@ -347,6 +392,8 @@ impl Default for AppConfig {
             privacy: PrivacyConfig::default(),
             launch_at_login: false,
             ollama_enabled: false,
+            hotkey: crate::HotkeyConfig::default(),
+            onboarding: OnboardingConfig::default(),
         }
     }
 }
@@ -693,5 +740,42 @@ mod tests {
         let (unchanged, changed) = migrate_legacy_config(&json);
         assert!(!changed);
         assert_eq!(unchanged, json);
+    }
+
+    #[test]
+    fn onboarding_and_hotkey_defaults_and_resume_roundtrip() {
+        let cfg = AppConfig::default();
+        assert!(cfg.onboarding.version.is_empty());
+        assert_eq!(cfg.onboarding.step, 0);
+        assert_eq!(cfg.onboarding.voice_state, "pending");
+        assert!(!cfg.hotkey.enabled);
+        assert!(!cfg.onboarding.completed("1.0.0"));
+
+        let mut cfg = cfg;
+        cfg.onboarding.step = 2;
+        cfg.onboarding.voice_state = "installed".to_owned();
+        cfg.onboarding.languages = vec!["fa".to_owned(), "en".to_owned()];
+        cfg.onboarding.shortcut_skipped = true;
+        cfg.hotkey = crate::HotkeyConfig::control_option_c();
+        let json = serde_json::to_string(&cfg).unwrap();
+        let back: AppConfig = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, cfg);
+        assert_eq!(back.onboarding.step, 2, "resumes at saved step");
+        assert!(back.onboarding.voice_installed());
+        assert_eq!(back.hotkey.display(), "⌃⌥C");
+
+        let mut done = back.clone();
+        done.onboarding.version = "1.0.0".to_owned();
+        done.onboarding.step = 3;
+        assert!(done.onboarding.completed("1.0.0"));
+        assert!(!done.onboarding.completed("1.0.1"));
+
+        // Old config without both new objects still deserializes and keeps fields.
+        let old = r#"{"theme":"dark","language":"persian","voice":{"tinyasr_languages":["fa"],"tts_model":"tiny-ava","speak_replies":false}}"#;
+        let parsed: AppConfig = serde_json::from_str(old).unwrap();
+        assert_eq!(parsed.theme, ThemeMode::Dark);
+        assert_eq!(parsed.voice.tinyasr_languages, vec!["fa".to_owned()]);
+        assert_eq!(parsed.onboarding.step, 0);
+        assert!(!parsed.hotkey.enabled);
     }
 }

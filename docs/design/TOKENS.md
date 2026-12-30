@@ -124,7 +124,7 @@ Window 880 × 620, minimum 760 × 540. Sidebar 216 px with mark 24 px, `AlterC`,
 ## Progress and onboarding
 
 - TinyASR download progress is a 4 px capsule bar, radius 2 px, signal fill on the Settings border track. It reports real bytes and percentage (`12.4 / 42.3 MB`); it is indeterminate (static 35% fill) only until content-length arrives. No gradients; no extra animation, so Reduce Motion needs no separate path. Cancel removes staging `.part` files.
-- Onboarding is a separate 560 × 560 window (min 520 × 520) using the same Settings tokens and type scale, four steps, keyboard navigation and full RTL. It never runs in bench/test mode.
+- Onboarding is a separate 560 × 600 window (min 520 × 540) using the same Settings tokens and type scale, four steps (Welcome, Voice, Shortcut, Done), keyboard navigation and full RTL. It never runs in bench/test mode. Step dots use 6 px dots with the active step 18 × 6 px signal. Language chips show native name + pack MB; the download summary is `Kit X MB + packs Y MB = Z MB`. The global shortcut is stored as keycode + modifiers and displayed with macOS symbols (⌃⌥C, ⌥C).
 
 ## Motion
 

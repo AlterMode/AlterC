@@ -12,12 +12,14 @@ use freya::sdk::use_track_watcher;
 use serde_json::{Value, json};
 
 use crate::config_store;
+use crate::hotkey;
 use crate::i18n::{
     FEATURED_LANGUAGES, Lang, is_rtl, language_display, languages_display, placeholder_lang,
     resolve, text_font, tr, ui_font,
 };
 use crate::icons;
 use crate::mark;
+use crate::onboarding;
 use crate::orchestrator;
 use crate::palette::{Palette, alpha, palette};
 use crate::progress_ui;
@@ -28,6 +30,8 @@ static SETTINGS_OPEN: AtomicBool = AtomicBool::new(false);
 static ADD_KEY_OPEN: AtomicBool = AtomicBool::new(false);
 static SETTINGS_WINDOW: std::sync::Mutex<Option<freya::winit::window::WindowId>> =
     std::sync::Mutex::new(None);
+static SHORTCUT_CAPTURE: AtomicBool = AtomicBool::new(false);
+static SHORTCUT_MSG: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Section {
@@ -155,7 +159,10 @@ pub fn open_add_key_window(target: ProviderConfig) {
         let _ = Platform::get()
             .launch_window(
                 WindowConfig::new(move || add_key_app(target.clone()))
-                    .with_title("AlterC — Add key")
+                    .with_title(crate::catalog::t(
+                        "window.add_key_title",
+                        resolve(config_store::snapshot().language),
+                    ))
                     .with_size(560., 560.)
                     .with_min_size(500., 520.)
                     .with_window_handle(|window| {
@@ -259,6 +266,35 @@ fn settings_app(initial_section: Option<Section>) -> impl IntoElement {
         shell = shell.child(sidebar).child(content);
     }
 
+    let key_lang = lang;
+    let root_key_down = move |event: Event<KeyboardEventData>| {
+        if !SHORTCUT_CAPTURE.load(Ordering::SeqCst) {
+            return;
+        }
+        if matches!(
+            event.key,
+            keyboard_types::Key::Named(keyboard_types::NamedKey::Escape)
+        ) {
+            SHORTCUT_CAPTURE.store(false, Ordering::SeqCst);
+            *SHORTCUT_MSG.lock().unwrap() = None;
+            config_store::update(|_| {});
+            return;
+        }
+        if let Some(combo) = hotkey::from_key_event(&event) {
+            if combo.is_reserved() {
+                *SHORTCUT_MSG.lock().unwrap() =
+                    Some(crate::catalog::t("hotkey.reserved_conflict", key_lang).to_owned());
+            } else {
+                config_store::update(|cfg| {
+                    cfg.hotkey = combo.clone();
+                    cfg.onboarding.shortcut_skipped = false;
+                });
+                *SHORTCUT_MSG.lock().unwrap() = None;
+            }
+            SHORTCUT_CAPTURE.store(false, Ordering::SeqCst);
+            config_store::update(|_| {});
+        }
+    };
     rect()
         .expanded()
         .background(p.bg)
@@ -266,6 +302,7 @@ fn settings_app(initial_section: Option<Section>) -> impl IntoElement {
         .font_size(13.)
         .color(p.text)
         .child(shell)
+        .on_global_key_down(root_key_down)
 }
 
 fn render_sidebar(
@@ -1098,6 +1135,82 @@ fn general_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                             .width(Size::fill()),
                     )
                 }),
+        )
+        .child(
+            card(p)
+                .child(card_title(
+                    crate::catalog::t("general.shortcut", lang),
+                    p,
+                    lang,
+                ))
+                .child(card_note(
+                    if SHORTCUT_CAPTURE.load(Ordering::SeqCst) {
+                        crate::catalog::t("general.recording_shortcut", lang).to_owned()
+                    } else if let Some(msg) = SHORTCUT_MSG.lock().unwrap().clone() {
+                        msg
+                    } else if config.hotkey.is_set() {
+                        config.hotkey.display()
+                    } else {
+                        crate::catalog::t("general.shortcut_not_set", lang).to_owned()
+                    },
+                    p,
+                    lang,
+                ))
+                .child(action_row(
+                    rtl,
+                    8.,
+                    vec![
+                        action_button(
+                            crate::catalog::t("general.record_shortcut", lang),
+                            true,
+                            p,
+                            move |_| {
+                                SHORTCUT_CAPTURE.store(true, Ordering::SeqCst);
+                                *SHORTCUT_MSG.lock().unwrap() = None;
+                                config_store::update(|_| {});
+                            },
+                        ),
+                        action_button(
+                            crate::catalog::t("general.clear_shortcut", lang),
+                            false,
+                            p,
+                            move |_| {
+                                SHORTCUT_CAPTURE.store(false, Ordering::SeqCst);
+                                *SHORTCUT_MSG.lock().unwrap() = None;
+                                config_store::update(|cfg| {
+                                    cfg.hotkey.enabled = false;
+                                    cfg.onboarding.shortcut_skipped = true;
+                                });
+                            },
+                        ),
+                    ],
+                )),
+        )
+        .child(
+            card(p)
+                .child(card_title(
+                    crate::catalog::t("general.run_welcome", lang),
+                    p,
+                    lang,
+                ))
+                .child(card_note(
+                    crate::catalog::t("general.run_welcome_note", lang),
+                    p,
+                    lang,
+                ))
+                .child(action_row(
+                    rtl,
+                    8.,
+                    vec![action_button(
+                        crate::catalog::t("general.run_welcome", lang),
+                        false,
+                        p,
+                        |_| {
+                            let settings_window = Platform::window_id();
+                            let _ = onboarding::open_onboarding_again(settings_window);
+                        },
+                    )],
+                )),
         )
         .child(
             card(p)

@@ -638,6 +638,20 @@ fn all_files_for_selection(selection: &PackSelection, manifest: &TinyAsrManifest
     files
 }
 
+struct BusyResetGuard {
+    staging: PathBuf,
+}
+
+impl Drop for BusyResetGuard {
+    fn drop(&mut self) {
+        // Runs even if the owning UI task is cancelled because its window
+        // closed: remove `.part` staging files and release the install lock.
+        cleanup_staging(&self.staging);
+        TINYASR_BUSY.store(false, Ordering::SeqCst);
+        TINYASR_CANCEL.store(false, Ordering::SeqCst);
+    }
+}
+
 async fn run_install_files(files: Vec<TinyFile>) -> Result<(), String> {
     if TINYASR_BUSY.swap(true, Ordering::SeqCst) {
         return Err("A TinyASR install is already running.".to_owned());
@@ -645,6 +659,9 @@ async fn run_install_files(files: Vec<TinyFile>) -> Result<(), String> {
     TINYASR_CANCEL.store(false, Ordering::SeqCst);
     let manifest = manifest();
     let target = tinyasr_dir();
+    let guard = BusyResetGuard {
+        staging: staging_dir(&target),
+    };
     let cancel = Arc::new(AtomicBool::new(false));
     let cancel_for_external = cancel.clone();
     let bridge = tokio::spawn(async move {
@@ -667,7 +684,7 @@ async fn run_install_files(files: Vec<TinyFile>) -> Result<(), String> {
     )
     .await;
     bridge.abort();
-    TINYASR_BUSY.store(false, Ordering::SeqCst);
+    drop(guard);
     if let Err(err) = &result {
         let snapshot = progress_snapshot();
         if snapshot.phase != TinyAsrPhase::Cancelled {

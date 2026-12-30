@@ -7,6 +7,7 @@
 
 pub mod config;
 pub mod direction;
+pub mod hotkey;
 pub mod intent;
 pub mod learned;
 pub mod policy;
@@ -17,11 +18,12 @@ pub mod tinyasr;
 pub mod workflow;
 
 pub use config::{
-    AppConfig, McpConfig, MiniConfig, MiniCorner, MiniPosition, PlannerTarget, PrivacyConfig,
-    Protocol, ProviderConfig, ProviderKey, ThemeMode, UiLanguage, VoiceConfig, default_providers,
-    migrate_legacy_config,
+    AppConfig, McpConfig, MiniConfig, MiniCorner, MiniPosition, OnboardingConfig, PlannerTarget,
+    PrivacyConfig, Protocol, ProviderConfig, ProviderKey, ThemeMode, UiLanguage, VoiceConfig,
+    default_providers, migrate_legacy_config,
 };
 pub use direction::{TextDirection, detect_direction, estimate_lines, summarize};
+pub use hotkey::{HotkeyConfig, MOD_ALT, MOD_CMD, MOD_CTRL, MOD_SHIFT, key_label};
 pub use intent::{
     ContextPack, InputEnvelope, InputSource, IntentFrame, SlotValue, WorkflowIrResponse,
 };

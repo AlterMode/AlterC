@@ -164,6 +164,14 @@ Report-only floating panel; logs in Settings behind Show request logs (default o
 - Icon-only buttons use `.a11y_alt(localized label)` through the patched Freya Button (`vendor/freya-components`). The four-language catalog/glossary lives in `src/catalog.rs` with a missing-key test.
 - Settings row heights remain legacy spacing and switches use instant state changes instead of 140 ms travel; this deviation is unchanged from v0.2.7.
 
+## First-run onboarding and global shortcut (1.0.0)
+
+- Onboarding is an independent 560 × 600 window (min 520 × 540) in the Settings tokens, four languages, RTL and Reduce Motion. It opens only when `config.onboarding.version` != running version and never in bench/test mode (`ALTERC_DATA_DIR` or any `--bench*`, `--t0`, `--tinyasr-worker` arg). Closing mid-way keeps `step`, language choices and shortcut choices (saved atomically through `config_store::update`) and resumes at the saved step.
+- Step 1 Welcome: 64 px mark, product sentence, four capability rows (TinyASR voice, Recipes/workflow, OCR/AX actions, optional BYOK/MCP), Continue.
+- Step 2 Voice: interface language + English selected by default; native-language chips show each pack size; live kit+packs total and suggested pack (en-fa when both chosen); Download verifies SHA-256 and stages atomically; progress is the shared 4 px capsule with real bytes/percent and indeterminate only until content-length; Cancel/close removes `.part` staging; errors show the real message with Retry; Skip is available until install completes; after install Skip is removed, Installed ✓ and ready languages show, primary button becomes Next.
+- Step 3 Shortcut: chips ⌥C (Option+C, warning about ç/dead keys) and ⌃⌥C (Control+Option+C, labelled lower-risk), any recorded combination accepted unless reserved (⌘Space, ⌃Space, ⌥⌘Space, ⌘Tab rejected with a message); stored as keycode + modifiers; Skip sets no shortcut. Settings → General → Global shortcut records or clears it and rejects reserved combos. Runtime registration uses Carbon RegisterEventHotKey, never registers twice for the same combo, unregisters on config change, and a press summons/focuses the host with an `InputEnvelope { source: hotkey }`.
+- Step 4 Done: summary of install/skip and shortcut (or skipped), permissions hint, Open AlterC writes `onboarding.version = 1.0.0`, closes the window, shows/focuses the host and shows `Welcome to AlterC — press ⌃⌥C or type a command.` (or the no-shortcut variant). Run welcome again in Settings → General reopens onboarding from step 1.
+
 ## Implementation status and deviation log
 
 Updated as phases land.

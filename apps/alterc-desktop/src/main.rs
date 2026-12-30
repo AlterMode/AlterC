@@ -7,11 +7,13 @@ mod bench;
 mod catalog;
 mod config_store;
 mod host;
+mod hotkey;
 mod i18n;
 mod icons;
 mod mark;
 mod motion;
 mod native;
+mod onboarding;
 mod orchestrator;
 mod palette;
 mod progress_ui;
@@ -1089,8 +1091,13 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
             Some(p) => crate::catalog::t("notice.no_key", lang).replace("{provider}", &p.label),
         };
         handles.command.set(prompt);
-        handles.notice.set(Some(Notice { ok: false, text: text.clone() }));
-        handles.notice_action.set(Some((text, NoticeAction::Models)));
+        handles.notice.set(Some(Notice {
+            ok: false,
+            text: text.clone(),
+        }));
+        handles
+            .notice_action
+            .set(Some((text, NoticeAction::Models)));
         kick(handles);
         return;
     }
@@ -4286,6 +4293,61 @@ fn app() -> impl IntoElement {
         appeared: use_state(Instant::now),
         menu_index: use_state(|| 0usize),
     };
+    // First-run onboarding is launched once at startup; bench/test modes skip it.
+    let _ = use_hook({
+        let startup_config = config.clone();
+        move || onboarding::maybe_open_onboarding(main_window_id, &startup_config)
+    });
+    // Keep the global shortcut registration in sync with config.
+    use_side_effect_with_deps(&config.hotkey.clone(), move |hotkey| {
+        let _ = hotkey::apply_global_hotkey(hotkey);
+    });
+    // Hotkey presses summon and focus the host with source=hotkey envelope.
+    use_hook({
+        let h = handles;
+        move || {
+            spawn(async move {
+                loop {
+                    hotkey::hotkey_notify().notified().await;
+                    let cfg = config_store::snapshot();
+                    let lang = resolve(cfg.language);
+                    let _envelope = hotkey::note_hotkey_summon(&cfg, lang);
+                    let mut hh = h;
+                    hh.overlay.set(Overlay::None);
+                    kick(hh);
+                    Platform::get().with_window(main_window_id, |window| {
+                        window.set_visible(true);
+                        window.focus_window();
+                    });
+                }
+            });
+        }
+    });
+    // Welcome notice after onboarding Done.
+    use_hook({
+        let h = handles;
+        move || {
+            spawn(async move {
+                loop {
+                    onboarding::welcome_notify().notified().await;
+                    let cfg = config_store::snapshot();
+                    let lang = resolve(cfg.language);
+                    let msg = onboarding::welcome_message(&cfg, lang);
+                    let mut hh = h;
+                    hh.notice.set(Some(Notice {
+                        ok: true,
+                        text: msg,
+                    }));
+                    hh.notice_action.set(None);
+                    kick(hh);
+                    Platform::get().with_window(main_window_id, |window| {
+                        window.set_visible(true);
+                        window.focus_window();
+                    });
+                }
+            });
+        }
+    });
     let press = use_hook(|| Arc::new(Mutex::new(PressState::default())));
     let frame = use_state(|| 0u64);
     // Reading the tick is what makes every animation frame repaint.
