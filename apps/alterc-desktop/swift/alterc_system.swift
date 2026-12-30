@@ -6,8 +6,8 @@
 //   alterc-system record [--max-seconds 15] [--out /path/result.json] [--wav /tmp/out.wav] [--levels]
 //
 // `record` captures from the default microphone into a 16 kHz mono PCM16 WAV
-// for the Rust TinyASR worker. Apple Speech and cloud transcription were
-// removed in AlterC 1.0.0.
+// for the Rust TinyASR worker. Recognition runs only in the local TinyASR
+// worker; the helper itself does no speech recognition.
 
 import AVFoundation
 import ApplicationServices

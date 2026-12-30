@@ -45,10 +45,12 @@ pub const LIVE_H_TWO: f32 = 150.0;
 pub const REPORT_MAX_H: f32 = 420.0;
 
 pub const MENU_MIN_W: f32 = 180.0;
-pub const MENU_ROW_H: f32 = 32.0;
+pub const MENU_ROW_H: f32 = 36.0;
 pub const MENU_PAD_Y: f32 = 4.0;
 pub const MENU_GAP: f32 = 6.0;
-pub const MENU_H: f32 = MENU_ROW_H * 2.0 + MENU_PAD_Y * 2.0;
+pub const MENU_SEP_H: f32 = 1.0;
+pub const MENU_HINT_H: f32 = 22.0;
+pub const MENU_H: f32 = MENU_ROW_H * 2.0 + MENU_PAD_Y * 2.0 + MENU_SEP_H + MENU_HINT_H;
 
 /// Work area in logical pixels. `x/y/w/h` are monitor-global logical
 /// coordinates, so converting a window rectangle back to physical pixels is a
@@ -760,10 +762,12 @@ mod tests {
         assert_eq!(menu.x, dock.x + 12.0);
         assert_eq!(menu.y, dock.bottom() + 6.0);
         assert_eq!(menu.w, 180.0);
-        assert_eq!(menu.h, 72.0);
+        assert_eq!(menu.h, MENU_H);
+        assert_eq!(MENU_ROW_H, 36.0);
+        assert_eq!(MENU_H, 103.0);
         let (_, menu_rtl) = menu_layout(dock, s, true, 180.0);
         assert_eq!(menu_rtl.right(), dock.right() - 12.0);
-        assert_eq!(menu_width(&["Pick Region", "Settings"]), 180.0);
+        assert!(menu_width(&["Capture text from screen…", "Settings"]) >= 180.0);
         assert!(menu_width(&["یک گزینهٔ خیلی طولانی برای آزمایش عرض منو"]) > 180.0);
     }
 
@@ -820,5 +824,41 @@ mod tests {
         let s2 = Screen::new(0.0, 0.0, 1600, 1000, 1.25, 26.0);
         assert_eq!(s2.w, 1280.0);
         assert_eq!(s2.h, 800.0 - 26.0);
+    }
+    #[test]
+    fn qa_matrix_covers_four_languages_two_themes_and_four_scales() {
+        use crate::i18n::{Lang, is_rtl, line_height_for_lang, ui_dir};
+        use crate::palette::{contrast_ratio, palette};
+        use alterc_core::ThemeMode;
+        let langs = [Lang::En, Lang::Fa, Lang::Ar, Lang::Zh];
+        let themes = [ThemeMode::Light, ThemeMode::Dark];
+        let scales = [1.0f64, 1.25, 1.5, 2.0];
+        for lang in langs {
+            for theme in themes {
+                let p = palette(theme);
+                assert!(contrast_ratio(p.text, p.bg) >= 4.5);
+                assert!(contrast_ratio(p.muted, p.bg) >= 4.5);
+                for scale in scales {
+                    let screen = Screen::new(
+                        0.0,
+                        0.0,
+                        (1512.0 * scale) as u32,
+                        (982.0 * scale) as u32,
+                        scale,
+                        26.0,
+                    );
+                    let dock = dock_rect(screen, DOCK_W_IDLE, DOCK_H_SINGLE);
+                    assert!(dock.x >= screen.x);
+                    assert!(dock.right() <= screen.right() + 0.01);
+                    let text = if is_rtl(lang) { "سلام" } else { "hello" };
+                    assert!(line_height_for_lang(lang) >= 22.0);
+                    assert!(!text.is_empty());
+                    assert_eq!(ui_dir(Lang::En), alterc_core::TextDirection::Ltr);
+                }
+            }
+        }
+        assert_eq!(ui_dir(Lang::Fa), alterc_core::TextDirection::Rtl);
+        assert_eq!(ui_dir(Lang::Ar), alterc_core::TextDirection::Rtl);
+        assert_eq!(ui_dir(Lang::Zh), alterc_core::TextDirection::Ltr);
     }
 }

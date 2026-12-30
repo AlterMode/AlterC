@@ -81,8 +81,8 @@ the installed model at `~/.local/share/local-eyes/LICENSE-rocuronium`.
 
 `ui-scan` and `ui-act` use system frameworks available with macOS: Vision,
 CoreML, AppKit, CoreGraphics and Foundation. The bundled Swift system helper
-uses AVFoundation for microphone recording; Apple Speech transcription was
-removed in 1.0.0. No third-party Python packages, runtime libraries, or network
+uses AVFoundation for microphone recording only; speech recognition runs in
+the local TinyASR worker. No third-party Python packages, runtime libraries, or network
 services are required for the sidecars.
 
 ## Fonts

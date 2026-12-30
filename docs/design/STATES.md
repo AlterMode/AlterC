@@ -41,7 +41,7 @@ This file describes what the interface does, when, and how it is checked. Values
                  │ local command (no flight), anchored top-centre of the dock
 ```
 
-The mark menu (`Pick Region`, `Settings`) sits above the dock idle state; Esc, an outside click or choosing an item closes it. Pick Region uses `screencapture -i`, OCRs the selection, attaches up to 36 lines as the context chip, and never opens a separate picker window.
+The mark menu (`Capture text from screen…`, `Settings`) sits above the dock idle state on `surface-2` with a 1 px border, 36 px rows, a thin separator and a short tooltip line. Esc, an outside click or choosing an item closes it. Up/Down move the keyboard selection and Enter activates it. Capture text uses `screencapture -i`, OCRs the selection, attaches up to 36 lines as the context chip, and never opens a separate picker window.
 
 ## Events and transitions
 
@@ -66,7 +66,7 @@ The mark menu (`Pick Region`, `Settings`) sits above the dock idle state; Esc, a
 | Working | `Stopped` | needle 200 ms to 45°, wait 160 ms, report opens 260 ms | Report (`Stopped.`) → Final puck | Gap stays open; no success animation; no synthetic partial summary |
 | Working | `Failed` | needle 240 ms to 135°, ring alpha 40%, wait 160 ms, report opens 260 ms | Report (real error text) → Final puck | Header/body real error + permission hint when present; no generic replacement |
 | Working | Stop from Report/peek/live | — | Stopped path | Same as above |
-| Report | Close button / Esc / outside? | close 120 ms | Final puck | Only Close/Esc/puck click cycle; report card closes to final puck |
+| Report | Header X / Esc | close 120 ms | Final puck | Single 32 × 32 X at the header end edge (localized aria-label) or Esc; no footer Close outside pending confirmation |
 | Final puck | hover/click | 260 ms | Final peek / Report | Done: "Done" + final time (+ "Step k of 18 · m:ss" when k ≥ 1); Stopped: "Stopped"; Failed: "Stopped — error", ring alpha 40%, needle 135°; click reopens same report |
 | Any working puck | drag | live | New position | Position saved as `mini.position`; clamped to work area; changing Mini mode corner clears saved position |
 
@@ -86,10 +86,10 @@ Digits are Latin, tabular and bidi-isolated. No percentage and no synthetic prog
 ## Final report and local commands
 
 - The report body is only the final human-readable answer (`report_text`): a `Finished` summary, the `Stopped.` line, or the real error text. Interim narration, `Plan`, `Step`, tool output and logs are never drawn in the floating host. They are stored in `history.json`; Settings → History & logs shows them only when **Show request logs** is on.
-- Report card: 420 px wide, max 420 px high, internal scrolling when longer, 12 px edge fades, no scrollbar. Header "Report" + close. Footer "Close" button. No Activity toggle, planner step, tool call or log.
+- Report card: 420 px wide, max 420 px high, internal scrolling when longer, 12 px edge fades, no scrollbar. Title, buttons and X position follow the report's dominant language and direction (fallback `ui_dir`); the X is 32 × 32 at the header end edge. Footer is empty unless pending confirmation shows only Confirm & run / Cancel. No Activity toggle, planner step, tool call or log. No footer Close button.
 - A task with a puck opens and closes the report from the same puck anchor, never by jumping to the top of the screen. If the puck is near a screen edge, the report is edge-aligned to the puck on the nearest side and clamped to the work area.
 - Local commands (`help`, `about`, `scan <app>`, `open <url>`, `recipe list`, `recipe <name>`, `mode <…>`) and deterministic T0 workflows (`open appearance settings`, `dark mode`, `light mode`, pane deep links, open/focus installed apps) open a 420 px report card anchored at the horizontal centre of the dock at the top, with no flight and no puck. This happens even when a provider is ready, before any Keychain or network call. A successful T0 report comes from the workflow template only after the verifier (app frontmost/running, appearance setting) passes; a failed step or verify shows the real error and never the success template. Ambiguous local matches do not run: without a provider the report asks for confirmation, with a provider the prompt escalates to T2. `mode` / unknown input keeps the existing v0.2.6 behaviour.
-- TTS: when enabled and installed, the finished report is read with `afplay` independently of whether the report card is open.
+- TTS: when **Read final report aloud** is enabled and آوا/tiny-ava is installed, only a successful `Finished` final report is read with `afplay`; Stop and Failed stay silent. Default is off.
 
 ## Recording, VU and transcribing
 
@@ -121,28 +121,28 @@ Digits are Latin, tabular and bidi-isolated. No percentage and no synthetic prog
 
 ## Settings states
 
-- Eight sections: `01 General`, `02 Models`, `03 Voice`, `04 Permissions`, `05 Agents & MCP`, `06 History & logs`, `07 About`, `08 Recipes`. Recipes lists Workflow IR entries (built-in / user / learned / docs pack), validates with Test, enables/disables or confirms learned entries and removes user files; nothing is uploaded.
+- Eight sections in order: `01 General`, `02 Models`, `03 Voice`, `04 Recipes`, `05 Permissions`, `06 Agents & MCP`, `07 History & logs`, `08 About`, with 1 px separators after 01, 04 and 06. About is always last. Same-language terms: Models (providers), Recipes (workflow IR), Agent, Planner, Provider. Recipes validates with Test, enables/disables or confirms learned entries and removes user files; nothing is uploaded.
 - Window 880 × 620, min 760 × 540; sidebar 216 px; content max 640 px with 32 px padding. Switching sections resets scroll to the top. No cards/shadows/gradients/hero headers; data is in table-like rows with 52 px height and hairlines.
 - Controls: switches 34 × 20 with a 16 px knob and 140 ms travel; inputs/segmented buttons 32 px; focus border 2 px signal with no glow; hover 140 ms; primary/secondary button styles as in `TOKENS.md`.
 - Destructive actions (`Clear history`, `Remove model`, `Remove key`, etc.) use a secondary button. First click arms it and the label becomes `Sure? {label}` (Persian: `مطمئنی؟ {label}`); second click executes; outside click, Esc or 3 s without action disarms. No modal confirmation.
 - General: Appearance, Language (`System` + native names), Mini mode corner with the saved-drag reset note, Launch at login, composer description. Behaviour unchanged.
 - Models: Ollama is a table row and **off by default** (`ollama_enabled = false`). While off there is no probe and no URL/port shown; Enable reveals an editable URL (default `http://127.0.0.1:11434/v1`) and installed models from `/api/tags` with Use. Disable clears an active Ollama planner. Cloud providers with Add; keys stay in Keychain; each key row shows model/URL/masked key and Use/Test/Remove. Add key stays a separate 560 × 560 window.
-- Voice: STT table + separate SPEECH OUTPUT table (آوا) with real state and Install/Use/Remove. Installing never auto-selects. Installed rows show Use when not selected. Automatic language selection prefers installed local models first (Persian UI: Shenava → Whisper Large v3 Turbo → Nemotron Farsi → Whisper Small; English/other: Whisper Large v3 Turbo → Whisper Small; Apple Speech only as fallback when no local model and not Arabic/Chinese). Installing/removing models never changes the speech language.
+- Voice: TinyASR kit card (Apache-2.0, 6.5 MB, revision), installed languages, preferred-language chips with live suggested packs/total size, **Install missing language**, all 38 language packs with Install/Update/Remove, a 4 px progress bar with real bytes/percent, Cancel/Retry/Dismiss, and automatic language detection across installed packs with tinylid + Silero VAD. A detected language without a pack returns a structured error and an install action in the dock notice; no auto-download. A separate SPEECH OUTPUT section has the **Read final report aloud** switch (off by default) and آوا/tiny-ava Install/Remove. **Remove legacy speech models** cleans old model directories only on click. No Whisper/Shenava/Nemotron/Apple/Cloud entries remain.
 - Permissions: status = 6 px dot + text word (never colour alone) + existing Grant/Relaunch buttons; status refreshes when the app becomes active; Screen Recording needs Relaunch.
 - Agents & MCP: Enable is off by default; copyable `mcpServers` snippet; no listening port.
 - History & logs: two switch rows, `Save local history` and `Show request logs` (off by default); explicit note that the floating panel shows only the final report; count + data path; Clear history with in-place arming; the request list is shown only when both history saving and Show request logs are on. Log blocks are LTR monospace with bidi isolation.
-- About: mark 64 px + AlterC + version + existing About lines.
+- About: mark 64 px + AlterC 1.0.0, short product paragraph, AGPL-3.0-or-later copyright line, links to real destinations only: Website, Release, Changelog, Licenses, Third-party notices, Source. No preview labels or build-stack copy.
 - Recipes (08): flat table of local workflows from the built-in registry and `Application Support/AlterC/recipes`; id, source, enabled state, side effect, trigger/step counts; Test validates the IR; non-built-ins can be toggled, confirmed (learned) or removed. Trigger/param editing and a real test-run mode remain open (see `docs/ROADMAP.md`).
 
 ## v0.2.6 behaviour that must keep working
 
-Report-only floating panel; logs in Settings behind Show request logs (default off); clicking a working puck opens the live panel; finishing opens the report automatically from the puck anchor without taking focus; mini mode position persists and corner preset resets it; recording cancel by second click/window button, pause/silence finish, transcript added without auto-send; Pick Region via `screencapture -i` + OCR context chip attached to the next prompt (now reachable from the mark menu, not a dock button); `MAX_STEPS = 18`, retry/backoff, streaming → JSON fallback, per-task permission preflight, scan cache, parallel read-only tool calls, real errors and permission hints; Ollama off/no probe; keys only in Keychain; MCP off; launch at login; Add key window; TTS playback.
+Report-only floating panel; logs in Settings behind Show request logs (default off); clicking a working puck opens the live panel; finishing opens the report automatically from the puck anchor without taking focus; mini mode position persists and corner preset resets it; recording cancel by second click/window button, pause/silence finish, transcript added without auto-send; Capture text from screen via `screencapture -i` + OCR context chip attached to the next prompt (reachable from the mark menu, not a dock button); `MAX_STEPS = 18`, retry/backoff, streaming → JSON fallback, per-task permission preflight, scan cache, parallel read-only tool calls, real errors and permission hints; Ollama off/no probe; keys only in Keychain; MCP off; launch at login; Add key window; TTS playback.
 
 ## Acceptance checks
 
 - Dock: idle 420 × 56 with three permanent children; Settings/Pick only in the mark menu; chip/notice per height formulas; default position top-centre + 12 px below work area; mark 24 px, button 36 px.
 - Typing: width changes 420 ↔ 560 once per transition in 180 ms; 1 → 2 and 2 → 7 lines grow/collapse smoothly; 7-line cap with 12 px top/bottom scroll fades and no scrollbar; CJK 24 px line height yields 236 px at 7 lines; RTL/LTR do not jump; Pinyin IME; Enter/Shift+Enter correct.
-- Prompt: 4200 ms instant swap, only focused + empty + idle, System cycles four languages, locked language stays, at most one timer.
+- Prompt: 4200 ms instant swap, only focused + empty + idle, Auto cycles only the resolved system language (English if unsupported), locked language stays, at most one timer.
 - Recording: real VU 30 Hz / 60 ms smoothing; cancel via button; pause/silence finish; real transcribing orbit 1.4 s; no auto-send; no fake data/text.
 - Send planner: 180 ms collapse + 320 ms spring flight, total < 500 ms to the saved/corner puck; drag/save; clamp; no overlap with menu bar/taskbar.
 - Puck: 18 real ticks; before first Step orbit 2.4 s; with Step ticks signal and needle on tick k in 160 ms; done gap fill + pulse + 45° snap with 6–8% overshoot in 240 ms; no fake percentage/ticks.
@@ -154,6 +154,15 @@ Report-only floating panel; logs in Settings behind Show request logs (default o
 - Multilingual/accessibility: EN/FA/AR/ZH + pseudo-locale +40% + mixed report + RTL mid-string typing/deleting + 100/125/150/200%; contrast table; click targets ≥ 24 px (peek Stop) and 28/32 px elsewhere; no colour-only state; the eight direction checks in `TOKENS.md`.
 - Resources: idle has no frame ticker (one 4200 ms sleep only); while working/recording one ticker; transitions smooth on M1 8 GB; no blur/shadow/heavy assets.
 - Tests: `cargo test --workspace` green, with unit tests for mark angles/tick count, height formulas, spring/easing/reduce-motion, palette contrast and direction/line-height rules.
+
+## 1.0.0 additions and deviations
+
+- The report header X is 32 × 32 (15 px icon) while the live panel keeps 28 × 28; footer Close is removed outside pending confirmation. Report cards follow the report dominant language (`report_card_lang`, fallback UI) for title/buttons/X position.
+- Settings section order is 01 General, 02 Models, 03 Voice, 04 Recipes, 05 Permissions, 06 Agents & MCP, 07 History & logs, 08 About, separators after 01/04/06.
+- The mark menu uses `surface-2`, 1 px border, 36 px rows, a separator and a 22 px hint/tooltip line; `Pick Region` became `Capture text from screen…` with the crop icon. Up/Down/Enter/Esc work while the menu is open.
+- The composer placeholder only rotates in the resolved interface language (no four-language demo mixing). Auto resolves from macOS preferred language with English fallback.
+- Icon-only buttons use `.a11y_alt(localized label)` through the patched Freya Button (`vendor/freya-components`). The four-language catalog/glossary lives in `src/catalog.rs` with a missing-key test.
+- Settings row heights remain legacy spacing and switches use instant state changes instead of 140 ms travel; this deviation is unchanged from v0.2.7.
 
 ## Implementation status and deviation log
 
@@ -179,5 +188,5 @@ Known deviations and decisions:
 - The mark menu is a real focus/click surface while compositing: the composer `Input` is disabled while the menu is open so the first click outside closes the menu instead of being swallowed by the input; the second click edits. Hover rows use `Button` hover fills.
 - The brief defines no way to start a second task once the final puck is reached: report Close/Esc returns to the final puck and clicking it only reopens the report. As a small escape hatch, double-clicking the final puck while the report is open, or pressing Esc with the host focused on the final puck, returns to the idle dock. Everything else stays on the final puck.
 - Settings and Add key now use the light/dark token tables, the 216 px numbered sidebar with 8×2 px signal tick and separators after 01/03/05, flat table helpers, 32 px controls, 6 px status dots and the 64 px About mark. The legacy v0.2.6 section bodies were not individually re-measured row by row to exactly 52 px, and switch knobs keep the existing instant state change instead of a 140 ms travel animation. All seven sections, saved values and behaviours are unchanged.
-- `swift/alterc_system.swift --levels` is implemented and compiled into the bundle. The Swift helper emits `LV <0..1>` on stderr every 33 ms; when no LV line arrives (permission denied, Apple listen path, old helper), the dock draws the documented static fallback (five 4 px bars and a 90° needle) and never invents movement. Real microphone/Apple Speech/VU levels still need a TCC-granted run on each machine.
+- `swift/alterc_system.swift --levels` records a 16 kHz mono WAV and emits `LV <0..1>` on stderr every 33 ms; when no LV line arrives the dock draws the documented static fallback (five 4 px bars and a 90° needle) and never invents movement. Apple Speech and cloud transcription are removed in 1.0.0; TinyASR runs in the Rust worker. Real microphone/VU levels still need a TCC-granted run on each machine.
 - `vendor/freya-components/src/input.rs` carries three small patches: `line_height` / `show_scrollbar` builders and an IME guard that ignores Enter/Backspace/Esc while a composition preedit is active (`has_preedit()`), keeping composition keys with the input method.

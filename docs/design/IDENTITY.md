@@ -80,11 +80,13 @@ Interface text names what happens and what to do next. It avoids product adjecti
 - Report body is the final model answer, or the local command output. It never includes Activity, planner steps or tool logs.
 - Buttons name their action: `Stop`, `Close`, `Use`, `Install`, `Remove`, `Grant Screen Recording`.
 - Success, stopped and error are stated in text as well as shape: "Done", "Stopped", "Stopped — error". Colour is never the only signal.
-- The composer placeholder stays a rotating pool of real example prompts. It never pretends to be typed text.
+- The composer placeholder rotates real example prompts only in the resolved interface language (Auto follows the macOS language; English when unsupported). It never mixes four languages or pretends to be typed text.
 
 ### Should
 
 - show real timings and real step counts from events;
+- make the report card follow the report's dominant language and direction while dock/menu/Settings follow ui_dir; technical values stay LTR isolated;
+- keep one 32 × 32 X at the header end edge; pending confirmation uses the footer for Confirm & run / Cancel only;
 - keep the reported host answer-only;
 - give errors the real message and a recovery path;
 - keep the dial clockwise and never mirrored;
@@ -119,4 +121,4 @@ Where a reference conflicts with the brief, the brief wins.
 
 ## Out of scope for this pass
 
-These are recorded so they are not smuggled in later: menu-bar puck or tray icon, mouse halo / driving mode / global input snooping, auto-pause on user input, in-peek confirmation for sensitive actions, changes to autonomous behaviour, new global hotkeys, a mode switcher, or changes to `agent.rs` and the planner protocol. The only Swift addition allowed is the optional `--levels` flag for real VU data.
+These are recorded so they are not smuggled in later: menu-bar puck or tray icon, mouse halo / driving mode / global input snooping, auto-pause on user input, in-peek confirmation for sensitive actions, changes to autonomous behaviour, a mode switcher, or changes to `agent.rs` and the planner protocol. The 1.0.0 global shortcut comes from onboarding/Settings General and is stored as keycode + modifiers; the Swift helper is limited to permissions and 16 kHz WAV recording with `--levels`.

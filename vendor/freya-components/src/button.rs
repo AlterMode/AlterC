@@ -115,6 +115,8 @@ pub struct Button {
     enabled: bool,
     focusable: bool,
     cursor_icon: Option<CursorIcon>,
+    /// Explicit accessibility label for icon-only buttons.
+    a11y_label: Option<String>,
 }
 
 impl Default for Button {
@@ -149,8 +151,15 @@ impl Button {
             enabled: true,
             focusable: true,
             cursor_icon: None,
+            a11y_label: None,
             key: DiffKey::None,
         }
+    }
+
+    /// Accessible label override (aria-label) for icon-only buttons.
+    pub fn a11y_alt(mut self, value: impl Into<String>) -> Self {
+        self.a11y_label = Some(value.into());
+        self
     }
 
     pub fn get_layout_variant(&self) -> &ButtonLayoutVariant {
@@ -319,6 +328,11 @@ impl Component for Button {
             .a11y_enabled(self.enabled)
             .a11y_focusable(self.enabled && self.focusable)
             .a11y_role(AccessibilityRole::Button)
+            .a11y_builder(|builder| {
+                if let Some(label) = &self.a11y_label {
+                    builder.set_label(label.clone());
+                }
+            })
             .background(background.mul_if(!self.enabled, 0.9))
             .border(border)
             .margin(theme_layout.margin)

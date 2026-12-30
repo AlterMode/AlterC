@@ -104,22 +104,27 @@ Adding a language later means adding one font slot and one row in the copy table
 | Context chip | `Screen · N` 11/16, fill `bone @ 10%`, radius 6 px, horizontal padding 8 px, × 16 px |
 | Notice | 6 px dot (bone success / dim neutral / signal error) + 11/16 bone text + × 16 px |
 | Line cap | 7 lines, then internal scroll with 12 px top/bottom edge fades, no scrollbar |
-| Prompt rotation | every 4200 ms, instant swap, only when focused + empty + not running/recording; System cycles four languages, a locked language cycles only its own pool |
-| Mark menu | min width 180 px, grows with text; radius 12 px; ink; 1 px `#223032` border; two 32 px rows at 13/20; rows `Pick Region`, `Settings`; disabled item at 40% |
+| Prompt rotation | every 4200 ms, instant swap, only when focused + empty + not running/recording; Auto cycles only the resolved system language (English if unsupported), a locked language cycles only its own pool |
+| Mark menu | min width 180 px, grows with text; radius 12 px; `surface-2` background (`#182527` on ink) with 1 px border; two 36 px rows at 13/20 with 14 px icons; 1 px separator; 22 px tooltip/hint line; rows `Capture text from screen…` (crop icon, tooltip: selects a screen area and adds its text to the prompt) and `Settings`; Up/Down/Enter/Esc keyboard navigation; disabled item at 40% |
 | Action button | 36 px circle; empty = mic, text = send, recording = stop/cancel square; fill signal for send, bone tint otherwise; ink icon |
 | Recording | same dock 420 × 56; mark 28 px with VU needle around 90° ± 50°; five bars 2 px wide, 4 px apart, signal, heights `4 + 14 × level` from five consecutive 60 ms samples; tabular timer `0:07` 13/18; action button shows stop square and cancels; Esc cancels |
 | Transcribing | dock 420 × 56; mark 24 px with 1.4 s orbit; status text 15/22 bone; timer/bars removed; action button hidden with 36 px reserved; transcript only fills the composer |
 | Puck | tile 48 × 48, radius 11 px, 16 px from work-area edges or saved position; scaled master mark; 18 ticks |
 | Peek | 280 px wide, radius 16 px, ink, padding 13 px vertical / 12 px horizontal, 8 px from puck toward screen centre, centre-aligned vertically with puck; height 64 px (one line) or 82 px (two lines); status text 13/18 max 2 lines; meta 11/16 dim; Stop 24 × 24 radius 6 px with 9 px square; closes 200 ms after pointer leaves |
-| Live panel | 420 px wide, radius 20 px, ink, padding 16 px, height 132 px one line / 150 px two lines; header 28 px with mark 24 px, title 16/24 600, close 28 × 28 at end; status 13/18 max 2 lines; meta 11/16 at 16 px; footer Stop button 32 px radius 8 px signal fill, ink text 13/20 600, at end |
-| Report card | 420 px wide, max height 420 px, radius 20 px, ink, padding 16 px; header `Report` 16/24 600 + close 28 × 28; body 14/22 final text only, internal scroll with 12 px fades; footer `Close` button 32 px radius 8 px signal fill ink text at end |
+| Live panel | 420 px wide, radius 20 px, ink, padding 16 px, height 132 px one line / 150 px two lines; header with mark 24 px, title 16/24 600, close button at end (28 × 28; icon 12 px); status 13/18 max 2 lines; meta 11/16 at 16 px; footer Stop button 32 px radius 8 px signal fill, ink text 13/20 600, at end |
+| Report card | 420 px wide, max height 420 px, radius 20 px, ink, padding 16 px; follows report dominant language/direction (fallback UI); header `Report` 16/24 600 in that language + one 32 × 32 X at end edge (right LTR, left RTL) with 15 px icon and localized aria-label; body 14/22 final text only, internal scroll with 12 px fades; footer empty except pending confirmation shows only `Confirm & run` / `Cancel` 32 px buttons; Esc closes |
 | Brain/host mark in Settings | About mark 64 px |
 
 All sizes are logical pixels multiplied by the monitor scale factor. Window bounds are clamped to the work area (menu bar / taskbar / panel excluded).
 
 ### Settings
 
-Window 880 × 620, minimum 760 × 540. Sidebar 216 px with mark 24 px, `AlterC`, version and a `Settings` caption. Eight items numbered `01`–`08` with 1 px separators after 01, 03 and 05. `08` is Recipes (Workflow IR registry: built-in / user / learned / docs pack; flat table rows, token-styled controls). Active item: bold text plus an 8 × 2 px signal tick at the start edge (right in RTL), no pill background; hover adds only a tint. Row height 52 px with 1 px hairlines; controls/actions at the row end; helper 12/18 muted. Content column max-width 640 px, padding 32 px. Controls: 32 px tall radius 8 px; primary = signal fill with ink text in dark or white text in light; secondary = transparent with 1 px border; focus = 2 px signal border, no glow; switch 34 × 20 with 16 px knob and 140 ms travel; input 32 px radius 8 px; segmented = 32 px buttons with 1 px border, selected uses signal border+text, others use border/muted. Hover/focus 140 ms. Content below 560 px available width turns each row two-line (title + meta/URL, then action). Destructive actions arm on first click and run on second; label becomes `Sure? ` + label; outside click, Esc or 3 s idle disarms. No confirm dialogs. Add key stays a separate regular window 560 × 560 (min 500 × 520).
+Window 880 × 620, minimum 760 × 540. Sidebar 216 px with mark 24 px, `AlterC`, version and a `Settings` caption. Eight items numbered `01`–`08` in order General, Models, Voice, Recipes, Permissions, Agents & MCP, History & logs, About, with 1 px separators after 01, 04 and 06. About is always last. Voice uses the TinyASR kit/language-pack table plus a separate Speech output section (Read final report aloud, off by default) and legacy cleanup; Models lists providers; Recipes lists Workflow IR entries (built-in / user / learned / docs pack). Active item: bold text plus an 8 × 2 px signal tick at the start edge (right in RTL), no pill background; hover adds only a tint. Row height 52 px with 1 px hairlines; controls/actions at the row end; helper 12/18 muted. Content column max-width 640 px, padding 32 px. Controls: 32 px tall radius 8 px; primary = signal fill with ink text in dark or white text in light; secondary = transparent with 1 px border; focus = 2 px signal border, no glow; switch 34 × 20 with 16 px knob and 140 ms travel; input 32 px radius 8 px; segmented = 32 px buttons with 1 px border, selected uses signal border+text, others use border/muted. Hover/focus 140 ms. Content below 560 px available width turns each row two-line (title + meta/URL, then action). Destructive actions arm on first click and run on second; label becomes `Sure? ` + label; outside click, Esc or 3 s idle disarms. No confirm dialogs. Add key stays a separate regular window 560 × 560 (min 500 × 520).
+
+## Progress and onboarding
+
+- TinyASR download progress is a 4 px capsule bar, radius 2 px, signal fill on the Settings border track. It reports real bytes and percentage (`12.4 / 42.3 MB`); it is indeterminate (static 35% fill) only until content-length arrives. No gradients; no extra animation, so Reduce Motion needs no separate path. Cancel removes staging `.part` files.
+- Onboarding is a separate 560 × 560 window (min 520 × 520) using the same Settings tokens and type scale, four steps, keyboard navigation and full RTL. It never runs in bench/test mode.
 
 ## Motion
 
@@ -162,7 +167,8 @@ Reduce Motion: flight becomes a 120 ms fade at the destination; no permanent nee
 | Stop | توقف | Stop | إيقاف | 停止 |
 | Close | بستن | Close | إغلاق | 关闭 |
 | Menu: Settings | تنظیمات | Settings | الإعدادات | 设置 |
-| Menu: Pick Region | انتخاب ناحیه از صفحه | Pick Region | تحديد منطقة من الشاشة | 选取屏幕区域 |
+| Menu: Capture text | گرفتن متن از صفحه… | Capture text from screen… | التقاط نص من الشاشة… | 从屏幕截取文字… |
+| Menu tooltip | ناحیه‌ای از صفحه را انتخاب کن؛ متنش به پرامپت اضافه می‌شود. | Select a screen area; its text is added to your prompt. | اختر منطقة من الشاشة؛ يُضاف نصها إلى طلبك. | 选择屏幕上的一个区域，其中的文字会添加到你的提示中。 |
 | Context chip | صفحه · N | Screen · N | الشاشة · N | 屏幕 · N |
 | Multiline hint | ↵ ارسال · ⇧↵ خط جدید | ↵ Send · ⇧↵ New line | ↵ إرسال · ⇧↵ سطر جديد | ↵ 发送 · ⇧↵ 换行 |
 
@@ -170,11 +176,12 @@ Existing Settings copy, notices, tool errors and "Transcript added" strings are 
 
 ## Direction, alignment and bidi
 
-`ui_dir` is RTL when the interface language is Persian or Arabic, otherwise LTR. Dock, menu, Settings sidebar/rows, row order and directional icons mirror from `ui_dir` only. Content direction never moves the mark, button or layout.
+`ui_dir` is RTL when the interface language is Persian or Arabic, otherwise LTR. Dock, menu, Settings sidebar/rows, row order and directional icons mirror from `ui_dir` only. The report card follows the report's dominant language (`report_card_lang`) for title, buttons, X position and paragraph fallback; if the report has no strong characters it falls back to UI direction. Content direction never moves the mark, needle, arc, ticks or layout outside these rules.
 
 | Content | Direction | Alignment |
 |---|---|---|
-| UI chrome (titles, labels, helper, buttons, menu, placeholder, notice, empty state, peek/live/report titles, Settings/About) | `ui_dir` | `start(ui_dir)` |
+| UI chrome (titles, labels, helper, buttons, menu, placeholder, notice, empty state, peek/live titles, Settings/About) | `ui_dir` | `start(ui_dir)` |
+| Report card title, footer buttons, X position | report dominant language direction | `start(report dir)` |
 | Typed input | `content_dir(input, ui_dir)` (first strong char per UBA; digits/punctuation/emoji fall back to `ui_dir`) | `start(content dir)`; placeholder always `ui_dir` |
 | Report body | each paragraph/list item independently `content_dir(paragraph, ui_dir)` | `start(paragraph dir)` |
 | Live status line | `content_dir(status, ui_dir)` inside its text column | `start(status dir)`; meta is UI (`ui_dir`, LTR digits isolated) |

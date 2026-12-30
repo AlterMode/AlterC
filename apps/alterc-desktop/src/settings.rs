@@ -34,11 +34,11 @@ enum Section {
     General,
     Providers,
     Voice,
+    Recipes,
     Permissions,
     Mcp,
     Privacy,
     About,
-    Recipes,
 }
 
 impl Section {
@@ -46,42 +46,30 @@ impl Section {
         Section::General,
         Section::Providers,
         Section::Voice,
+        Section::Recipes,
         Section::Permissions,
         Section::Mcp,
         Section::Privacy,
         Section::About,
-        Section::Recipes,
     ];
 
     fn label(self, lang: Lang) -> &'static str {
         match self {
-            Section::General => tr(lang, "General", "عمومی", "عام", "通用"),
-            Section::Providers => tr(lang, "Models", "مدل‌ها", "النماذج", "模型"),
-            Section::Voice => tr(lang, "Voice", "صدا", "الصوت", "语音"),
-            Section::Permissions => tr(lang, "Permissions", "دسترسی‌ها", "الأذونات", "权限"),
-            Section::Mcp => tr(
-                lang,
-                "Agents & MCP",
-                "ایجنت‌ها و MCP",
-                "الوكلاء و MCP",
-                "代理与 MCP",
-            ),
-            Section::Privacy => tr(
-                lang,
-                "History & logs",
-                "تاریخچه و لاگ‌ها",
-                "السجل والسجلات",
-                "历史与日志",
-            ),
-            Section::About => tr(lang, "About", "درباره", "حول", "关于"),
-            Section::Recipes => tr(lang, "Recipes", "دستورها", "الوصفات", "配方"),
+            Section::General => crate::catalog::t("section.general", lang),
+            Section::Providers => crate::catalog::t("section.models", lang),
+            Section::Voice => crate::catalog::t("section.voice", lang),
+            Section::Recipes => crate::catalog::t("section.recipes", lang),
+            Section::Permissions => crate::catalog::t("section.permissions", lang),
+            Section::Mcp => crate::catalog::t("section.mcp", lang),
+            Section::Privacy => crate::catalog::t("section.privacy", lang),
+            Section::About => crate::catalog::t("section.about", lang),
         }
     }
 }
 
-/// 1 px separators after sections 01, 03 and 05.
+/// 1 px separators after sections 01, 04 and 06.
 fn section_has_separator(index: usize) -> bool {
-    matches!(index, 0 | 2 | 4)
+    matches!(index, 0 | 3 | 5)
 }
 
 pub fn open_settings_window(main_window_id: freya::winit::window::WindowId, config: AppConfig) {
@@ -92,6 +80,12 @@ pub fn open_settings_window(main_window_id: freya::winit::window::WindowId, conf
 /// notices in the dock).
 pub fn open_voice_settings(main_window_id: freya::winit::window::WindowId, config: AppConfig) {
     open_settings_window_with(main_window_id, config, Some(Section::Voice));
+}
+
+/// Open Settings focused on the Models section (used by the missing-planner
+/// notice action).
+pub fn open_models_settings(main_window_id: freya::winit::window::WindowId, config: AppConfig) {
+    open_settings_window_with(main_window_id, config, Some(Section::Providers));
 }
 
 fn open_settings_window_with(
@@ -111,13 +105,7 @@ fn open_settings_window_with(
         return;
     }
     let lang = resolve(config.language);
-    let title = tr(
-        lang,
-        "AlterC Settings",
-        "تنظیمات AlterC",
-        "إعدادات AlterC",
-        "AlterC 设置",
-    );
+    let title = crate::catalog::t("window.settings_title", lang);
     // Launch directly in a renderer callback, then hide the dock only after
     // the new window exists. A failure releases the flag and restores the dock.
     let rx = Platform::get().post_callback(move |renderer| {
@@ -1017,10 +1005,10 @@ fn general_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                 .child(card_note(
                     tr(
                         lang,
-                        "System rotates composer prompts across Persian, English, Arabic, and Chinese. Picking a language locks the interface and its prompts to that language.",
-                        "حالت سیستم پیام‌های ورودی را بین فارسی، انگلیسی، عربی و چینی می‌چرخاند. با انتخاب یک زبان، رابط و پیام‌های ورودی به همان زبان قفل می‌شوند.",
-                        "النظام يبدّل عبارات الإدخال بين الفارسية والإنجليزية والعربية والصينية. اختيار لغة يثبّت الواجهة وعبارات الإدخال عليها.",
-                        "“跟随系统”会让输入框提示在波斯语、英语、阿拉伯语和中文之间轮换。选定语言后，界面与提示都会固定在该语言。",
+                        "System follows the macOS language (English when unsupported) and composer prompts rotate only in that resolved language. Picking a language locks the interface and its prompts to that language.",
+                        "حالت سیستم از زبان macOS پیروی می‌کند (اگر پشتیبانی نشود انگلیسی) و پیام‌های ورودی فقط به همان زبان می‌چرخند. با انتخاب یک زبان، رابط و پیام‌ها به همان زبان قفل می‌شوند.",
+                        "يتبع النظام لغة macOS (الإنجليزية إن لم تكن مدعومة) وتتبدّل عبارات الإدخال بتلك اللغة فقط. اختيار لغة يثبّت الواجهة وعبارات الإدخال عليها.",
+                        "“跟随系统”使用 macOS 语言（不支持时用英语），输入框提示只在该语言内轮换。选定语言后，界面与提示都会固定在该语言。",
                     ),
                     p,
                     lang,
@@ -1968,6 +1956,13 @@ impl Component for ProviderKeyRow {
                 .width(Size::px(30.))
                 .height(Size::px(30.))
                 .padding(Gaps::new_all(0.))
+                .a11y_alt(tr(
+                    lang,
+                    "Remove key",
+                    "حذف کلید",
+                    "إزالة المفتاح",
+                    "移除密钥",
+                ))
                 .on_press(move |_| {
                     let account = account_remove.clone();
                     let key_id = remove_id.clone();
@@ -2943,14 +2938,8 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
     let mut out = rect()
         .spacing(14.)
         .child(section_header(
-            tr(lang, "Voice", "صدا", "الصوت", "语音"),
-            tr(
-                lang,
-                "On-device speech recognition with TinyASR (Apache-2.0). The app ships no model weights; the kit and language packs install only when you choose them. Text-to-speech is a separate optional section below.",
-                "تشخیص گفتار روی دستگاه با TinyASR (‏Apache-2.0). برنامه هیچ وزن مدلی همراه ندارد؛ کیت و بسته‌های زبان فقط با انتخاب تو نصب می‌شوند. تبدیل متن به گفتار بخش اختیاری و جدای پایین است.",
-                "تعرّف كلام على الجهاز بـ TinyASR (‏Apache-2.0). لا يشحن التطبيق أي أوزان؛ تُثبَّت الحزمة وحزم اللغات فقط عند اختيارك. تحويل النص إلى كلام قسم اختياري منفصل أدناه.",
-                "使用 TinyASR（Apache-2.0）在本机识别语音。应用不附带任何模型权重；套件与语言包只在你选择后安装。文字转语音在下方单独的可选分区。",
-            ),
+            crate::catalog::t("voice.title", lang),
+            crate::catalog::t("voice.subtitle", lang),
             p,
             lang,
         ))
@@ -3112,9 +3101,9 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                     tr(
                         lang,
                         "Each pack is ~30–39 MB and licensed Apache-2.0. Install/Update download the kit when missing, verify SHA-256, and swap into place atomically; Remove deletes only that pack's file.",
-                        "هر بسته حدود ۳۰–۳۹ مگابایت و با لایسنس Apache-2.0 است. Install/Update کیت را در صورت نبود دانلود می‌کند، SHA-256 را بررسی می‌کند و atomic جایگزین می‌کند؛ Remove فقط فایل همان بسته را پاک می‌کند.",
-                        "كل حزمة بحجم ‏~30–39MB ورخصتها Apache-2.0. يزيل Install/Update الحزمة عند غيابها ويتحقق من SHA-256 ويستبدل ذريًا؛ Remove يحذف ملف تلك الحزمة فقط.",
-                        "每个语言包约 30–39 MB，许可证 Apache-2.0。Install/Update 在缺少套件时下载、校验 SHA-256 并原子替换；Remove 只删除该语言包文件。",
+                        "هر بسته حدود ۳۰–۳۹ مگابایت و با لایسنس Apache-2.0 است. نصب/به‌روزرسانی کیت را در صورت نبود دانلود می‌کند، SHA-256 را بررسی می‌کند و atomic جایگزین می‌کند؛ حذف فقط فایل همان بسته را پاک می‌کند.",
+                        "كل حزمة بحجم ‏~30–39MB ورخصتها Apache-2.0. التثبيت/التحديث ينزّل الحزمة عند غيابها ويتحقق من SHA-256 ويستبدل ذريًا؛ الإزالة تحذف ملف تلك الحزمة فقط.",
+                        "每个语言包约 30–39 MB，许可证 Apache-2.0。安装/更新在缺少套件时下载、校验 SHA-256 并原子替换；移除只删除该语言包文件。",
                     ),
                     p,
                     lang,
@@ -3125,13 +3114,7 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             card(p)
                 .spacing(8.)
                 .child(card_title(
-                    tr(
-                        lang,
-                        "SPEECH OUTPUT · TEXT-TO-SPEECH",
-                        "خروجی صدا · متن به گفتار",
-                        "إخراج الصوت · تحويل النص إلى كلام",
-                        "语音输出 · 文字转语音",
-                    ),
+crate::catalog::t("voice.speech_output", lang),
                     p,
                     lang,
                 ))
@@ -3163,13 +3146,7 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             card(p)
                 .spacing(8.)
                 .child(card_title(
-                    tr(
-                        lang,
-                        "Legacy speech models",
-                        "مدل‌های گفتار قدیمی",
-                        "نماذج الكلام القديمة",
-                        "旧语音模型",
-                    ),
+crate::catalog::t("voice.legacy", lang),
                     p,
                     lang,
                 ))
@@ -3188,13 +3165,7 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                     rtl,
                     8.,
                     vec![action_button(
-                        tr(
-                            lang,
-                            "Remove legacy speech models",
-                            "حذف مدل‌های گفتار قدیمی",
-                            "إزالة نماذج الكلام القديمة",
-                            "移除旧语音模型",
-                        ),
+crate::catalog::t("voice.remove_legacy", lang),
                         false,
                         p,
                         remove_legacy,
@@ -3461,7 +3432,7 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
     let mut out = rect()
         .spacing(14.)
         .child(section_header(
-            tr(lang, "Permissions & Safety", "دسترسی‌ها و امنیت", "الأذونات والأمان", "权限与安全"),
+            tr(lang, "Permissions", "دسترسی‌ها", "الأذونات", "权限"),
             tr(
                 lang,
                 "These checks run in the AlterC.app process itself. Use Grant to make macOS list AlterC; then return here. Screen Recording takes effect after Relaunch AlterC.",
@@ -3837,7 +3808,11 @@ fn privacy_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             rtl,
             8.,
             label()
-                .text(format!("{} · {}", *history_count.read(), data_path))
+                .text(format!(
+                    "{} · {}",
+                    crate::i18n::format_count(*history_count.read(), lang),
+                    data_path
+                ))
                 .font_family("Menlo")
                 .font_size(10.)
                 .color(p.faint)
@@ -3888,6 +3863,14 @@ fn privacy_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                     .key(i)
                     .width(Size::fill())
                     .spacing(1.)
+                    .child(
+                        label()
+                            .text(crate::i18n::format_date(session.at_epoch, lang))
+                            .font_family("Instrument Sans")
+                            .font_size(10.)
+                            .color(p.faint)
+                            .width(Size::fill()),
+                    )
                     .child(
                         label()
                             .text(format!("• {prompt}"))
@@ -3956,6 +3939,14 @@ fn privacy_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                     .corner_radius(squircle(10., 0.25))
                     .padding(Gaps::new(10., 12., 10., 12.))
                     .spacing(4.)
+                    .child(
+                        label()
+                            .text(crate::i18n::format_date(session.at_epoch, lang))
+                            .font_family("Instrument Sans")
+                            .font_size(10.)
+                            .color(p.faint)
+                            .width(Size::fill()),
+                    )
                     .child(
                         label()
                             .text(session.prompt.clone())
@@ -4718,102 +4709,61 @@ fn about_section(p: Palette, lang: Lang) -> Rect {
             lang,
         ))
         .into_element();
-    let links = rect()
+    let mut links = rect().width(Size::fill()).spacing(6.);
+    let mut row_one = rect()
+        .horizontal()
         .width(Size::fill())
-        .spacing(6.)
-        .child(
-            rect()
-                .horizontal()
-                .width(Size::fill())
-                .content(Content::Flex)
-                .spacing(8.)
-                .children([
-                    action_button(
-                        tr(lang, "Website", "وبگاه", "الموقع", "网站"),
-                        false,
-                        p,
-                        |_| {
-                            let _ = sidecars::open_url("https://altermode.xyz");
-                        },
-                    ),
-                    action_button(
-                        tr(lang, "Release", "انتشار", "الإصدار", "版本发布"),
-                        false,
-                        p,
-                        |_| {
-                            let _ = sidecars::open_url(
-                                "https://github.com/AlterMode/alterc/releases/tag/v1.0.0",
-                            );
-                        },
-                    ),
-                    action_button(
-                        tr(lang, "Changelog", "تغییرات", "سجل التغييرات", "更新日志"),
-                        false,
-                        p,
-                        |_| {
-                            let _ = sidecars::open_url(
-                                "https://github.com/AlterMode/alterc/blob/main/docs/RELEASE-v1.0.0.md",
-                            );
-                        },
-                    ),
-                ]),
-        )
-        .child(
-            rect()
-                .horizontal()
-                .width(Size::fill())
-                .content(Content::Flex)
-                .spacing(8.)
-                .children([
-                    action_button(
-                        tr(lang, "Licenses", "لایسنس‌ها", "التراخيص", "许可证"),
-                        false,
-                        p,
-                        |_| {
-                            let _ = sidecars::open_url(
-                                "https://github.com/AlterMode/alterc/blob/main/LICENSE",
-                            );
-                        },
-                    ),
-                    action_button(
-                        tr(
-                            lang,
-                            "Third-party notices",
-                            "اعلامیه‌های شخص ثالث",
-                            "إشعارات الأطراف الثالثة",
-                            "第三方声明",
-                        ),
-                        false,
-                        p,
-                        |_| {
-                            let _ = sidecars::open_url(
-                                "https://github.com/AlterMode/alterc/blob/main/THIRD_PARTY_NOTICES.md",
-                            );
-                        },
-                    ),
-                    action_button(
-                        tr(lang, "Source", "منبع", "المصدر", "源码"),
-                        false,
-                        p,
-                        |_| {
-                            let _ = sidecars::open_url(
-                                "https://github.com/AlterMode/alterc/tree/v1.0.0",
-                            );
-                        },
-                    ),
-                ]),
+        .content(Content::Flex)
+        .spacing(8.);
+    let mut row_two = rect()
+        .horizontal()
+        .width(Size::fill())
+        .content(Content::Flex)
+        .spacing(8.);
+    let website = action_button(crate::catalog::t("about.website", lang), false, p, |_| {
+        let _ = sidecars::open_url("https://altermode.xyz");
+    });
+    let release = action_button(crate::catalog::t("about.release", lang), false, p, |_| {
+        let _ = sidecars::open_url("https://github.com/AlterMode/alterc/releases/tag/v1.0.0");
+    });
+    let changelog = action_button(crate::catalog::t("about.changelog", lang), false, p, |_| {
+        let _ = sidecars::open_url(
+            "https://github.com/AlterMode/alterc/blob/main/docs/RELEASE-v1.0.0.md",
         );
+    });
+    let licenses = action_button(crate::catalog::t("about.licenses", lang), false, p, |_| {
+        let _ = sidecars::open_url("https://github.com/AlterMode/alterc/blob/main/LICENSE");
+    });
+    let third_party = action_button(
+        crate::catalog::t("about.third_party", lang),
+        false,
+        p,
+        |_| {
+            let _ = sidecars::open_url(
+                "https://github.com/AlterMode/alterc/blob/main/THIRD_PARTY_NOTICES.md",
+            );
+        },
+    );
+    let source = action_button(crate::catalog::t("about.source", lang), false, p, |_| {
+        let _ = sidecars::open_url("https://github.com/AlterMode/alterc/tree/v1.0.0");
+    });
+    for button in [website, release, changelog] {
+        row_one = row_one.child(button);
+    }
+    for button in [licenses, third_party, source] {
+        row_two = row_two.child(button);
+    }
+    if rtl {
+        row_one = row_one.main_align(Alignment::End);
+        row_two = row_two.main_align(Alignment::End);
+    }
+    links = links.child(row_one).child(row_two);
+
     rect()
         .spacing(14.)
         .child(section_header(
-            tr(lang, "About", "درباره", "حول", "关于"),
-            tr(
-                lang,
-                "AlterC — a local-first desktop command layer by AlterMode.",
-                "AlterC — لایهٔ فرمان دسکتاپ محلی‌محور از AlterMode.",
-                "AlterC — طبقة أوامر سطح مكتب محلية أولًا من AlterMode.",
-                "AlterC — AlterMode 出品的本地优先桌面指令层。",
-            ),
+            crate::catalog::t("section.about", lang),
+            crate::catalog::t("about.subtitle", lang),
             p,
             lang,
         ))
@@ -4833,24 +4783,12 @@ fn about_section(p: Palette, lang: Lang) -> Rect {
                         .width(Size::fill()),
                 )
                 .child(card_note(
-                    tr(
-                        lang,
-                        "A local-first macOS command layer. Press a shortcut, type, or speak; AlterC turns it into verified actions on your Mac. Free software under AGPL-3.0-or-later.",
-                        "یک لایهٔ فرمان محلی‌محور برای macOS. شورتکات را بزن، تایپ کن یا حرف بزن؛ AlterC آن را به کارهای تأییدشده روی مک تو تبدیل می‌کند. نرم‌افزار آزاد تحت AGPL-3.0-or-later.",
-                        "طبقة أوامر محلية أولًا لنظام macOS. اضغط اختصارًا أو اكتب أو تحدّث؛ يحوّل AlterC ذلك إلى إجراءات موثّقة على جهازك. برنامج حر تحت AGPL-3.0-or-later.",
-                        "本地优先的 macOS 指令层。按快捷键、输入或说话，AlterC 会把它变成 Mac 上经过验证的操作。基于 AGPL-3.0-or-later 的自由软件。",
-                    ),
+                    crate::catalog::t("about.paragraph", lang),
                     p,
                     lang,
                 ))
                 .child(card_note(
-                    tr(
-                        lang,
-                        "Copyright (c) 2026 Morteza Bahmani (@mortezabahmani), AlterMode. First public release 1.0.0. No model weights are bundled; speech models download only from Settings → Voice and can be removed there. API keys stay in macOS Keychain.",
-                        "حق نشر ۲۰۲۶ Morteza Bahmani (@mortezabahmani)، AlterMode. اولین انتشار عمومی 1.0.0. هیچ وزن مدلی همراه برنامه نیست؛ مدل‌های گفتار فقط از تنظیمات → صدا دانلود و از همان‌جا حذف می‌شوند. کلیدهای API در Keychain مک می‌مانند.",
-                        "حقوق النشر 2026 Morteza Bahmani (@mortezabahmani)، AlterMode. أول إصدار عام 1.0.0. لا تُضمَّن أي أوزان نماذج؛ نماذج الكلام تُنزَّل فقط من الإعدادات ← الصوت ويمكن حذفها هناك. مفاتيح API تبقى في Keychain.",
-                        "版权所有 (c) 2026 Morteza Bahmani (@mortezabahmani)，AlterMode。首个公开版本 1.0.0。不内置任何模型权重；语音模型只从设置 → 语音下载，并可在那里移除。API 密钥保存在 macOS Keychain。",
-                    ),
+                    crate::catalog::t("about.copyright", lang),
                     p,
                     lang,
                 )),
@@ -4864,15 +4802,22 @@ fn about_section(p: Palette, lang: Lang) -> Rect {
                 ))
                 .child(links),
         )
-        .child(card(p).child(split_row(
-            rtl,
-            10.,
-            quit_content,
-            action_button(tr(lang, "Quit", "خروج", "خروج", "退出"), false, p, |_| {
-                std::process::exit(0);
-            })
-            .into_element(),
-        )))
+        .child(
+            card(p).child(split_row(
+                rtl,
+                10.,
+                quit_content,
+                action_button(
+                    tr(lang, "Quit", "خروج", "خروج", "退出"),
+                    false,
+                    p,
+                    |_| {
+                        std::process::exit(0);
+                    },
+                )
+                .into_element(),
+            )),
+        )
 }
 
 #[cfg(test)]
@@ -4882,7 +4827,21 @@ mod tests {
     #[test]
     fn sidebar_has_eight_numbered_sections_and_three_separators() {
         assert_eq!(Section::ALL.len(), 8);
-        assert_eq!(Section::ALL[7], Section::Recipes);
+        assert_eq!(
+            Section::ALL,
+            [
+                Section::General,
+                Section::Providers,
+                Section::Voice,
+                Section::Recipes,
+                Section::Permissions,
+                Section::Mcp,
+                Section::Privacy,
+                Section::About,
+            ]
+        );
+        assert_eq!(Section::ALL[3], Section::Recipes);
+        assert_eq!(Section::ALL[7], Section::About);
         let separator_count = (0..Section::ALL.len())
             .filter(|index| section_has_separator(*index))
             .count();
@@ -4902,5 +4861,27 @@ mod tests {
         assert_eq!(Section::Recipes.label(Lang::Fa), "دستورها");
         assert_eq!(Section::Recipes.label(Lang::Ar), "الوصفات");
         assert_eq!(Section::Recipes.label(Lang::Zh), "配方");
+    }
+
+    #[test]
+    fn sidebar_separators_are_after_01_04_06_and_labels_use_glossary() {
+        assert!(section_has_separator(0));
+        assert!(!section_has_separator(1));
+        assert!(!section_has_separator(2));
+        assert!(section_has_separator(3));
+        assert!(!section_has_separator(4));
+        assert!(section_has_separator(5));
+        assert!(!section_has_separator(6));
+        assert!(!section_has_separator(7));
+        for lang in [Lang::En, Lang::Fa, Lang::Ar, Lang::Zh] {
+            assert_eq!(
+                Section::Providers.label(lang),
+                crate::catalog::glossary("models").unwrap().text(lang)
+            );
+            assert_eq!(
+                Section::Recipes.label(lang),
+                crate::catalog::glossary("recipes").unwrap().text(lang)
+            );
+        }
     }
 }

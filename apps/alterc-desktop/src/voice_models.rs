@@ -1250,7 +1250,7 @@ mod tests {
     fn tts_catalog_is_separate_from_tinyasr_and_legacy_cleanup_is_generic() {
         assert!(is_tts("tiny-ava"));
         assert!(tts_spec("tiny-ava").is_some());
-        assert!(tts_spec("whisper-small").is_none());
+        assert!(tts_spec("not-a-voice").is_none());
         let manifest = manifest();
         assert_eq!(manifest.repo_id, "TelegramMessenger/TinyASR");
         assert_eq!(manifest.license, "Apache-2.0");

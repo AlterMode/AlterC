@@ -6,6 +6,8 @@ use std::sync::OnceLock;
 
 use alterc_core::{TextDirection, UiLanguage, detect_direction};
 
+use crate::catalog;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lang {
     En,
@@ -188,86 +190,56 @@ pub fn isolate_rtl(token: &str) -> String {
 // --- Four-language state copy ------------------------------------------------
 
 pub fn copy_working(lang: Lang) -> &'static str {
-    tr(
-        lang,
-        "Working…",
-        "در حال اجرا…",
-        "قيد التنفيذ…",
-        "正在执行…",
-    )
+    catalog::t("copy.working", lang)
 }
 
 pub fn copy_transcribing(lang: Lang) -> &'static str {
-    tr(
-        lang,
-        "Transcribing…",
-        "در حال تبدیل گفتار…",
-        "جارٍ تحويل الكلام…",
-        "正在转写…",
-    )
+    catalog::t("copy.transcribing", lang)
 }
 
 pub fn copy_done(lang: Lang) -> &'static str {
-    tr(lang, "Done", "انجام شد", "تم", "完成")
+    catalog::t("copy.done", lang)
 }
 
 pub fn copy_stopped(lang: Lang) -> &'static str {
-    tr(lang, "Stopped", "متوقف شد", "تم الإيقاف", "已停止")
+    catalog::t("copy.stopped", lang)
 }
 
 pub fn copy_stopped_error(lang: Lang) -> &'static str {
-    tr(
-        lang,
-        "Stopped — error",
-        "متوقف شد — خطا",
-        "تم الإيقاف — خطأ",
-        "已停止 — 出错",
-    )
+    catalog::t("copy.stopped_error", lang)
 }
 
 pub fn copy_report_title(lang: Lang) -> &'static str {
-    tr(lang, "Report", "گزارش", "التقرير", "报告")
+    catalog::t("copy.report_title", lang)
 }
 
 pub fn copy_stop(lang: Lang) -> &'static str {
-    tr(lang, "Stop", "توقف", "إيقاف", "停止")
+    catalog::t("copy.stop", lang)
 }
 
 pub fn copy_close(lang: Lang) -> &'static str {
-    tr(lang, "Close", "بستن", "إغلاق", "关闭")
+    catalog::t("copy.close", lang)
 }
 
 pub fn copy_settings(lang: Lang) -> &'static str {
-    tr(lang, "Settings", "تنظیمات", "الإعدادات", "设置")
+    catalog::t("copy.settings", lang)
 }
 
-pub fn copy_pick_region(lang: Lang) -> &'static str {
-    tr(
-        lang,
-        "Pick Region",
-        "انتخاب ناحیه از صفحه",
-        "تحديد منطقة من الشاشة",
-        "选取屏幕区域",
-    )
+/// Outcome-oriented capture menu copy (1.0.0).
+pub fn copy_capture_text(lang: Lang) -> &'static str {
+    catalog::t("copy.capture_text", lang)
+}
+
+pub fn copy_menu_tooltip(lang: Lang) -> &'static str {
+    catalog::t("menu.capture_tooltip", lang)
 }
 
 pub fn copy_screen_chip(lang: Lang, lines: usize) -> String {
-    match lang {
-        Lang::En => format!("Screen · {lines}"),
-        Lang::Fa => format!("صفحه · {lines}"),
-        Lang::Ar => format!("الشاشة · {lines}"),
-        Lang::Zh => format!("屏幕 · {lines}"),
-    }
+    catalog::t("copy.screen_chip", lang).replace("{n}", &lines.to_string())
 }
 
 pub fn copy_multiline_hint(lang: Lang) -> &'static str {
-    tr(
-        lang,
-        "↵ Send · ⇧↵ New line",
-        "↵ ارسال · ⇧↵ خط جدید",
-        "↵ إرسال · ⇧↵ سطر جديد",
-        "↵ 发送 · ⇧↵ 换行",
-    )
+    catalog::t("copy.multiline_hint", lang)
 }
 
 /// `m:ss`, Latin digits, for timers and meta.
@@ -279,12 +251,10 @@ pub fn format_clock(seconds: u64) -> String {
 /// count (0 means no step meta even after 10 seconds).
 pub fn copy_step_meta(step: usize, elapsed_secs: u64, lang: Lang) -> String {
     let clock = format_clock(elapsed_secs);
-    match lang {
-        Lang::En => format!("Step {step} of 18 · {clock}"),
-        Lang::Fa => format!("گام {step} از 18 · {clock}"),
-        Lang::Ar => format!("الخطوة {step} من 18 · {clock}"),
-        Lang::Zh => format!("第 {step} 步，共 18 步 · {clock}"),
-    }
+    catalog::t("copy.step_meta", lang)
+        .replace("{step}", &step.to_string())
+        .replace("{total}", "18")
+        .replace("{time}", &clock)
 }
 
 /// Pick the localized string for the resolved interface language.
@@ -365,29 +335,136 @@ fn pool(lang: Lang) -> &'static [&'static str] {
     }
 }
 
-/// Prompts shown inside the empty composer. Locked languages show only their
-/// own pool; `Auto` interleaves all four languages one at a time.
+/// Prompts shown inside the empty composer. `Auto` follows the resolved
+/// system language (English when unsupported) and rotates only that pool;
+/// a locked language rotates only its own pool. No four-language mixing.
 pub fn placeholder_sequence(ui: UiLanguage) -> Vec<&'static str> {
-    match ui {
-        UiLanguage::Auto => {
-            let pools = [
-                pool(Lang::Fa),
-                pool(Lang::En),
-                pool(Lang::Ar),
-                pool(Lang::Zh),
-            ];
-            let count = pools.iter().map(|p| p.len()).max().unwrap_or(0);
-            let mut out = Vec::with_capacity(count * 4);
-            for i in 0..count {
-                for p in &pools {
-                    if let Some(line) = p.get(i) {
-                        out.push(*line);
-                    }
+    pool(resolve(ui)).to_vec()
+}
+
+/// Dominant language of a report body by strong character counts. Returns
+/// `None` when the text has no strong letters (so callers keep UI direction).
+pub fn dominant_report_lang(text: &str, ui: Lang) -> Option<Lang> {
+    let mut latin = 0usize;
+    let mut cjk = 0usize;
+    let mut arabic = 0usize;
+    let mut persian_marker = false;
+    for ch in text.chars() {
+        match script_of_char(ch) {
+            Script::Latin => latin += 1,
+            Script::Cjk => cjk += 1,
+            Script::Arabic => {
+                arabic += 1;
+                let code = ch as u32;
+                if matches!(code, 0x067E | 0x0686 | 0x0698 | 0x06AF | 0x06A9 | 0x06CC) {
+                    persian_marker = true;
                 }
             }
-            out
+            Script::Neutral => {}
         }
-        other => pool(resolve(other)).to_vec(),
+    }
+    let max = latin.max(cjk).max(arabic);
+    if max == 0 {
+        return None;
+    }
+    if cjk == max {
+        return Some(Lang::Zh);
+    }
+    if latin == max {
+        return Some(Lang::En);
+    }
+    if persian_marker || matches!(ui, Lang::Fa) {
+        Some(Lang::Fa)
+    } else {
+        Some(Lang::Ar)
+    }
+}
+
+/// Report card language: dominant report language, falling back to the UI
+/// language when the report has no strong characters.
+pub fn report_card_lang(text: &str, ui: Lang) -> Lang {
+    dominant_report_lang(text, ui).unwrap_or(ui)
+}
+
+/// Locale-aware count for history/items with ICU plural categories.
+pub fn format_count(n: usize, lang: Lang) -> String {
+    match lang {
+        Lang::En => {
+            if n == 1 {
+                "1 item".to_owned()
+            } else {
+                format!("{n} items")
+            }
+        }
+        Lang::Fa => format!("{n} مورد"),
+        Lang::Ar => match n {
+            0 => "لا عناصر".to_owned(),
+            1 => "عنصر واحد".to_owned(),
+            2 => "عنصران".to_owned(),
+            3..=10 => format!("{n} عناصر"),
+            11..=99 => format!("{n} عنصرًا"),
+            _ => format!("{n} عنصر"),
+        },
+        Lang::Zh => format!("{n} 项"),
+    }
+}
+
+fn days_to_civil(days: i64) -> (i64, u32, u32) {
+    // Howard Hinnant's civil_from_days algorithm.
+    let z = days + 719468;
+    let era = if z >= 0 { z } else { z - 146096 } / 146097;
+    let doe = (z - era * 146097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    let year = y + if m <= 2 { 1 } else { 0 };
+    (year, m, d)
+}
+
+/// Locale date from Unix epoch seconds. Digits stay Latin/tabular.
+pub fn format_date(epoch_secs: u64, lang: Lang) -> String {
+    let days = (epoch_secs / 86_400) as i64;
+    let (year, month, day) = days_to_civil(days);
+    let en_months = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let fa_months = [
+        "ژانویه",
+        "فوریه",
+        "مارس",
+        "آوریل",
+        "مه",
+        "ژوئن",
+        "ژوئیه",
+        "اوت",
+        "سپتامبر",
+        "اکتبر",
+        "نوامبر",
+        "دسامبر",
+    ];
+    let ar_months = [
+        "يناير",
+        "فبراير",
+        "مارس",
+        "أبريل",
+        "مايو",
+        "يونيو",
+        "يوليو",
+        "أغسطس",
+        "سبتمبر",
+        "أكتوبر",
+        "نوفمبر",
+        "ديسمبر",
+    ];
+    let idx = (month.saturating_sub(1) as usize).min(11);
+    match lang {
+        Lang::En => format!("{day} {} {year}", en_months[idx]),
+        Lang::Fa => format!("{day} {} {year}", fa_months[idx]),
+        Lang::Ar => format!("{day} {} {year}", ar_months[idx]),
+        Lang::Zh => format!("{year}年{month}月{day}日"),
     }
 }
 
@@ -526,13 +603,42 @@ mod tests {
     use super::*;
 
     #[test]
-    fn auto_placeholder_sequence_interleaves_all_languages() {
+    fn auto_placeholder_sequence_uses_only_the_resolved_system_language() {
         let seq = placeholder_sequence(UiLanguage::Auto);
-        assert_eq!(seq.len(), 40);
-        assert_eq!(placeholder_lang(seq[0]), Lang::Fa);
-        assert_eq!(placeholder_lang(seq[1]), Lang::En);
-        assert_eq!(placeholder_lang(seq[2]), Lang::Ar);
-        assert_eq!(placeholder_lang(seq[3]), Lang::Zh);
+        let expected = pool(resolve(UiLanguage::Auto)).len();
+        assert_eq!(seq.len(), expected);
+        let resolved = resolve(UiLanguage::Auto);
+        assert!(seq.iter().all(|line| placeholder_lang(line) == resolved));
+        assert!(seq.len() <= 10, "never mixes four-language pools");
+    }
+
+    #[test]
+    fn report_card_language_follows_the_report_not_the_ui() {
+        assert_eq!(
+            report_card_lang("Open the appearance settings.", Lang::Fa),
+            Lang::En
+        );
+        assert_eq!(
+            report_card_lang("تنظیمات ظاهر باز شد و انجام شد.", Lang::En),
+            Lang::Fa
+        );
+        assert_eq!(report_card_lang("تم فتح الإعدادات.", Lang::En), Lang::Ar);
+        assert_eq!(report_card_lang("设置已打开。", Lang::En), Lang::Zh);
+        assert_eq!(report_card_lang("42 !", Lang::Fa), Lang::Fa);
+    }
+
+    #[test]
+    fn count_dates_and_glossary_copy_are_localized() {
+        assert_eq!(format_count(1, Lang::En), "1 item");
+        assert_eq!(format_count(3, Lang::En), "3 items");
+        assert_eq!(format_count(2, Lang::Ar), "عنصران");
+        assert_eq!(format_count(5, Lang::Ar), "5 عناصر");
+        assert_eq!(format_count(3, Lang::Zh), "3 项");
+        let date = format_date(1_767_225_600, Lang::En); // 2026-01-01 UTC
+        assert!(date.contains("2026") || date.contains("2025"), "{date}");
+        assert!(format_date(1_767_225_600, Lang::Zh).contains('年'));
+        assert_eq!(copy_capture_text(Lang::En), "Capture text from screen…");
+        assert_eq!(copy_capture_text(Lang::Fa), "گرفتن متن از صفحه…");
     }
 
     #[test]

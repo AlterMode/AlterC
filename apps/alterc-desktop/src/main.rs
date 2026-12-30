@@ -4,6 +4,7 @@
 
 mod agent;
 mod bench;
+mod catalog;
 mod config_store;
 mod host;
 mod i18n;
@@ -36,11 +37,12 @@ use freya::winit::dpi::{LogicalPosition, LogicalSize};
 use freya::winit::window::{Window, WindowLevel};
 use host::{Rect as HRect, Screen};
 use i18n::{
-    Lang, Script, content_dir, copy_close, copy_done, copy_multiline_hint, copy_pick_region,
-    copy_report_title, copy_screen_chip, copy_settings, copy_step_meta, copy_stop, copy_stopped,
-    copy_stopped_error, copy_transcribing, copy_working, dir_rtl, format_clock, is_rtl,
-    isolate_ltr, line_height_for_text, placeholder_lang, placeholder_sequence, resolve,
-    script_of_text, start_align, text_font, tr, ui_dir, ui_font,
+    Lang, Script, content_dir, copy_capture_text, copy_close, copy_done, copy_menu_tooltip,
+    copy_multiline_hint, copy_report_title, copy_screen_chip, copy_settings, copy_step_meta,
+    copy_stop, copy_stopped, copy_stopped_error, copy_transcribing, copy_working, dir_rtl,
+    dominant_report_lang, format_clock, is_rtl, isolate_ltr, line_height_for_text,
+    placeholder_lang, placeholder_sequence, report_card_lang, resolve, script_of_text, start_align,
+    text_font, tr, ui_dir, ui_font,
 };
 use keyboard_types::{Key, Modifiers, NamedKey};
 use palette::{Palette, alpha, palette};
@@ -188,6 +190,12 @@ enum HostPhase {
     Puck,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NoticeAction {
+    Voice,
+    Models,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Overlay {
     None,
@@ -314,8 +322,8 @@ struct Handles {
     running: State<bool>,
     cancel: State<Arc<AtomicBool>>,
     notice: State<Option<Notice>>,
-    /// Exact notice text that should offer a Settings → Voice action button.
-    voice_hint: State<Option<String>>,
+    /// Exact notice text with a Settings action button (Voice or Models).
+    notice_action: State<Option<(String, NoticeAction)>>,
     pending_confirmation: State<Option<PendingConfirmation>>,
     context: State<Option<String>>,
     recording: State<bool>,
@@ -337,6 +345,7 @@ struct Handles {
     last_target: State<Option<(f32, f32)>>,
     kick: State<Arc<tokio::sync::Notify>>,
     appeared: State<Instant>,
+    menu_index: State<usize>,
 }
 
 fn kick(handles: Handles) {
@@ -1076,28 +1085,13 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
     if !provider_ready {
         let provider = config.active_provider().cloned();
         let text = match provider {
-            None => tr(
-                lang,
-                "No planner selected. Open Settings → Providers.",
-                "پلنری انتخاب نشده. از تنظیمات → ارائه‌دهنده‌ها یکی را انتخاب کن.",
-                "لم يتم اختيار مخطط. افتح الإعدادات ← المزوّدون.",
-                "还没有选择规划模型，请到设置 → 提供方添加。",
-            )
-            .to_owned(),
-            Some(p) => format!(
-                "{}: {}",
-                p.label,
-                tr(
-                    lang,
-                    "no API key saved. Open Settings → Providers → Add.",
-                    "کلید API ذخیره نشده. تنظیمات → ارائه‌دهنده‌ها → افزودن را بزن.",
-                    "لا يوجد مفتاح API محفوظ. الإعدادات ← المزوّدون ← إضافة.",
-                    "还没有保存 API 密钥，请到设置 → 提供方 → 添加。",
-                )
-            ),
+            None => crate::catalog::t("notice.no_planner", lang).to_owned(),
+            Some(p) => crate::catalog::t("notice.no_key", lang).replace("{provider}", &p.label),
         };
         handles.command.set(prompt);
-        handles.notice.set(Some(Notice { ok: false, text }));
+        handles.notice.set(Some(Notice { ok: false, text: text.clone() }));
+        handles.notice_action.set(Some((text, NoticeAction::Models)));
+        kick(handles);
         return;
     }
 
@@ -2016,22 +2010,17 @@ fn start_voice(mut handles: Handles, _config: alterc_core::AppConfig, lang: Lang
             )
             .to_owned(),
         )));
-        handles.voice_hint.set(None);
+        handles.notice_action.set(None);
         return;
     };
     if !voice_models::tinyasr_ready() {
-        let message = tr(
-            lang,
-            "TinyASR voice isn't installed yet. Open Settings → Voice and install the kit and a language pack.",
-            "صدای TinyASR هنوز نصب نشده. تنظیمات → صدا را باز کن و کیت و بستهٔ زبان را نصب کن.",
-            "لم يُثبَّت صوت TinyASR بعد. افتح الإعدادات ← الصوت وثبّت الحزمة وحزمة لغة.",
-            "TinyASR 语音尚未安装。请打开设置 → 语音安装套件和语言包。",
-        )
-        .to_owned();
+        let message = crate::catalog::t("notice.voice_missing_kit", lang).to_owned();
         handles
             .notice
             .set(Some(voice_notice(lang, message.clone())));
-        handles.voice_hint.set(Some(message));
+        handles
+            .notice_action
+            .set(Some((message, NoticeAction::Voice)));
         kick(handles);
         return;
     }
@@ -2041,7 +2030,7 @@ fn start_voice(mut handles: Handles, _config: alterc_core::AppConfig, lang: Lang
     handles.transcribing.set(false);
     handles.rec_started.set(Some(now));
     handles.vu.set(VuState::default());
-    handles.voice_hint.set(None);
+    handles.notice_action.set(None);
     if matches!(*handles.overlay.read(), Overlay::Menu) {
         handles.overlay.set(Overlay::None);
     }
@@ -2054,7 +2043,7 @@ fn start_voice(mut handles: Handles, _config: alterc_core::AppConfig, lang: Lang
     let mut mic_busy = handles.mic_busy;
     let mut command = handles.command;
     let mut notice = handles.notice;
-    let mut voice_hint = handles.voice_hint;
+    let mut notice_action = handles.notice_action;
     let mut vu = handles.vu;
     let mut rec_started = handles.rec_started;
     let mut kick_state = handles.kick;
@@ -2100,7 +2089,7 @@ fn start_voice(mut handles: Handles, _config: alterc_core::AppConfig, lang: Lang
                         )
                     ),
                 )));
-                voice_hint.set(None);
+                notice_action.set(None);
                 kick_state.read().notify_one();
                 return;
             }
@@ -2140,7 +2129,7 @@ fn start_voice(mut handles: Handles, _config: alterc_core::AppConfig, lang: Lang
             transcribing.set(false);
             mic_busy.set(false);
             notice.set(None);
-            voice_hint.set(None);
+            notice_action.set(None);
             kick_state.read().notify_one();
             return;
         }
@@ -2161,7 +2150,7 @@ fn start_voice(mut handles: Handles, _config: alterc_core::AppConfig, lang: Lang
                     )
                 ),
             )));
-            voice_hint.set(None);
+            notice_action.set(None);
             kick_state.read().notify_one();
             return;
         }
@@ -2180,7 +2169,7 @@ fn start_voice(mut handles: Handles, _config: alterc_core::AppConfig, lang: Lang
                 )
                 .to_owned(),
             )));
-            voice_hint.set(None);
+            notice_action.set(None);
             kick_state.read().notify_one();
             return;
         };
@@ -2201,7 +2190,7 @@ fn start_voice(mut handles: Handles, _config: alterc_core::AppConfig, lang: Lang
                     )
                 ),
             )));
-            voice_hint.set(None);
+            notice_action.set(None);
             kick_state.read().notify_one();
             return;
         }
@@ -2234,7 +2223,7 @@ fn start_voice(mut handles: Handles, _config: alterc_core::AppConfig, lang: Lang
                     )
                 );
                 notice.set(Some(voice_notice(lang, message)));
-                voice_hint.set(None);
+                notice_action.set(None);
                 kick_state.read().notify_one();
                 return;
             }
@@ -2245,16 +2234,9 @@ fn start_voice(mut handles: Handles, _config: alterc_core::AppConfig, lang: Lang
                 if transcript.is_empty() {
                     notice.set(Some(voice_notice(
                         lang,
-                        tr(
-                            lang,
-                            "No speech was recognized.",
-                            "گفتاری تشخیص داده نشد.",
-                            "لم يتم التعرف على كلام.",
-                            "没有识别到语音。",
-                        )
-                        .to_owned(),
+                        crate::catalog::t("notice.no_speech", lang).to_owned(),
                     )));
-                    voice_hint.set(None);
+                    notice_action.set(None);
                 } else {
                     let existing = command.read().clone();
                     let joined = if existing.trim().is_empty() {
@@ -2265,59 +2247,31 @@ fn start_voice(mut handles: Handles, _config: alterc_core::AppConfig, lang: Lang
                     command.set(joined);
                     notice.set(Some(Notice {
                         ok: true,
-                        text: tr(
-                            lang,
-                            "Transcript added to the composer.",
-                            "متن گفتار به ورودی اضافه شد.",
-                            "أُضيف النص إلى مربع الإدخال.",
-                            "转写已加入输入框。",
-                        )
-                        .to_owned(),
+                        text: crate::catalog::t("notice.transcript_added", lang).to_owned(),
                     }));
-                    voice_hint.set(None);
+                    notice_action.set(None);
                 }
             }
             tinyasr_worker::WorkerOutcome::Error { error, .. } => {
                 let message = match error.code.as_str() {
-                    tinyasr_worker::CODE_MISSING_KIT => tr(
-                        lang,
-                        "TinyASR voice isn't installed yet. Open Settings → Voice and install the kit.",
-                        "صدای TinyASR هنوز نصب نشده. تنظیمات → صدا را باز کن و کیت را نصب کن.",
-                        "لم يُثبَّت صوت TinyASR بعد. افتح الإعدادات ← الصوت وثبّت الحزمة.",
-                        "TinyASR 语音尚未安装。请打开设置 → 语音安装套件。",
-                    )
-                    .to_owned(),
-                    tinyasr_worker::CODE_MISSING_PACK => tr(
-                        lang,
-                        "No TinyASR language pack is installed. Open Settings → Voice and install the missing language.",
-                        "هیچ بستهٔ زبان TinyASR نصب نیست. تنظیمات → صدا را باز کن و زبان لازم را نصب کن.",
-                        "لا توجد حزمة لغة TinyASR مثبّتة. افتح الإعدادات ← الصوت وثبّت اللغة المفقودة.",
-                        "还没有安装 TinyASR 语言包。请打开设置 → 语音安装缺少的语言。",
-                    )
-                    .to_owned(),
+                    tinyasr_worker::CODE_MISSING_KIT => {
+                        crate::catalog::t("notice.voice_missing_kit", lang).to_owned()
+                    }
+                    tinyasr_worker::CODE_MISSING_PACK => {
+                        crate::catalog::t("notice.voice_missing_pack", lang).to_owned()
+                    }
                     tinyasr_worker::CODE_UNSUPPORTED_LANGUAGE => {
                         let detected = error
                             .language
                             .as_deref()
                             .map(crate::i18n::language_display)
                             .unwrap_or_default();
-                        tr(
-                            lang,
-                            "This language isn't installed for TinyASR ({language}). Open Settings → Voice to install its pack.",
-                            "این زبان برای TinyASR نصب نیست ({language}). تنظیمات → صدا را باز کن و بسته‌اش را نصب کن.",
-                            "هذه اللغة غير مثبّتة لـ TinyASR ({language}). افتح الإعدادات ← الصوت لتثبيت حزمتها.",
-                            "TinyASR 尚未安装该语言（{language}）。请打开设置 → 语音安装对应语言包。",
-                        )
-                        .replace("{language}", &detected)
+                        crate::catalog::t("notice.voice_unsupported", lang)
+                            .replace("{language}", &detected)
                     }
-                    tinyasr_worker::CODE_NO_SPEECH => tr(
-                        lang,
-                        "No speech was recognized.",
-                        "گفتاری تشخیص داده نشد.",
-                        "لم يتم التعرف على كلام.",
-                        "没有识别到语音。",
-                    )
-                    .to_owned(),
+                    tinyasr_worker::CODE_NO_SPEECH => {
+                        crate::catalog::t("notice.no_speech", lang).to_owned()
+                    }
                     _ => format!(
                         "{} {}",
                         tr(
@@ -2337,9 +2291,9 @@ fn start_voice(mut handles: Handles, _config: alterc_core::AppConfig, lang: Lang
                         | tinyasr_worker::CODE_MISSING_PACK
                         | tinyasr_worker::CODE_UNSUPPORTED_LANGUAGE
                 ) {
-                    voice_hint.set(Some(message));
+                    notice_action.set(Some((message, NoticeAction::Voice)));
                 } else {
-                    voice_hint.set(None);
+                    notice_action.set(None);
                 }
             }
         }
@@ -2486,6 +2440,7 @@ fn square_button(
     icon_size: f32,
     icon_color: (u8, u8, u8),
     on_press: impl FnMut(Event<PressEventData>) + 'static,
+    a11y_label: impl Into<String>,
 ) -> Button {
     Button::new()
         .flat()
@@ -2496,6 +2451,7 @@ fn square_button(
         .width(Size::px(size))
         .height(Size::px(size))
         .padding(Gaps::new_all(0.))
+        .a11y_alt(a11y_label)
         .on_press(on_press)
         .child(icons::icon(icon_bytes, icon_size, icon_color))
 }
@@ -2504,9 +2460,19 @@ fn close_button(
     p: Palette,
     size: f32,
     icon_size: f32,
+    lang: Lang,
     on_press: impl FnMut(Event<PressEventData>) + 'static,
 ) -> Button {
-    square_button(p, size, 6.0, icons::CLOSE, icon_size, p.dim, on_press)
+    square_button(
+        p,
+        size,
+        6.0,
+        icons::CLOSE,
+        icon_size,
+        p.dim,
+        on_press,
+        copy_close(lang),
+    )
 }
 
 fn text_button(
@@ -2691,7 +2657,16 @@ fn chip_row(
         } else {
             TextAlign::Left
         });
-    let x = square_button(p, 16.0, 4.0, icons::CLOSE, 8.0, p.dim, on_clear);
+    let x = square_button(
+        p,
+        16.0,
+        4.0,
+        icons::CLOSE,
+        8.0,
+        p.dim,
+        on_clear,
+        copy_close(lang),
+    );
     if rtl {
         chip = chip.child(x).child(text);
     } else {
@@ -2747,7 +2722,16 @@ fn notice_row(
         })
         .width(Size::flex(1.))
         .max_lines(1);
-    let x = square_button(p, 16.0, 4.0, icons::CLOSE, 8.0, p.dim, on_clear);
+    let x = square_button(
+        p,
+        16.0,
+        4.0,
+        icons::CLOSE,
+        8.0,
+        p.dim,
+        on_clear,
+        copy_close(lang),
+    );
     let action_button = action.map(|(action_label, callback)| {
         Button::new()
             .flat()
@@ -3071,6 +3055,11 @@ fn build_dock_card(
             .width(Size::px(host::DOCK_BUTTON))
             .height(Size::px(host::DOCK_BUTTON))
             .padding(Gaps::new_all(0.))
+            .a11y_alt(if typing {
+                tr(lang, "Send", "ارسال", "إرسال", "发送")
+            } else {
+                tr(lang, "Record voice", "ضبط صدا", "تسجيل الصوت", "录音")
+            })
             .on_press(action)
             .child(icons::icon(icon_bytes, 18., icon_color));
         content = content.child(
@@ -3114,35 +3103,44 @@ fn build_dock_card(
                 let clear = move |_: Event<PressEventData>| {
                     let mut h = clear_handles;
                     h.notice.set(None);
-                    h.voice_hint.set(None);
+                    h.notice_action.set(None);
                     kick(h);
                 };
-                let action = if *handles.voice_hint.read() == Some(notice.text.clone()) {
-                    let action_handles = handles;
-                    let action_config = config.clone();
-                    let label = tr(
-                        lang,
-                        "Settings → Voice",
-                        "تنظیمات → صدا",
-                        "الإعدادات ← الصوت",
-                        "设置 → 语音",
-                    )
-                    .to_owned();
-                    Some((
-                        label,
-                        Box::new(move |_: Event<PressEventData>| {
-                            let mut h = action_handles;
-                            h.notice.set(None);
-                            h.voice_hint.set(None);
-                            kick(h);
-                            settings::open_voice_settings(
-                                Platform::window_id(),
-                                action_config.clone(),
-                            );
-                        }) as Box<dyn Fn(Event<PressEventData>) + 'static>,
-                    ))
-                } else {
-                    None
+                let pending_action = handles.notice_action.read().clone();
+                let action = match pending_action {
+                    Some((text, kind)) if text == notice.text => {
+                        let action_handles = handles;
+                        let action_config = config.clone();
+                        let label = match kind {
+                            NoticeAction::Voice => {
+                                crate::catalog::t("action.settings_voice", lang).to_owned()
+                            }
+                            NoticeAction::Models => {
+                                crate::catalog::t("action.open_settings", lang).to_owned()
+                            }
+                        };
+                        Some((
+                            label,
+                            Box::new(move |_: Event<PressEventData>| {
+                                let mut h = action_handles;
+                                h.notice.set(None);
+                                h.notice_action.set(None);
+                                kick(h);
+                                match kind {
+                                    NoticeAction::Voice => settings::open_voice_settings(
+                                        Platform::window_id(),
+                                        action_config.clone(),
+                                    ),
+                                    NoticeAction::Models => settings::open_models_settings(
+                                        Platform::window_id(),
+                                        action_config.clone(),
+                                    ),
+                                }
+                            })
+                                as Box<dyn Fn(Event<PressEventData>) + 'static>,
+                        ))
+                    }
+                    _ => None,
                 };
                 content = content.child(notice_row(
                     p, &gap, gap.text_x, y, lang, &notice, clear, action,
@@ -3251,6 +3249,13 @@ fn build_dock_card(
             .width(Size::px(host::DOCK_BUTTON))
             .height(Size::px(host::DOCK_BUTTON))
             .padding(Gaps::new_all(0.))
+            .a11y_alt(tr(
+                lang,
+                "Cancel recording",
+                "لغو ضبط صدا",
+                "إلغاء التسجيل",
+                "取消录音",
+            ))
             .on_press(cancel)
             .child(
                 rect()
@@ -3582,6 +3587,7 @@ fn build_peek_inner(
             .width(Size::px(host::PEEK_STOP))
             .height(Size::px(host::PEEK_STOP))
             .padding(Gaps::new_all(0.))
+            .a11y_alt(copy_stop(lang))
             .on_press(stop)
             .child(
                 rect()
@@ -3675,7 +3681,7 @@ fn build_live_inner(
     let close = move |_: Event<PressEventData>| request_close_overlay(close_handles);
     inner = inner.child(
         at(HRect::new(close_x, header_y, 28.0, 28.0), card.x, card.y)
-            .child(close_button(p, 28.0, 12.0, close)),
+            .child(close_button(p, 28.0, 12.0, lang, close)),
     );
 
     let status_y = header_y + 28.0 + 2.0;
@@ -3751,7 +3757,10 @@ fn build_report_inner(
     p: Palette,
     report: &str,
 ) -> Rect {
-    let rtl = is_rtl(lang);
+    // Report cards take the report's dominant language and direction; dock,
+    // menu and Settings keep ui_dir. No strong character falls back to UI.
+    let card_lang = report_card_lang(report, lang);
+    let rtl = is_rtl(card_lang);
     let inner_x = card.x + host::CARD_PAD;
     let inner_right = card.right() - host::CARD_PAD;
     let inner_w = card.w - host::CARD_PAD * 2.0;
@@ -3760,13 +3769,13 @@ fn build_report_inner(
 
     let close_handles = handles;
     let close = move |_: Event<PressEventData>| request_close_overlay(close_handles);
-    let title = copy_report_title(lang);
+    let title = copy_report_title(card_lang);
     let (close_x, title_x) = if rtl {
-        (inner_x, inner_x + 28.0 + 8.0)
+        (inner_x, inner_x + 32.0 + 8.0)
     } else {
-        (inner_right - 28.0, inner_x)
+        (inner_right - 32.0, inner_x)
     };
-    let title_w = inner_w - 28.0 - 8.0;
+    let title_w = inner_w - 32.0 - 8.0;
     inner = inner.child(
         at(HRect::new(title_x, header_y, title_w, 24.0), card.x, card.y)
             .content(Content::Flex)
@@ -3774,22 +3783,28 @@ fn build_report_inner(
             .child(
                 label_ui(
                     title,
-                    lang,
+                    card_lang,
                     16.,
                     24.,
                     FontWeight::SEMI_BOLD,
                     alpha(p.bone, 255),
-                    ui_align(lang),
+                    ui_align(card_lang),
                 )
                 .max_lines(1)
                 .width(Size::fill()),
             ),
     );
+    // One 32 × 32 X at the end edge of the header (right in LTR, left in RTL),
+    // 15 px icon, localized aria-label; Esc also closes.
     inner = inner.child(
-        at(HRect::new(close_x, header_y, 28.0, 24.0), card.x, card.y)
-            .content(Content::Flex)
-            .cross_align(Alignment::Center)
-            .child(close_button(p, 28.0, 12.0, close)),
+        at(
+            HRect::new(close_x, header_y - 4.0, 32.0, 32.0),
+            card.x,
+            card.y,
+        )
+        .content(Content::Flex)
+        .center()
+        .child(close_button(p, 32.0, 15.0, card_lang, close)),
     );
 
     let body_y = card.y + host::CARD_PAD + 24.0 + 8.0;
@@ -3802,11 +3817,11 @@ fn build_report_inner(
         .content(Content::Flex)
         .spacing(0.);
     for line in report.split('\n') {
-        let dir = content_dir(line, lang);
+        let dir = content_dir(line, card_lang);
         let paragraph = if line.is_empty() {
             label()
                 .text(" ")
-                .font_family(ui_font(lang))
+                .font_family(ui_font(card_lang))
                 .font_size(14.)
                 .line_height(22.0 / 14.0)
                 .color(alpha(p.bone, 255))
@@ -3814,8 +3829,8 @@ fn build_report_inner(
                 .width(Size::fill())
         } else {
             label()
-                .text(paragraph_text(line, lang))
-                .font_family(text_font(line, lang))
+                .text(paragraph_text(line, card_lang))
+                .font_family(text_font(line, card_lang))
                 .font_size(14.)
                 .line_height(22.0 / 14.0)
                 .color(alpha(p.bone, 255))
@@ -3837,22 +3852,14 @@ fn build_report_inner(
         inner = edge_fades(inner, p, body_area, card.x, card.y, true, true);
     }
 
+    // Footer exists only for pending confirmation: Confirm & run / Cancel.
+    // No duplicate Close button; the header X and Esc are the only close path.
     let footer_y = card.bottom() - host::CARD_PAD - 32.0;
     if let Some(pending) = handles.pending_confirmation.read().clone() {
-        // Explicit one-run confirmation for learned/imported recipes that are
-        // enabled but still require confirmation. Confirm authorizes this run
-        // only (in-memory copy); permanent confirmation stays in Settings.
-        let confirm_label = tr(
-            lang,
-            "Confirm & run",
-            "تأیید و اجرا",
-            "تأكيد وتشغيل",
-            "确认并运行",
-        )
-        .to_owned();
-        let cancel_label = tr(lang, "Cancel", "انصراف", "إلغاء", "取消").to_owned();
-        let confirm_w = button_width(&confirm_label, lang, 32.0, 96.0);
-        let cancel_w = button_width(&cancel_label, lang, 32.0, 68.0);
+        let confirm_label = crate::catalog::t("confirm.confirm_run", card_lang).to_owned();
+        let cancel_label = crate::catalog::t("confirm.cancel", card_lang).to_owned();
+        let confirm_w = button_width(&confirm_label, card_lang, 32.0, 96.0);
+        let cancel_w = button_width(&cancel_label, card_lang, 32.0, 68.0);
         let (confirm_x, cancel_x) = if rtl {
             (inner_x, inner_x + confirm_w + 8.0)
         } else {
@@ -3894,7 +3901,7 @@ fn build_report_inner(
                 32.0,
                 confirm_label,
                 true,
-                lang,
+                card_lang,
                 confirm,
             )),
         );
@@ -3910,23 +3917,8 @@ fn build_report_inner(
                 32.0,
                 cancel_label,
                 false,
-                lang,
+                card_lang,
                 cancel,
-            )),
-        );
-    } else {
-        let close_label = copy_close(lang).to_owned();
-        let bw = button_width(&close_label, lang, 32.0, 68.0);
-        let footer_x = if rtl { inner_x } else { inner_right - bw };
-        inner = inner.child(
-            at(HRect::new(footer_x, footer_y, bw, 32.0), card.x, card.y).child(text_button(
-                p,
-                bw,
-                32.0,
-                close_label,
-                true,
-                lang,
-                close,
             )),
         );
     }
@@ -3944,46 +3936,36 @@ fn build_menu(
     picking: bool,
 ) -> Rect {
     let rtl = is_rtl(lang);
+    let confirm = |config: &alterc_core::AppConfig| config.clone();
     let mut card = at(menu, win.x, win.y)
-        .background(alpha(p.ink, 255))
+        .background(alpha(p.surface_2, 255))
         .corner_radius(CornerRadius::new_all(12.))
-        .border(
-            Border::new()
-                .fill(alpha(palette::DARK_BORDER, 255))
-                .width(1.0),
-        )
+        .border(Border::new().fill(alpha(p.border, 255)).width(1.0))
         .overflow(Overflow::Clip);
     let row_w = menu.w - 8.0;
+    let selected_index = *handles.menu_index.read();
 
-    let pick_disabled = picking;
-    let pick_handles = handles;
+    let pick_busy = picking || *handles.running.read();
+    let mut pick_handles = handles;
     let pick = move |_: Event<PressEventData>| {
         if *pick_handles.picking.read() || *pick_handles.running.read() {
             return;
         }
-        let mut h = pick_handles;
-        h.overlay.set(Overlay::None);
-        kick(h);
-        start_pointer_pick(h, lang);
+        pick_handles.menu_index.set(0);
+        pick_handles.overlay.set(Overlay::None);
+        kick(pick_handles);
+        start_pointer_pick(pick_handles, lang);
     };
-    let pick_label = copy_pick_region(lang);
-    let pick_alpha = if pick_disabled { 102u8 } else { 255u8 };
-    let pick_row = at(
-        HRect::new(menu.x + 4.0, menu.y + 4.0, row_w, host::MENU_ROW_H),
-        menu.x,
-        menu.y,
-    )
-    .child(
-        Button::new()
-            .flat()
-            .background(alpha(p.ink, 0))
-            .hover_background(alpha(p.host_hover, 255))
-            .border_fill(alpha(p.ink, 0))
-            .corner_radius(CornerRadius::new_all(6.))
-            .width(Size::px(row_w))
-            .height(Size::px(host::MENU_ROW_H))
-            .padding(Gaps::new(0., 8., 0., 8.))
-            .on_press(pick)
+    let pick_label = copy_capture_text(lang);
+    let pick_alpha = if pick_busy { 102u8 } else { 255u8 };
+    let mut pick_children = rect()
+        .horizontal()
+        .width(Size::fill())
+        .content(Content::Flex)
+        .cross_align(Alignment::Center)
+        .spacing(8.);
+    if rtl {
+        pick_children = pick_children
             .child(
                 label()
                     .text(ui_text(pick_label, lang))
@@ -3992,24 +3974,110 @@ fn build_menu(
                     .line_height(20.0 / 13.0)
                     .color(alpha(p.bone, pick_alpha))
                     .text_align(ui_align(lang))
-                    .width(Size::px(row_w - 16.0)),
-            ),
+                    .width(Size::fill()),
+            )
+            .child(icons::icon(icons::CROP, 14., p.dim));
+    } else {
+        pick_children = pick_children
+            .child(icons::icon(icons::CROP, 14., p.dim))
+            .child(
+                label()
+                    .text(ui_text(pick_label, lang))
+                    .font_family(ui_font(lang))
+                    .font_size(13.)
+                    .line_height(20.0 / 13.0)
+                    .color(alpha(p.bone, pick_alpha))
+                    .text_align(ui_align(lang))
+                    .width(Size::fill()),
+            );
+    }
+    let pick_row = at(
+        HRect::new(menu.x + 4.0, menu.y + 4.0, row_w, host::MENU_ROW_H),
+        menu.x,
+        menu.y,
+    )
+    .child(
+        Button::new()
+            .flat()
+            .background(if selected_index == 0 {
+                alpha(p.bone, 26)
+            } else {
+                alpha(p.surface_2, 0)
+            })
+            .hover_background(alpha(p.bone, 26))
+            .border_fill(alpha(p.surface_2, 0))
+            .corner_radius(CornerRadius::new_all(6.))
+            .width(Size::px(row_w))
+            .height(Size::px(host::MENU_ROW_H))
+            .padding(Gaps::new(0., 8., 0., 8.))
+            .a11y_alt(copy_capture_text(lang))
+            .on_press(pick)
+            .child(pick_children),
     );
     card = card.child(pick_row);
 
+    let sep_y = menu.y + 4.0 + host::MENU_ROW_H;
+    card = card.child(
+        at(
+            HRect::new(menu.x + 4.0, sep_y, row_w, host::MENU_SEP_H),
+            menu.x,
+            menu.y,
+        )
+        .child(
+            rect()
+                .width(Size::fill())
+                .height(Size::px(host::MENU_SEP_H))
+                .background(alpha(p.border, 255)),
+        ),
+    );
+
     let settings_handles = handles;
-    let config_settings = config.clone();
+    let config_settings = confirm(config);
     let settings = move |_: Event<PressEventData>| {
         let mut h = settings_handles;
+        h.menu_index.set(0);
         h.overlay.set(Overlay::None);
         kick(h);
         settings::open_settings_window(main_window_id, config_settings.clone());
     };
     let settings_label = copy_settings(lang);
+    let mut settings_children = rect()
+        .horizontal()
+        .width(Size::fill())
+        .content(Content::Flex)
+        .cross_align(Alignment::Center)
+        .spacing(8.);
+    if rtl {
+        settings_children = settings_children
+            .child(
+                label()
+                    .text(ui_text(settings_label, lang))
+                    .font_family(ui_font(lang))
+                    .font_size(13.)
+                    .line_height(20.0 / 13.0)
+                    .color(alpha(p.bone, 255))
+                    .text_align(ui_align(lang))
+                    .width(Size::fill()),
+            )
+            .child(icons::icon(icons::SETTINGS, 14., p.dim));
+    } else {
+        settings_children = settings_children
+            .child(icons::icon(icons::SETTINGS, 14., p.dim))
+            .child(
+                label()
+                    .text(ui_text(settings_label, lang))
+                    .font_family(ui_font(lang))
+                    .font_size(13.)
+                    .line_height(20.0 / 13.0)
+                    .color(alpha(p.bone, 255))
+                    .text_align(ui_align(lang))
+                    .width(Size::fill()),
+            );
+    }
     let settings_row = at(
         HRect::new(
             menu.x + 4.0,
-            menu.y + 4.0 + host::MENU_ROW_H,
+            sep_y + host::MENU_SEP_H,
             row_w,
             host::MENU_ROW_H,
         ),
@@ -4019,26 +4087,42 @@ fn build_menu(
     .child(
         Button::new()
             .flat()
-            .background(alpha(p.ink, 0))
-            .hover_background(alpha(p.host_hover, 255))
-            .border_fill(alpha(p.ink, 0))
+            .background(if selected_index == 1 {
+                alpha(p.bone, 26)
+            } else {
+                alpha(p.surface_2, 0)
+            })
+            .hover_background(alpha(p.bone, 26))
+            .border_fill(alpha(p.surface_2, 0))
             .corner_radius(CornerRadius::new_all(6.))
             .width(Size::px(row_w))
             .height(Size::px(host::MENU_ROW_H))
             .padding(Gaps::new(0., 8., 0., 8.))
+            .a11y_alt(copy_settings(lang))
             .on_press(settings)
-            .child(
-                label()
-                    .text(ui_text(settings_label, lang))
-                    .font_family(ui_font(lang))
-                    .font_size(13.)
-                    .line_height(20.0 / 13.0)
-                    .color(alpha(p.bone, 255))
-                    .text_align(ui_align(lang))
-                    .width(Size::px(row_w - 16.0)),
-            ),
+            .child(settings_children),
     );
     card = card.child(settings_row);
+
+    let hint_y = sep_y + host::MENU_SEP_H + host::MENU_ROW_H + 3.0;
+    card = card.child(
+        at(
+            HRect::new(menu.x + 8.0, hint_y, row_w, host::MENU_HINT_H - 4.0),
+            menu.x,
+            menu.y,
+        )
+        .child(
+            label()
+                .text(ui_text(copy_menu_tooltip(lang), lang))
+                .font_family(ui_font(lang))
+                .font_size(10.5)
+                .line_height(15.0 / 10.5)
+                .color(alpha(p.dim, 255))
+                .text_align(ui_align(lang))
+                .max_lines(2)
+                .width(Size::fill()),
+        ),
+    );
     card
 }
 
@@ -4176,7 +4260,7 @@ fn app() -> impl IntoElement {
         running: use_state(|| false),
         cancel: use_state(|| Arc::new(AtomicBool::new(false))),
         notice: use_state(|| None::<Notice>),
-        voice_hint: use_state(|| None::<String>),
+        notice_action: use_state(|| None::<(String, NoticeAction)>),
         pending_confirmation: use_state(|| None::<PendingConfirmation>),
         context: use_state(|| None::<String>),
         recording: use_state(|| false),
@@ -4200,6 +4284,7 @@ fn app() -> impl IntoElement {
         last_target: use_state(|| None::<(f32, f32)>),
         kick: use_state(|| Arc::new(tokio::sync::Notify::new())),
         appeared: use_state(Instant::now),
+        menu_index: use_state(|| 0usize),
     };
     let press = use_hook(|| Arc::new(Mutex::new(PressState::default())));
     let frame = use_state(|| 0u64);
@@ -4409,7 +4494,7 @@ fn app() -> impl IntoElement {
                 screen_at(dock.center_x(), dock.center_y()).unwrap_or(dock_screen);
             match overlay {
                 Overlay::Menu => {
-                    let items = [copy_pick_region(lang), copy_settings(lang)];
+                    let items = [copy_capture_text(lang), copy_settings(lang)];
                     let mw = host::menu_width(&items);
                     let (w2, m) = host::menu_layout(dock, screen_for_dock, rtl, mw);
                     win = w2;
@@ -4541,9 +4626,47 @@ fn app() -> impl IntoElement {
         kick(h);
     };
 
-    let key_handles = handles;
+    let mut key_handles = handles;
     let key_press = press.clone();
+    let key_config = config.clone();
     let root_key_down = move |e: Event<KeyboardEventData>| {
+        if matches!(*key_handles.overlay.read(), Overlay::Menu) {
+            match e.key {
+                Key::Named(NamedKey::ArrowDown) => {
+                    let next = (*key_handles.menu_index.read() + 1) % 2;
+                    key_handles.menu_index.set(next);
+                    kick(key_handles);
+                    return;
+                }
+                Key::Named(NamedKey::ArrowUp) => {
+                    let current = *key_handles.menu_index.read();
+                    let next = (current + 1) % 2;
+                    key_handles.menu_index.set(next);
+                    kick(key_handles);
+                    return;
+                }
+                Key::Named(NamedKey::Enter) => {
+                    let index = *key_handles.menu_index.read();
+                    let mut h = key_handles;
+                    h.menu_index.set(0);
+                    h.overlay.set(Overlay::None);
+                    kick(h);
+                    if index == 0 {
+                        if !*h.picking.read() && !*h.running.read() {
+                            start_pointer_pick(h, lang);
+                        }
+                    } else {
+                        settings::open_settings_window(main_window_id, key_config.clone());
+                    }
+                    return;
+                }
+                Key::Named(NamedKey::Escape) => {
+                    handle_escape(key_handles, &key_press);
+                    return;
+                }
+                _ => {}
+            }
+        }
         if matches!(e.key, Key::Named(NamedKey::Escape)) {
             handle_escape(key_handles, &key_press);
         }
@@ -4657,7 +4780,10 @@ fn app() -> impl IntoElement {
                 let ov = *h.overlay.read();
                 match ov {
                     Overlay::Menu => h.overlay.set(Overlay::None),
-                    Overlay::None => h.overlay.set(Overlay::Menu),
+                    Overlay::None => {
+                        h.menu_index.set(0);
+                        h.overlay.set(Overlay::Menu);
+                    }
                     _ => {}
                 }
                 kick(h);
