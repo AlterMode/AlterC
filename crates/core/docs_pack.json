@@ -12667,5 +12667,1127 @@
     "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
     "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
     "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-stocks-frontmost",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Stocks and bring it to the front",
+      "باز کردن Stocks و آوردن آن به پیشانی پنجره‌ها",
+      "فتح Stocks وإحضاره إلى المقدمة",
+      "打开 Stocks 并置于前台"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.stocks"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Stocks"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Stocks",
+          "timeout_ms": 5000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Stocks"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.stocks"
+      },
+      {
+        "predicate": "app_frontmost",
+        "app": "Stocks"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [],
+      "timeout_ms": 15000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Stocks is running and frontmost (verified).",
+      "fa": "Stocks در حال اجرا و در پیشانی پنجره‌هاست (بررسی شد).",
+      "ar": "Stocks قيد التشغيل وفي المقدمة (تم التحقق).",
+      "zh": "Stocks 正在运行并位于前台（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-news-frontmost",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open News and bring it to the front",
+      "باز کردن News و آوردن آن به پیشانی پنجره‌ها",
+      "فتح News وإحضاره إلى المقدمة",
+      "打开 News 并置于前台"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.news"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "News"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "News",
+          "timeout_ms": 5000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "News"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.news"
+      },
+      {
+        "predicate": "app_frontmost",
+        "app": "News"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [],
+      "timeout_ms": 15000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "News is running and frontmost (verified).",
+      "fa": "News در حال اجرا و در پیشانی پنجره‌هاست (بررسی شد).",
+      "ar": "News قيد التشغيل وفي المقدمة (تم التحقق).",
+      "zh": "News 正在运行并位于前台（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-privacy-calendars-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to Privacy Calendars detail pane",
+      "رفتن مستقیم به زیرصفحهٔ Calendars در حریم خصوصی",
+      "رابط مباشر للوحة Calendars في الخصوصية",
+      "直接打开隐私日历详情面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "privacy_calendars"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Allow the applications below to access your calendars",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Calendars",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Calendars",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the Calendars pane by deep link and verified the Calendars window title (Allow the applications below to access your calendars visible).",
+      "fa": "پنل Calendars با لینک مستقیم باز شد و عنوان پنجرهٔ Calendars (نمایش Allow the applications below to access your calendars) بررسی شد.",
+      "ar": "فُتحت لوحة Calendars عبر رابط مباشر وتم التحقق من عنوان Calendars (ظهور Allow the applications below to access your calendars).",
+      "zh": "通过深链打开 Calendars 面板，并验证 Calendars 窗口标题（可见 Allow the applications below to access your calendars）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-privacy-contacts-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to Privacy Contacts detail pane",
+      "رفتن مستقیم به زیرصفحهٔ Contacts در حریم خصوصی",
+      "رابط مباشر للوحة Contacts في الخصوصية",
+      "直接打开隐私通讯录详情面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "privacy_contacts"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Allow the applications below to access your contacts",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Contacts",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Contacts",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the Contacts pane by deep link and verified the Contacts window title (Allow the applications below to access your contacts visible).",
+      "fa": "پنل Contacts با لینک مستقیم باز شد و عنوان پنجرهٔ Contacts (نمایش Allow the applications below to access your contacts) بررسی شد.",
+      "ar": "فُتحت لوحة Contacts عبر رابط مباشر وتم التحقق من عنوان Contacts (ظهور Allow the applications below to access your contacts).",
+      "zh": "通过深链打开 Contacts 面板，并验证 Contacts 窗口标题（可见 Allow the applications below to access your contacts）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-privacy-files-folders-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to Privacy Files and Folders detail pane",
+      "رفتن مستقیم به زیرصفحهٔ Files & Folders در حریم خصوصی",
+      "رابط مباشر للوحة Files & Folders في الخصوصية",
+      "直接打开隐私文件与文件夹详情面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "privacy_files_folders"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Apps you allow to bypass built-in system protections",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Files & Folders",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Files & Folders",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the Files & Folders pane by deep link and verified the Files & Folders window title (Apps you allow to bypass built-in system protections visible).",
+      "fa": "پنل Files & Folders با لینک مستقیم باز شد و عنوان پنجرهٔ Files & Folders (نمایش Apps you allow to bypass built-in system protections) بررسی شد.",
+      "ar": "فُتحت لوحة Files & Folders عبر رابط مباشر وتم التحقق من عنوان Files & Folders (ظهور Apps you allow to bypass built-in system protections).",
+      "zh": "通过深链打开 Files & Folders 面板，并验证 Files & Folders 窗口标题（可见 Apps you allow to bypass built-in system protections）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-privacy-camera-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to Privacy Camera detail pane",
+      "رفتن مستقیم به زیرصفحهٔ Camera در حریم خصوصی",
+      "رابط مباشر للوحة Camera في الخصوصية",
+      "直接打开隐私相机详情面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "privacy_camera"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Allow the applications below to access your camera",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Camera",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Camera",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the Camera pane by deep link and verified the Camera window title (Allow the applications below to access your camera visible).",
+      "fa": "پنل Camera با لینک مستقیم باز شد و عنوان پنجرهٔ Camera (نمایش Allow the applications below to access your camera) بررسی شد.",
+      "ar": "فُتحت لوحة Camera عبر رابط مباشر وتم التحقق من عنوان Camera (ظهور Allow the applications below to access your camera).",
+      "zh": "通过深链打开 Camera 面板，并验证 Camera 窗口标题（可见 Allow the applications below to access your camera）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-privacy-photos-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to Privacy Photos detail pane",
+      "رفتن مستقیم به زیرصفحهٔ Photos در حریم خصوصی",
+      "رابط مباشر للوحة Photos في الخصوصية",
+      "直接打开隐私照片详情面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "privacy_photos"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Allow the applications below to access your photos",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Photos",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Photos",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the Photos pane by deep link and verified the Photos window title (Allow the applications below to access your photos visible).",
+      "fa": "پنل Photos با لینک مستقیم باز شد و عنوان پنجرهٔ Photos (نمایش Allow the applications below to access your photos) بررسی شد.",
+      "ar": "فُتحت لوحة Photos عبر رابط مباشر وتم التحقق من عنوان Photos (ظهور Allow the applications below to access your photos).",
+      "zh": "通过深链打开 Photos 面板，并验证 Photos 窗口标题（可见 Allow the applications below to access your photos）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-privacy-bluetooth-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to Privacy Bluetooth detail pane",
+      "رفتن مستقیم به زیرصفحهٔ Bluetooth در حریم خصوصی",
+      "رابط مباشر للوحة Bluetooth في الخصوصية",
+      "直接打开隐私蓝牙详情面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "privacy_bluetooth"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Allow the applications below to use Bluetooth",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Bluetooth",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Bluetooth",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the Privacy Bluetooth pane by deep link and verified the Bluetooth window title (Allow the applications below to use Bluetooth visible).",
+      "fa": "پنل Privacy Bluetooth با لینک مستقیم باز شد و عنوان پنجرهٔ Bluetooth (نمایش Allow the applications below to use Bluetooth) بررسی شد.",
+      "ar": "فُتحت لوحة Privacy Bluetooth عبر رابط مباشر وتم التحقق من عنوان Bluetooth (ظهور Allow the applications below to use Bluetooth).",
+      "zh": "通过深链打开 Privacy Bluetooth 面板，并验证 Bluetooth 窗口标题（可见 Allow the applications below to use Bluetooth）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-privacy-automation-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to Privacy Automation detail pane",
+      "رفتن مستقیم به زیرصفحهٔ Automation در حریم خصوصی",
+      "رابط مباشر للوحة Automation في الخصوصية",
+      "直接打开隐私自动化详情面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "privacy_automation"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "control other applications",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Automation",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Automation",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the Automation pane by deep link and verified the Automation window title (control other applications visible).",
+      "fa": "پنل Automation با لینک مستقیم باز شد و عنوان پنجرهٔ Automation (نمایش control other applications) بررسی شد.",
+      "ar": "فُتحت لوحة Automation عبر رابط مباشر وتم التحقق من عنوان Automation (ظهور control other applications).",
+      "zh": "通过深链打开 Automation 面板，并验证 Automation 窗口标题（可见 control other applications）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-users-groups-settings-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to Users & Groups settings pane",
+      "رفتن مستقیم به پنل Users & Groups تنظیمات",
+      "رابط مباشر للوحة Users & Groups في الإعدادات",
+      "直接打开用户与群组设置面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "users_groups"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Users & Groups",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Users & Groups",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Users & Groups",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the Users & Groups pane by deep link and verified the Users & Groups window title (Users & Groups visible).",
+      "fa": "پنل Users & Groups با لینک مستقیم باز شد و عنوان پنجرهٔ Users & Groups (نمایش Users & Groups) بررسی شد.",
+      "ar": "فُتحت لوحة Users & Groups عبر رابط مباشر وتم التحقق من عنوان Users & Groups (ظهور Users & Groups).",
+      "zh": "通过深链打开 Users & Groups 面板，并验证 Users & Groups 窗口标题（可见 Users & Groups）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-calculator-subtraction",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "calculate 75-19 in Calculator",
+      "محاسبهٔ 75-19 در Calculator",
+      "احسب 75-19 في Calculator",
+      "在 Calculator 中计算 75-19"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.calculator"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Calculator"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-window",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "Calculator",
+          "text": "mc",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.calculator"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "focus-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Calculator",
+          "timeout_ms": 4000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Calculator"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "clear",
+        "uses": "native.press_key",
+        "args": {
+          "app": "Calculator",
+          "key": "escape"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "enter-expression",
+        "uses": "native.type_text",
+        "args": {
+          "app": "Calculator",
+          "text": "75-19",
+          "unicode": true
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "evaluate",
+        "uses": "native.press_key",
+        "args": {
+          "app": "Calculator",
+          "key": "return"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-result",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "Calculator",
+          "text": "56",
+          "timeout": 4
+        },
+        "expect": [
+          {
+            "predicate": "text_present",
+            "text": "56",
+            "app": "Calculator"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.calculator"
+      },
+      {
+        "predicate": "text_present",
+        "text": "56",
+        "app": "Calculator"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_text",
+        "native.wait_frontmost",
+        "native.press_key",
+        "native.type_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened Calculator, cleared it, typed 75-19 as synthetic key events, pressed return and verified the display shows 56.",
+      "fa": "Calculator باز شد، پاک شد، عبارت 75-19 با key eventهای سنتزی تایپ شد، return زده شد و نمایش ۵۶ بررسی شد.",
+      "ar": "فُتح Calculator وتم مسحه وكتابة 75-19 بأحداث مفاتيح صناعية والضغط على return والتحقق من ظهور 56.",
+      "zh": "打开 Calculator，清空后以合成键盘事件输入 75-19，按回车并验证显示为 56。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-calculator-division",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "calculate 144/12 in Calculator",
+      "محاسبهٔ 144/12 در Calculator",
+      "احسب 144/12 في Calculator",
+      "在 Calculator 中计算 144/12"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.calculator"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Calculator"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-window",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "Calculator",
+          "text": "mc",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.calculator"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "focus-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Calculator",
+          "timeout_ms": 4000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Calculator"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "clear",
+        "uses": "native.press_key",
+        "args": {
+          "app": "Calculator",
+          "key": "escape"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "enter-expression",
+        "uses": "native.type_text",
+        "args": {
+          "app": "Calculator",
+          "text": "144/12",
+          "unicode": true
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "evaluate",
+        "uses": "native.press_key",
+        "args": {
+          "app": "Calculator",
+          "key": "return"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-result",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "Calculator",
+          "text": "12",
+          "timeout": 4
+        },
+        "expect": [
+          {
+            "predicate": "text_present",
+            "text": "12",
+            "app": "Calculator"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.calculator"
+      },
+      {
+        "predicate": "text_present",
+        "text": "12",
+        "app": "Calculator"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_text",
+        "native.wait_frontmost",
+        "native.press_key",
+        "native.type_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened Calculator, cleared it, typed 144/12 as synthetic key events, pressed return and verified the display shows 12.",
+      "fa": "Calculator باز شد، پاک شد، عبارت 144/12 با key eventهای سنتزی تایپ شد، return زده شد و نمایش ۱۲ بررسی شد.",
+      "ar": "فُتح Calculator وتم مسحه وكتابة 144/12 بأحداث مفاتيح صناعية والضغط على return والتحقق من ظهور 12.",
+      "zh": "打开 Calculator，清空后以合成键盘事件输入 144/12，按回车并验证显示为 12。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
   }
 ]

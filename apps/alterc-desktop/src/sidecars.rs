@@ -375,6 +375,28 @@ pub fn open_settings_pane(pane: &str) -> Result<(), String> {
         "users_groups" => {
             open_url("x-apple.systempreferences:com.apple.Users-Groups-Settings.extension")
         }
+        // Privacy & Security detail subpages (old-compatible privacy anchors).
+        "privacy_calendars" | "calendars" => {
+            open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars")
+        }
+        "privacy_contacts" | "contacts" => {
+            open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts")
+        }
+        "privacy_files_folders" | "files_folders" => open_url(
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders",
+        ),
+        "privacy_camera" | "camera" => {
+            open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_Camera")
+        }
+        "privacy_photos" | "photos" => {
+            open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_Photos")
+        }
+        "privacy_bluetooth" => {
+            open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth")
+        }
+        "privacy_automation" | "automation" => {
+            open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")
+        }
         other => Err(format!(
             "Unknown settings pane `{other}`. Use appearance, privacy, microphone, accessibility, speech, network, sound, keyboard or displays."
         )),
