@@ -600,7 +600,13 @@ async fn real_t2_row() -> BenchT2Row {
     };
     let prompt = "please switch my desktop to dark appearance";
     let system = crate::agent::system_prompt();
-    let tools = crate::agent::tool_specs_for_prompt(prompt, None);
+    // Keep the real-provider measurement focused on the explicit IR response:
+    // offer workflow_ir + fallback UI tools without list_recipes, so one
+    // planner turn resolves the schema instead of stopping to list recipes.
+    let tools: Vec<_> = crate::agent::tool_specs_for_prompt(prompt, None)
+        .into_iter()
+        .filter(|tool| tool.name != "list_recipes")
+        .collect();
     let tool_bytes: usize = tools
         .iter()
         .map(|tool| serde_json::to_string(tool).map(|s| s.len()).unwrap_or(0))

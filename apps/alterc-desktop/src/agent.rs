@@ -127,10 +127,10 @@ pub fn tool_specs() -> Vec<ToolSpec> {
         },
         ToolSpec {
             name: "workflow_ir".to_owned(),
-            description: "Resolve the request to an explicit AlterC Workflow IR response: a registered workflow id (or trigger phrase) plus filled slot values. The deterministic local runner executes and verifies the workflow. Prefer this over generic UI tools when the request matches a registered workflow; only use it when confident.".to_owned(),
+            description: "Resolve the request to an explicit AlterC Workflow IR response: a registered workflow id (or trigger phrase) plus filled slot values. The deterministic local runner executes and verifies the workflow. Prefer this over generic UI tools when the request matches a registered workflow; only use it when confident. Call list_recipes first if you are not sure of the workflow id or its declared parameters. Never invent slots: parameterless workflows such as set-appearance-dark or open-appearance-settings take an empty slots object {}.".to_owned(),
             parameters: obj(json!({
                 "workflow": {"type":"string","description":"Registered workflow id or trigger phrase, e.g. set-appearance-dark or open appearance settings"},
-                "slots": {"type":"object","additionalProperties":{"type":["string","number","boolean"]},"description":"Slot values keyed by the workflow's parameter names"},
+                "slots": {"type":"object","additionalProperties":{"type":["string","number","boolean"]},"description":"Slot values keyed ONLY by parameters declared for that workflow; use {} for parameterless workflows (e.g. set-appearance-dark, open-appearance-settings)"},
                 "confidence": {"type":"number","minimum":0.0,"maximum":1.0,"description":"Confidence that the workflow and slots are correct; below 0.5 refuse and use UI tools"}
             }), vec!["workflow"]),
         },
@@ -369,7 +369,7 @@ Do not narrate each step to the user; only the final reply is shown as the repor
 Prefer scan_window before acting on a window so you can see its elements; the scan header contains `id=<number>` which you can pass as window_id to click_text, type_text, press_key or wait_text. \
 Batch independent read-only checks in one reply. Do not call scan_window twice in a row for the same app unless a UI action happened. \
 For System Settings use open_settings (never open_url with x-apple links); to switch macOS light/dark try set_appearance first and fall back to open_settings pane=appearance if it is not permitted. \
-When the request matches a registered AlterC workflow, call workflow_ir with its id or trigger and filled slots instead of replaying the UI steps yourself; the deterministic runner executes and verifies it. 
+When the request matches a registered AlterC workflow, call workflow_ir with its id or trigger and ONLY its declared slots (use {} for parameterless workflows such as set-appearance-dark; call list_recipes first if unsure) instead of replaying the UI steps yourself; the deterministic runner executes and verifies it. 
 When the task is done, reply with a short summary of what happened (in the user's language). \
 If a tool fails (for example missing permissions), stop and explain clearly what failed and how to fix it. Do not retry the same failing UI tool. Keep replies concise."
         .to_owned()
