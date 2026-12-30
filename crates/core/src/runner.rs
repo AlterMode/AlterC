@@ -1057,6 +1057,9 @@ mod tests {
     #[test]
     fn requires_confirmation_blocks_until_authorized_once_copy() {
         let mut wf = wf();
+        wf.source = RecipeSource::Learned;
+        wf.status = Some("pending-confirmation".to_owned());
+        wf.policy.side_effect = SideEffect::Ui;
         wf.policy.requires_confirmation = true;
         let params: BTreeMap<String, String> =
             BTreeMap::from([("mode".to_owned(), "dark".to_owned())]);

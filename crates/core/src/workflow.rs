@@ -316,6 +316,10 @@ impl Workflow {
     pub fn authorize_once(&self) -> Self {
         let mut copy = self.clone();
         copy.policy.requires_confirmation = false;
+        // One-run confirmation marks the in-memory copy as confirmed so IR
+        // validation accepts a learned recipe with side effects; registry/disk
+        // are untouched and the next prompt asks again.
+        copy.status = Some("confirmed".to_owned());
         copy
     }
 
@@ -503,6 +507,12 @@ mod tests {
         assert!(pending.policy.requires_confirmation);
         assert!(!authorized.policy.requires_confirmation);
         assert_eq!(authorized.id, pending.id);
-        assert_eq!(authorized.status.as_deref(), Some("pending-confirmation"));
+        assert_eq!(pending.status.as_deref(), Some("pending-confirmation"));
+        assert_eq!(authorized.status.as_deref(), Some("confirmed"));
+        // The one-run copy passes validation even for a Learned UI recipe.
+        pending.source = RecipeSource::Learned;
+        pending.policy.side_effect = SideEffect::Ui;
+        let authorized = pending.authorize_once();
+        authorized.validate().unwrap();
     }
 }
