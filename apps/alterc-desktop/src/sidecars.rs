@@ -440,6 +440,12 @@ pub fn open_settings_pane(pane: &str) -> Result<(), String> {
             "x-apple.systempreferences:com.apple.systempreferences.InternationalSettingsExtension",
         ),
         "about" => open_url("x-apple.systempreferences:com.apple.SystemProfiler.AboutExtension"),
+        "apple_account" => {
+            open_url("x-apple.systempreferences:com.apple.systempreferences.AppleIDSettings")
+        }
+        "privacy_root" => {
+            open_url("x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension")
+        }
         "internet_accounts" => {
             open_url("x-apple.systempreferences:com.apple.Internet-Accounts-Settings.extension")
         }

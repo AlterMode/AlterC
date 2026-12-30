@@ -6,7 +6,7 @@
 
 AlterC 目前是 private preview。先支持 macOS，之后支持 Windows 和 Linux。
 
-## 当前仓库内容（v0.2.7）
+## 当前仓库内容（v0.2.8）
 
 | 部分 | 状态 |
 |---|---|

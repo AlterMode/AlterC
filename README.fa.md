@@ -6,7 +6,7 @@
 
 AlterC در private preview است. مک اول است؛ ویندوز و لینوکس بعد از آن می‌آیند.
 
-## الان توی ریپو چی هست (نسخهٔ 0.2.7)
+## الان توی ریپو چی هست (نسخهٔ 0.2.8)
 
 | بخش | وضعیت |
 |---|---|
@@ -40,7 +40,7 @@ open dist/AlterC.app
 
 روی M1 با رم 8GB و کش گرم: کامپایل release حدود ۱ دقیقه، `.app` حدود ۳۵MB و zip حدود ۱۷MB (`dist/AlterC-0.2.7-macos-arm64.zip`). فونت‌ها قبل از فشرده‌سازی حدود 0.8MB اضافه می‌کنند.
 
-## استفاده از نسخهٔ 0.2.7
+## استفاده از نسخهٔ 0.2.8
 
 ### میزبان
 - میزبان شناور همیشه جوهری است (`#0C1415`)، در تم روشن و تیره. اول یک dock ۴۲۰×۵۶ است، افقی وسط مانیتورِ زیر نشانگر ماوس و ۱۲px زیر work area. نشان، دستهٔ drag است؛ کلیک روی آن منوی کوچک **Pick Region** و **Settings** را باز می‌کند.
@@ -52,6 +52,9 @@ open dist/AlterC.app
 - **Peek، live panel و report:** هاور ۱۲۰ms یا نگه‌داشتن ۲۵۰ms، peek ۲۸۰px را با آخرین `Progress` و لایه‌های meta (`m:ss` و بعد `Step k of 18 · m:ss` اگر گام واقعی وجود دارد) باز می‌کند. کلیک روی puck یا متن peek در حین کار live panel ۴۲۰px را باز می‌کند؛ بستنش به puck برمی‌گردد و کار ادامه دارد، Stop کار را لغو می‌کند. موفقیت حلقه را پر می‌کند، needle را با overshoot ۷٪ روی ۴۵° می‌نشاند و report را بعد از ۱۶۰ms خودکار و بدون گرفتن focus باز می‌کند. Stopped و Failed حالت حلقه/needle و متن گزارش خودشان را دارند. گزارش فقط پاسخ نهایی را نشان می‌دهد. بستن گزارش به final puck برمی‌گردد؛ کلیک روی puck همان گزارش را باز می‌کند و هاور Done/Stopped/error را نشان می‌دهد. double-click روی final puck وقتی report باز است، یا Esc روی final puck، به dock برمی‌گردد.
 - گردش‌کارهای محلی حتی وقتی کلید ابری تنظیم شده قبل از provider اجرا می‌شوند: `open appearance settings`، `dark mode`، `light mode`، deep linkهای پنل‌ها و `open <app نصب‌شده>` با Runner قطعی و verifier واقعی (running/frontmost بودن اپ، خواندن appearance) بدون collapse/flight و بدون خواندن Keychain اجرا و گزارش تأییدشده را بالای dock باز می‌کنند. اگر verify شکست بخورد متن خطای واقعی نمایش داده می‌شود، نه قالب موفقیت. متن‌های دیگر همچنان به planner می‌روند؛ فازهای باقی‌مانده در `docs/ROADMAP.md` است.
 - اگر درخواست خطا بخورد، گزارش متن واقعی خطا و راهنمای رفع مشکل را نشان می‌دهد. متن‌های میانی، گام‌های پلنر و خروجی ابزار فقط در Settings → History & logs پشت **Show request logs** (پیش‌فرض خاموش) هستند.
+
+### Workflow runtime، Docs Pack و دستورهای یادگرفته (v0.2.8)
+`crates/core` دارای Workflow IR، runner قطعی، registry فایلی و predicateهای واقعی است؛ T0 قبل از هر provider/Keychain اجرا می‌شود و موفقیت فقط بعد از verify واقعی گزارش می‌شود. بخش 08 Recipes دستورها را فهرست، اعتبارسنجی و ویرایش می‌کند و export/import محلی JSON دارد. Docs Pack شامل ۲۴۳ workflow است (۱۲۰ بررسی read-only محیط + ۱۲۳ تسک UI-action) و bench روی release bundle ۲۵۳/۲۵۳ را verified کرد (`bench/docs-pack-bench.md`). trace موفق T2 می‌تواند به دستور یادگرفتهٔ pending و redacted تبدیل شود؛ dock برای دستور نیازمند تأیید Confirm & run / Cancel نشان می‌دهد. اندازه‌گیری‌ها در `bench/t2-bench.md`، `bench/preopen-bench.md` و `bench/learn-replay-bench.md` ثبت شده‌اند.
 
 ### دستورهای محلی (بدون مدل)
 `help`، `about`، `scan <app>` (پیش‌فرض Finder)، `open <url>`، `recipe list`، `recipe <name>` و `mode <keys|voice|recipe|agents>` محلی اجرا می‌شوند. اگر planner فعال کلید ذخیره‌شده داشته باشد، هر prompt (حتی جمله‌هایی که با `open` یا `scan` شروع می‌شوند) به مدل می‌رود و پارس محلی فقط fallback بدون کلید است.
@@ -87,7 +90,7 @@ Settings → Models اول ردیف **Ollama (local)** را دارد که **پی
 
 ## محدودیت‌ها
 
-- v0.2.7 فقط macOS arm64 است، ad-hoc sign است و notarize نشده؛ با هر rebuild امضای ad-hoc عوض می‌شود و ممکن است macOS دوباره دسترسی TCC بخواهد. مدل‌های صوتی محلی به `uv` نیاز دارند و وزن‌ها هرگز همراه بسته نیستند. لایسنس موقت ACRCL-1.0 است؛ گزینه‌های لایسنس و TinyASR در `docs/LICENSING.md` آمده‌اند.
+- v0.2.8 فقط macOS arm64 است؛ با گواهی محلی رایگان `AlterC Local Signing` امضا شده (روی این مک trusted است و دسترسی Keychain بین دو rebuild پایدار ماند) و Developer ID/notarization آن طبق تصمیم صریح کاربر در ۲۰۲۶-۱۲-۳۰ موکول شده، بنابراین اجرای اول روی مک دیگر ممکن است Right-click Open یا اجازه در Privacy & Security لازم داشته باشد. امضای رسمی اپل همچنان با `ALTERC_SIGN_IDENTITY`/`ALTERC_NOTARY_PROFILE` ممکن است. مدل‌های صوتی محلی به `uv` نیاز دارند و وزن‌ها هرگز همراه بسته نیستند.
 - داخل bundle باید Screen Recording و Accessibility را به خود AlterC بدهی تا `scan`، `click_text` و انتخاب ناحیه کار کنند.
 - حالت autonomous واقعاً کلیک و تایپ می‌کند و تأیید مرحله‌ای نمی‌گیرد؛ مراقب صفحه باش و Stop را دم دست داشته باش.
 - مدل planner باید tool calling داشته باشد؛ مدل فقط متنی می‌تواند جواب دهد ولی کنترل OS را نمی‌تواند اجرا کند.

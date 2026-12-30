@@ -66,7 +66,7 @@ cargo run -p alterc-desktop --bin alterc-desktop -- --bench-docs          # dry-
 cargo run -p alterc-desktop --bin alterc-desktop -- --bench-docs --run    # safe Settings-pane allow-list
 ```
 
-The bench is isolated: no config/history/recipe writes, reports go to a temp file, appearance mutations are skipped, and System Settings is closed only when the bench opened it. On 2026-12-30 this reported 128 verified workflows (120 read-only Docs Pack environment checks + 8 Settings panes), 0 failed, 2 appearance tasks skipped, 9772 ms total; report at `bench/docs-pack-bench.md`. UI-action Apple-guide tasks beyond Settings panes are still open.
+The bench is isolated: `ALTERC_DATA_DIR` points at a temp directory (no user config/history/recipe/selector reads or writes), reports go to a temp file, appearance rows snapshot/restore the pre-bench appearance, and System Settings and any launched app are closed only when the bench opened them. On 2026-12-30 the release bundle reported 253 verified workflows (243 Docs Pack: 120 read-only inventory checks + 123 UI-action tasks, plus 8 Settings panes and 2 appearance toggles), 0 failed, 0 skipped; report at `bench/docs-pack-bench.md`. Docs Pack coverage is 123 UI tasks / 133 UI actions (within the 100–200 range's lower part; some non-deterministic Privacy/ExtensionKit anchors remain without tasks).
 
 ## 5. Functional checks before publishing
 
@@ -82,4 +82,4 @@ The bench is isolated: no config/history/recipe writes, reports go to a temp fil
 RELEASE_NOTES="$(cat docs/RELEASE-v0.2.8.md)" apps/alterc-desktop/scripts/release_github.sh
 ```
 
-Only publish after the checks above and after updating the version-specific notes. Release assets are the DMG and ZIP created by `bundle_macos.sh`.
+Release assets are the DMG and ZIP created by `bundle_macos.sh`. v0.2.8 is published with the free local `AlterC Local Signing` certificate (trusted on this Mac; Keychain persistence verified across two rebuilds); Developer ID signing and Apple notarization were explicitly deferred by the user on 2026-12-30, so the public assets are not notarized for other Macs.

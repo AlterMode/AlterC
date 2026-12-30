@@ -6,15 +6,15 @@
 
 AlterC is in private preview. macOS comes first; Windows and Linux follow.
 
-## What is in this repository today (v0.2.7)
+## What is in this repository today (v0.2.8)
 
 | Part | State |
 |---|---|
-| `apps/alterc-desktop` | macOS app on Freya 0.5.4: one ink host (dock → recorder → flight puck → peek / live panel / report), 18-tick dial, localized UI (EN/FA/AR/ZH), light/dark token Settings, opt-in Ollama, on-device speech models, streaming autonomous agent loop, MCP toggle |
+| `apps/alterc-desktop` | macOS app on Freya 0.5.4: one ink host (dock → recorder → flight puck → peek / live panel / report), 18-tick dial, localized UI (EN/FA/AR/ZH), light/dark token Settings, opt-in Ollama, on-device speech models, streaming autonomous agent loop, T0 deterministic workflow runtime, Settings 08 Recipes, MCP toggle; 61 desktop tests |
 | `apps/alterc-desktop/swift/alterc_system.swift` | Swift helper: permission status, Apple Speech transcription, WAV recorder for local/cloud transcription, `--levels` RMS meter on stderr |
 | `apps/alterc-desktop/src/bin/alterc-mcp.rs` | Stdio MCP server, disabled until enabled in Settings |
-| `crates/core` | Config, modes, command parsing, recipes, text direction, summary helpers; 16 tests |
-| `crates/llm` | Streaming + non-streaming OpenAI-compatible Chat Completions and Anthropic Messages clients, tool calling, cloud audio transcription, Ollama model listing; 9 tests |
+| `crates/core` | Config, modes, command parsing, recipes, text direction, summary helpers, Workflow IR, deterministic runner, policy/outcomes, file registry, learned-recipe compiler, Docs Pack; 49 tests |
+| `crates/llm` | Streaming + non-streaming OpenAI-compatible Chat Completions and Anthropic Messages clients, tool calling, cloud audio transcription, Ollama model listing, optional token usage / TTFT metrics; 12 tests |
 | `scripts/` — `ui-scan`, `ui-act`, `ui-ax`, `ui-app` | Working macOS sidecars (v1.2.0): Apple Vision OCR, 5.2 MB Core ML detector, scripted input, AX, app lifecycle |
 | `apps/alterc-desktop/assets/fonts`, `vendor/freya-*` | Bundled Vazirmatn + Instrument Sans (SIL OFL 1.1); patched Freya 0.5.4 crates (core, edit, components) for RTL bidi base direction, layout-independent Cmd/Ctrl shortcuts, editing fixes, input line height, hiding the scrollbar and an IME preedit guard |
 | `scripts/voice_worker.py` | Embedded worker for the opt-in speech catalog (Shenava Koochik, Whisper Large v3 Turbo, Whisper Small, Nemotron Farsi, آوا/tiny-ava); downloads only from Settings → Voice and never ships weights |
@@ -55,7 +55,7 @@ ALTERC_SIGN_IDENTITY="Developer ID Application: Name (TEAMID)" \
 
 With `ALTERC_NOTARY_PROFILE` (a `xcrun notarytool store-credentials` profile) the script submits the app, waits, staples the ticket, and validates it before writing the zip and DMG. On a Mac without any Apple identity, `apps/alterc-desktop/scripts/local_signing.sh` creates a self-signed `AlterC Local Signing` certificate in the login keychain; `bundle_macos.sh` then signs with it (`--timestamp=none`, no notarization) so rebuilds keep one designated requirement. This identity works only on that Mac; public distribution still needs a paid Developer ID and notarization. See `docs/RELEASING.md`.
 
-## Using AlterC v0.2.7
+## Using AlterC v0.2.8
 
 ### The host
 
@@ -70,13 +70,21 @@ With `ALTERC_NOTARY_PROFILE` (a `xcrun notarytool store-credentials` profile) th
 - Local workflows run before the provider even when a cloud key is configured: `open appearance settings`, `dark mode`, `light mode`, pane deep links and `open <installed app>` use deterministic Runner checks (app running/frontmost, appearance reader) and open a verified report above the dock without collapse/flight or a Keychain read. If verification fails, the real error is shown instead of the success template. Unmatched text still goes to the planner; see `docs/ROADMAP.md` for which runtime phases are still open.
 - If a request fails, the report shows the real error instead of an interim plan, and failed UI tools include a permission hint. Interim narration, planner steps and tool output live only in Settings → History & logs behind **Show request logs** (off by default).
 
+### Workflow runtime, Docs Pack and learned recipes (v0.2.8)
+
+`crates/core` contains the Workflow IR (`workflow.rs`, `policy.rs`, `intent.rs`, `slot.rs`, `learned.rs`), the deterministic runner, file-backed recipe registry and predicates. T0 runs local workflows before any provider or Keychain call; verification always reads real state and a failed verify shows the real error. Settings section **08 Recipes** lists workflows, validates with Test, edits triggers/params with validation + atomic save, toggles/removes, exports redacted local JSON and imports local JSON as a disabled pending learned recipe.
+
+The **Docs Pack** (`crates/core/docs_pack.json`) holds 243 workflows — 120 read-only environment checks plus 123 original UI-action tasks (Settings panes, sidebar clicks incl. VPN and deterministic Privacy & Security root, appearance Dark/Light clicks with snapshot restore, 5 search tasks, 24 Calculator arithmetic interactions, 29 built-in app launches, Privacy/ExtensionKit deep links). `alterc-desktop --bench-docs --run` runs the safe allow-list in a temporary `ALTERC_DATA_DIR`, restores appearance, closes only apps it opened, and writes the report to a temp file; the latest release-bundle run verified 253/253 (243 Docs Pack + 8 Settings panes + 2 appearance toggles), 0 failed, 0 skipped (`bench/docs-pack-bench.md`). `--t0 "<prompt>"` is the same headless orchestrator entry used by MCP.
+
+Successful T2 tool traces can compile into local learned recipes: observation-only tools are dropped, supported planner tools map to deterministic `native.*` tools with real verifiers, secret-like args are redacted, and the result is saved disabled, pending confirmation. The dock report shows **Confirm & run / Cancel** for a pending routed recipe; Confirm executes a one-shot in-memory copy without changing the registry. Learned recipes can be exported/imported as local JSON only. `--bench-learn-replay` exercises a live-provider trace → pending recipe → deterministic replay (`bench/learn-replay-bench.md`). The opt-in router `--bench-t2` and speculative `open -g` measurements are in `bench/t2-bench.md` and `bench/preopen-bench.md`.
+
 ### Deterministic commands (no model needed)
 
 `help`, `about`, `scan <app>` (default Finder), `open <url>`, `recipe list`, `recipe <name>`, and `mode <keys|voice|recipe|agents>` run locally through the sidecars or built-in content. These local commands and the T0 workflows above run first even when a planner is configured; unmatched text goes to the planner.
 
-### Optional workflow models (manifest only)
+### Optional workflow models
 
-`apps/alterc-desktop/assets/models.json` pins optional model revisions, licenses, dependencies and the SHA-256 of the router model files. The Blink multilingual router (`minishlab/blink-multilingual-64M-int8`, 64 MB int8 + 11.6 MB tokenizer, MIT) is catalog data only in this draft; its `model2vec-rs` runtime, Install UI and benchmark are still open. Voice downloads from `scripts/voice_worker.py` are pinned to fixed Hugging Face revisions and exact `uv` versions now. Nothing is downloaded on first launch.
+`apps/alterc-desktop/assets/models.json` pins optional model revisions, licenses, dependencies and SHA-256 for router model files. The Blink multilingual router (`minishlab/blink-multilingual-64M-int8`, 64 MB int8 + 11.6 MB tokenizer, MIT) has an opt-in local `model2vec-rs 0.6.1` runtime with explicit **Install / Remove router model** in Settings → Recipes before any lazy T1 routing; downloads check revision, size and SHA-256 before an atomic swap. The measured 17-case hard-paraphrase benchmark scored 8/17 with 0/5 false local (load 1731 ms, p50 1.31 ms, p95 4.49 ms), so T1 is opt-in and conservative; T0 needs no model. Voice downloads from `scripts/voice_worker.py` are pinned to fixed Hugging Face revisions and exact `uv` versions. Nothing is downloaded on first launch.
 
 ### Models: Ollama is opt-in, cloud providers need keys
 
@@ -126,7 +134,7 @@ In Permissions, **Grant Screen Recording** and **Grant Accessibility** call the 
 
 ### Agents & MCP
 
-`alterc-mcp` is a stdio JSON-RPC server at `AlterC.app/Contents/MacOS/alterc-mcp`. It refuses requests until **Enable MCP server** is turned on in Settings → Agents & MCP. Tools mirror the sidecar actions; `run_local_workflow` and the first attempt of `app_launch` go through the desktop `--t0` orchestrator (Workflow IR, policy allow-list, runner, verifier), while OCR/click/type/key tools keep using the sidecars. Bench/profile mode: `alterc-desktop --bench-docs [--run]` (temp reports only; safe Settings-pane allow-list). Settings shows a copyable `mcpServers` JSON snippet. No network port is opened.
+`alterc-mcp` is a stdio JSON-RPC server at `AlterC.app/Contents/MacOS/alterc-mcp`. It refuses requests until **Enable MCP server** is turned on in Settings → Agents & MCP. `run_local_workflow` and the first `app_launch` attempt call the desktop `--t0` orchestrator (Workflow IR, policy allow-list, runner, real verifiers). Sidecar tools (`scan_window`, `ax_windows`, `click_text`, `type_text`, `press_key`, `wait_text`, `open_url`, `app_launch` fallback) are wrapped in an `InputEnvelope` → one-step Workflow IR policy allow-list → deterministic runner via `McpBackend`; unknown tools are rejected and sidecar errors fail the step. Sidecar tools use `verify: [always]` because their exit status/output is the evidence, not a state verifier. Settings shows a copyable `mcpServers` JSON snippet; no network port is opened.
 
 ## macOS sidecars (from local-eyes 1.2.0)
 
@@ -144,7 +152,7 @@ In Permissions, **Grant Screen Recording** and **Grant Accessibility** call the 
 
 ## Limits
 
-- v0.2.7 is macOS arm64 only. Builds here are ad-hoc signed and not notarized because no Developer ID identity is installed; set `ALTERC_SIGN_IDENTITY` and `ALTERC_NOTARY_PROFILE` to use stable signing and notarization. Local speech models require `uv`; weights are never bundled.
+- v0.2.8 is macOS arm64 only. It is signed with the free local `AlterC Local Signing` certificate (trusted on this Mac; Keychain access persisted across two rebuilds) and is not Developer ID signed or notarized — Developer ID/notarization were explicitly deferred by the user on 2026-12-30, so first launch on another Mac may require right-click Open or allowing it in System Settings → Privacy & Security. `ALTERC_SIGN_IDENTITY`/`ALTERC_NOTARY_PROFILE` remain available for official Apple signing/notarization. Local speech models require `uv`; weights are never bundled.
 - The bundled app needs Screen Recording and Accessibility permissions granted to AlterC itself before `scan`/`click_text`/pointer pick work inside the bundle.
 - Autonomous mode performs real clicks and typing without confirmation; use it on a screen you are watching and keep Stop handy.
 - The planner needs tool-calling support on the chosen OpenAI-compatible/Anthropic model.

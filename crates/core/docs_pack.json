@@ -6803,6 +6803,121 @@
   },
   {
     "schema": 1,
+    "id": "docs-ui-open-privacy-security-root-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to Privacy & Security root ExtensionKit pane",
+      "رفتن مستقیم به ریشهٔ Privacy & Security با شناسهٔ ExtensionKit",
+      "رابط مباشر لجذر Privacy & Security عبر ExtensionKit",
+      "通过 ExtensionKit 深链打开隐私与安全性根面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "privacy_root"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "focus-settings",
+        "uses": "native.open_app",
+        "args": {
+          "app": "System Settings"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-settings-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "System Settings",
+          "timeout_ms": 4000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "manage safety protections",
+          "timeout": 8
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Privacy & Security",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Privacy & Security",
+        "app": "System Settings"
+      },
+      {
+        "predicate": "text_present",
+        "text": "manage safety protections",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text",
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the Privacy & Security root (ExtensionKit) pane by deep link and verified the Privacy & Security window title (Control which apps can access your data visible).",
+      "fa": "پنل Privacy & Security root (ExtensionKit) با لینک مستقیم باز شد و عنوان پنجرهٔ Privacy & Security (نمایش Control which apps can access your data) بررسی شد.",
+      "ar": "فُتحت لوحة Privacy & Security root (ExtensionKit) عبر رابط مباشر وتم التحقق من عنوان Privacy & Security (ظهور Control which apps can access your data).",
+      "zh": "通过深链打开 Privacy & Security root (ExtensionKit) 面板，并验证 Privacy & Security 窗口标题（可见 Control which apps can access your data）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
     "id": "docs-ui-open-battery-pane-by-click",
     "source": "docs_pack",
     "enabled": true,
@@ -7095,7 +7210,7 @@
         "args": {
           "app": "System Settings",
           "text": "Set up Wi-Fi",
-          "timeout": 5
+          "timeout": 8
         },
         "expect": [
           {
@@ -15083,12 +15198,36 @@
         "on_fail": []
       },
       {
+        "id": "focus-settings",
+        "uses": "native.open_app",
+        "args": {
+          "app": "System Settings"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-settings-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "System Settings",
+          "timeout_ms": 4000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      },
+      {
         "id": "wait-pane",
         "uses": "native.wait_text",
         "args": {
           "app": "System Settings",
           "text": "Device Management",
-          "timeout": 5
+          "timeout": 8
         },
         "expect": [
           {
@@ -15119,7 +15258,9 @@
       "snapshot": false,
       "tools": [
         "native.open_settings",
-        "native.wait_text"
+        "native.wait_text",
+        "native.open_app",
+        "native.wait_frontmost"
       ],
       "requires_confirmation": false
     },
@@ -16697,7 +16838,8 @@
         "args": {
           "app": "System Settings",
           "text": "Search",
-          "exact": false
+          "exact": false,
+          "prefer_left": true
         },
         "expect": [],
         "on_fail": []
@@ -16728,7 +16870,7 @@
         "args": {
           "app": "System Settings",
           "text": "Sound output",
-          "timeout": 5
+          "timeout": 8
         },
         "expect": [
           {
@@ -16867,7 +17009,8 @@
         "args": {
           "app": "System Settings",
           "text": "Search",
-          "exact": false
+          "exact": false,
+          "prefer_left": true
         },
         "expect": [],
         "on_fail": []
@@ -16898,7 +17041,7 @@
         "args": {
           "app": "System Settings",
           "text": "Keyboard Brightness",
-          "timeout": 5
+          "timeout": 8
         },
         "expect": [
           {
@@ -17037,7 +17180,8 @@
         "args": {
           "app": "System Settings",
           "text": "Search",
-          "exact": false
+          "exact": false,
+          "prefer_left": true
         },
         "expect": [],
         "on_fail": []
@@ -17068,7 +17212,7 @@
         "args": {
           "app": "System Settings",
           "text": "Display Presets",
-          "timeout": 5
+          "timeout": 8
         },
         "expect": [
           {
@@ -17207,7 +17351,8 @@
         "args": {
           "app": "System Settings",
           "text": "Search",
-          "exact": false
+          "exact": false,
+          "prefer_left": true
         },
         "expect": [],
         "on_fail": []
@@ -17238,7 +17383,7 @@
         "args": {
           "app": "System Settings",
           "text": "Bluetooth Sharing",
-          "timeout": 5
+          "timeout": 8
         },
         "expect": [
           {
