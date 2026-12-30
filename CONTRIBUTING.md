@@ -22,18 +22,7 @@ fixtures.
 
 ## Build and test
 
-```bash
-./scripts/install.sh
-cargo fmt --all -- --check
-cargo test --workspace
-cargo deny check advisories bans licenses sources
-cargo audit
-```
-
-CI runs the unit tests, formatting check, dependency checks, license bundle
-regeneration, and an ad-hoc bundle smoke test on an Apple silicon runner. GUI
-checks that need TCC permissions or downloaded models stay local; see
-`docs/RELEASING.md` and `docs/CHECKLIST-v0.2.md`.
+See [`DEVELOPMENT.md`](DEVELOPMENT.md) for requirements, build/test commands, the UI auditor, bundling, signing and CI/release workflows.
 
 ## Licensing of new dependencies or assets
 

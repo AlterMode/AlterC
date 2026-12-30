@@ -3,6 +3,7 @@ build/
 *.png
 *.jpg
 !docs/design/screenshots/*.png
+!docs/assets/screenshots/*.png
 
 # Rust / build outputs
 target/
