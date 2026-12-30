@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   test-macos-arm64:
-    runs-on: macos-15
+    runs-on: macos-26
     env:
       RUST_TOOLCHAIN: "1.97.0"
       CARGO_AUDIT_VERSION: "0.23.0"
