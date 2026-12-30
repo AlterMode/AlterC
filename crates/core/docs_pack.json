@@ -11519,5 +11519,1153 @@
     "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
     "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
     "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-voiceover-utility-frontmost",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open VoiceOver Utility and bring it to the front",
+      "باز کردن VoiceOver Utility و آوردن آن به پیشانی پنجره‌ها",
+      "فتح VoiceOver Utility وإحضاره إلى المقدمة",
+      "打开 VoiceOver Utility 并置于前台"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.VoiceOverUtility"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "VoiceOver Utility"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "VoiceOver Utility",
+          "timeout_ms": 5000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "VoiceOver Utility"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.VoiceOverUtility"
+      },
+      {
+        "predicate": "app_frontmost",
+        "app": "VoiceOver Utility"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [],
+      "timeout_ms": 15000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "VoiceOver Utility is running and frontmost (verified).",
+      "fa": "VoiceOver Utility در حال اجرا و در پیشانی پنجره‌هاست (بررسی شد).",
+      "ar": "VoiceOver Utility قيد التشغيل وفي المقدمة (تم التحقق).",
+      "zh": "VoiceOver Utility 正在运行并位于前台（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-bluetooth-file-exchange-frontmost",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Bluetooth File Exchange and bring it to the front",
+      "باز کردن Bluetooth File Exchange و آوردن آن به پیشانی پنجره‌ها",
+      "فتح Bluetooth File Exchange وإحضاره إلى المقدمة",
+      "打开 Bluetooth File Exchange 并置于前台"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.BluetoothFileExchange"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Bluetooth File Exchange"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Bluetooth File Exchange",
+          "timeout_ms": 5000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Bluetooth File Exchange"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.BluetoothFileExchange"
+      },
+      {
+        "predicate": "app_frontmost",
+        "app": "Bluetooth File Exchange"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [],
+      "timeout_ms": 15000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Bluetooth File Exchange is running and frontmost (verified).",
+      "fa": "Bluetooth File Exchange در حال اجرا و در پیشانی پنجره‌هاست (بررسی شد).",
+      "ar": "Bluetooth File Exchange قيد التشغيل وفي المقدمة (تم التحقق).",
+      "zh": "Bluetooth File Exchange 正在运行并位于前台（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-image-capture-frontmost",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Image Capture and bring it to the front",
+      "باز کردن Image Capture و آوردن آن به پیشانی پنجره‌ها",
+      "فتح Image Capture وإحضاره إلى المقدمة",
+      "打开 Image Capture 并置于前台"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.Image_Capture"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Image Capture"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Image Capture",
+          "timeout_ms": 5000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Image Capture"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.Image_Capture"
+      },
+      {
+        "predicate": "app_frontmost",
+        "app": "Image Capture"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [],
+      "timeout_ms": 15000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Image Capture is running and frontmost (verified).",
+      "fa": "Image Capture در حال اجرا و در پیشانی پنجره‌هاست (بررسی شد).",
+      "ar": "Image Capture قيد التشغيل وفي المقدمة (تم التحقق).",
+      "zh": "Image Capture 正在运行并位于前台（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-games-frontmost",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Games and bring it to the front",
+      "باز کردن Games و آوردن آن به پیشانی پنجره‌ها",
+      "فتح Games وإحضاره إلى المقدمة",
+      "打开 Games 并置于前台"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.games"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Games"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Games",
+          "timeout_ms": 5000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Games"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.games"
+      },
+      {
+        "predicate": "app_frontmost",
+        "app": "Games"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [],
+      "timeout_ms": 15000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Games is running and frontmost (verified).",
+      "fa": "Games در حال اجرا و در پیشانی پنجره‌هاست (بررسی شد).",
+      "ar": "Games قيد التشغيل وفي المقدمة (تم التحقق).",
+      "zh": "Games 正在运行并位于前台（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-notifications-settings-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to Notifications settings pane",
+      "رفتن مستقیم به پنل Notifications تنظیمات",
+      "رابط مباشر للوحة Notifications في الإعدادات",
+      "直接打开通知设置面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "notifications"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Notification Center",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Notifications",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Notifications",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the Notifications settings pane by deep link and verified the Notifications window title (Notification Center visible).",
+      "fa": "پنل Notifications تنظیمات با لینک مستقیم باز شد و عنوان پنجرهٔ Notifications (نمایش Notification Center) بررسی شد.",
+      "ar": "فُتحت لوحة Notifications بالإعدادات عبر رابط مباشر وتم التحقق من عنوان Notifications (ظهور Notification Center).",
+      "zh": "通过深链打开 Notifications 设置面板，并验证 Notifications 窗口标题（可见 Notification Center）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-focus-settings-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to Focus settings pane",
+      "رفتن مستقیم به پنل Focus تنظیمات",
+      "رابط مباشر للوحة Focus في الإعدادات",
+      "直接打开专注模式设置面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "focus"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Do Not Disturb",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Focus",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Focus",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the Focus settings pane by deep link and verified the Focus window title (Do Not Disturb visible).",
+      "fa": "پنل Focus تنظیمات با لینک مستقیم باز شد و عنوان پنجرهٔ Focus (نمایش Do Not Disturb) بررسی شد.",
+      "ar": "فُتحت لوحة Focus بالإعدادات عبر رابط مباشر وتم التحقق من عنوان Focus (ظهور Do Not Disturb).",
+      "zh": "通过深链打开 Focus 设置面板，并验证 Focus 窗口标题（可见 Do Not Disturb）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-spotlight-settings-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to Spotlight settings pane",
+      "رفتن مستقیم به پنل Spotlight تنظیمات",
+      "رابط مباشر للوحة Spotlight في الإعدادات",
+      "直接打开聚焦搜索设置面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "spotlight"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Spotlight helps you quickly find things",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Spotlight",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Spotlight",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the Spotlight settings pane by deep link and verified the Spotlight window title (Spotlight helps you quickly find things visible).",
+      "fa": "پنل Spotlight تنظیمات با لینک مستقیم باز شد و عنوان پنجرهٔ Spotlight (نمایش Spotlight helps you quickly find things) بررسی شد.",
+      "ar": "فُتحت لوحة Spotlight بالإعدادات عبر رابط مباشر وتم التحقق من عنوان Spotlight (ظهور Spotlight helps you quickly find things).",
+      "zh": "通过深链打开 Spotlight 设置面板，并验证 Spotlight 窗口标题（可见 Spotlight helps you quickly find things）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-siri-settings-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to Siri settings pane",
+      "رفتن مستقیم به پنل Siri تنظیمات",
+      "رابط مباشر للوحة Siri في الإعدادات",
+      "直接打开 Siri 设置面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "siri"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Siri helps you get things done",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Siri",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Siri",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the Siri settings pane by deep link and verified the Siri window title (Siri helps you get things done visible).",
+      "fa": "پنل Siri تنظیمات با لینک مستقیم باز شد و عنوان پنجرهٔ Siri (نمایش Siri helps you get things done) بررسی شد.",
+      "ar": "فُتحت لوحة Siri بالإعدادات عبر رابط مباشر وتم التحقق من عنوان Siri (ظهور Siri helps you get things done).",
+      "zh": "通过深链打开 Siri 设置面板，并验证 Siri 窗口标题（可见 Siri helps you get things done）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-screen-time-settings-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to Screen Time settings pane",
+      "رفتن مستقیم به پنل Screen Time تنظیمات",
+      "رابط مباشر للوحة Screen Time في الإعدادات",
+      "直接打开屏幕使用时间设置面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "screen_time"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Get insights about your screen time",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Screen Time",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Screen Time",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the Screen Time settings pane by deep link and verified the Screen Time window title (Get insights about your screen time visible).",
+      "fa": "پنل Screen Time تنظیمات با لینک مستقیم باز شد و عنوان پنجرهٔ Screen Time (نمایش Get insights about your screen time) بررسی شد.",
+      "ar": "فُتحت لوحة Screen Time بالإعدادات عبر رابط مباشر وتم التحقق من عنوان Screen Time (ظهور Get insights about your screen time).",
+      "zh": "通过深链打开 Screen Time 设置面板，并验证 Screen Time 窗口标题（可见 Get insights about your screen time）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-lock-screen-settings-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to Lock Screen settings pane",
+      "رفتن مستقیم به پنل Lock Screen تنظیمات",
+      "رابط مباشر للوحة Lock Screen في الإعدادات",
+      "直接打开锁定屏幕设置面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "lock_screen"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Turn display off on battery when inactive",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Lock Screen",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Lock Screen",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the Lock Screen settings pane by deep link and verified the Lock Screen window title (Turn display off on battery when inactive visible).",
+      "fa": "پنل Lock Screen تنظیمات با لینک مستقیم باز شد و عنوان پنجرهٔ Lock Screen (نمایش Turn display off on battery when inactive) بررسی شد.",
+      "ar": "فُتحت لوحة Lock Screen بالإعدادات عبر رابط مباشر وتم التحقق من عنوان Lock Screen (ظهور Turn display off on battery when inactive).",
+      "zh": "通过深链打开 Lock Screen 设置面板，并验证 Lock Screen 窗口标题（可见 Turn display off on battery when inactive）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-desktop-dock-settings-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to Desktop & Dock settings pane",
+      "رفتن مستقیم به پنل Desktop & Dock تنظیمات",
+      "رابط مباشر للوحة Desktop & Dock في الإعدادات",
+      "直接打开桌面与程序坞设置面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "desktop_dock"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Magnification",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Desktop & Dock",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Desktop & Dock",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the Desktop & Dock settings pane by deep link and verified the Desktop & Dock window title (Magnification visible).",
+      "fa": "پنل Desktop & Dock تنظیمات با لینک مستقیم باز شد و عنوان پنجرهٔ Desktop & Dock (نمایش Magnification) بررسی شد.",
+      "ar": "فُتحت لوحة Desktop & Dock بالإعدادات عبر رابط مباشر وتم التحقق من عنوان Desktop & Dock (ظهور Magnification).",
+      "zh": "通过深链打开 Desktop & Dock 设置面板，并验证 Desktop & Dock 窗口标题（可见 Magnification）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-login-items-settings-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to Login Items settings pane",
+      "رفتن مستقیم به پنل Login Items تنظیمات",
+      "رابط مباشر للوحة Login Items في الإعدادات",
+      "直接打开登录项设置面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "login_items"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Open at Login",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Login Items",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Login Items",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the Login Items settings pane by deep link and verified the Login Items window title (Open at Login visible).",
+      "fa": "پنل Login Items تنظیمات با لینک مستقیم باز شد و عنوان پنجرهٔ Login Items (نمایش Open at Login) بررسی شد.",
+      "ar": "فُتحت لوحة Login Items بالإعدادات عبر رابط مباشر وتم التحقق من عنوان Login Items (ظهور Open at Login).",
+      "zh": "通过深链打开 Login Items 设置面板，并验证 Login Items 窗口标题（可见 Open at Login）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-accessibility-settings-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to Accessibility settings pane",
+      "رفتن مستقیم به پنل Accessibility تنظیمات",
+      "رابط مباشر للوحة Accessibility في الإعدادات",
+      "直接打开辅助功能设置面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "accessibility_settings"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "VoiceOver",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Accessibility",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Accessibility",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the Accessibility settings pane by deep link and verified the Accessibility window title (VoiceOver visible).",
+      "fa": "پنل Accessibility تنظیمات با لینک مستقیم باز شد و عنوان پنجرهٔ Accessibility (نمایش VoiceOver) بررسی شد.",
+      "ar": "فُتحت لوحة Accessibility بالإعدادات عبر رابط مباشر وتم التحقق من عنوان Accessibility (ظهور VoiceOver).",
+      "zh": "通过深链打开 Accessibility 设置面板，并验证 Accessibility 窗口标题（可见 VoiceOver）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-general-settings-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to General settings pane",
+      "رفتن مستقیم به پنل General تنظیمات",
+      "رابط مباشر للوحة General في الإعدادات",
+      "直接打开通用设置面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "general"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Manage your overall setup and preferences",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "text_present",
+            "text": "Manage your overall setup",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "text_present",
+        "text": "Manage your overall setup",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the General settings pane by deep link and verified the General setup description text.",
+      "fa": "پنل General تنظیمات با لینک مستقیم باز شد و متن توضیح تنظیمات کلی بررسی شد.",
+      "ar": "فُتحت لوحة General عبر رابط مباشر وتم التحقق من نص وصف الإعدادات العامة.",
+      "zh": "通过深链打开 General 设置面板，并验证通用设置说明文字。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
   }
 ]

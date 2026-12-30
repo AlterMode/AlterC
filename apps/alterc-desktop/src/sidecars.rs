@@ -347,6 +347,34 @@ pub fn open_settings_pane(pane: &str) -> Result<(), String> {
         "displays" | "display" => {
             open_url("x-apple.systempreferences:com.apple.Displays-Settings.extension")
         }
+        // macOS 13+ ExtensionKit pane identifiers (verified titles/text in Docs Pack tasks).
+        "notifications" => {
+            open_url("x-apple.systempreferences:com.apple.Notifications-Settings.extension")
+        }
+        "focus" => open_url("x-apple.systempreferences:com.apple.Focus-Settings.extension"),
+        "spotlight" => open_url("x-apple.systempreferences:com.apple.Spotlight-Settings.extension"),
+        "siri" => open_url("x-apple.systempreferences:com.apple.Siri-Settings.extension"),
+        "screen_time" => {
+            open_url("x-apple.systempreferences:com.apple.Screen-Time-Settings.extension")
+        }
+        "lock_screen" => {
+            open_url("x-apple.systempreferences:com.apple.Lock-Screen-Settings.extension")
+        }
+        "desktop_dock" => {
+            open_url("x-apple.systempreferences:com.apple.Desktop-Settings.extension")
+        }
+        "general" => {
+            open_url("x-apple.systempreferences:com.apple.systempreferences.GeneralSettings")
+        }
+        "login_items" => {
+            open_url("x-apple.systempreferences:com.apple.LoginItems-Settings.extension")
+        }
+        "accessibility_settings" => {
+            open_url("x-apple.systempreferences:com.apple.Accessibility-Settings.extension")
+        }
+        "users_groups" => {
+            open_url("x-apple.systempreferences:com.apple.Users-Groups-Settings.extension")
+        }
         other => Err(format!(
             "Unknown settings pane `{other}`. Use appearance, privacy, microphone, accessibility, speech, network, sound, keyboard or displays."
         )),
