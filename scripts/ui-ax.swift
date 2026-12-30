@@ -1,8 +1,8 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // ui-ax — small native accessibility helper for AlterC sidecars (macOS).
 // AlterC sidecars — Copyright (c) 2026 Morteza Bahmani (@mortezabahmani)
 // https://github.com/AlterMode/alterc
-// License: AlterC Restricted Commercial License 1.0 (ACRCL-1.0, see LICENSE).
-// Attribution and link are required for any use; commercial use is reserved to the Licensor.
+// License: AGPL-3.0-or-later (see LICENSE).
 //
 // Native apps with a rich accessibility tree (Finder, System Settings,
 // Utterfinch, etc.) should use this layer first. It works even when an app's

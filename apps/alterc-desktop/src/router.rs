@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Optional T1 recipe router: static model2vec embeddings for trigger/query
 //! similarity. Never bundled, only loaded after an explicit Install from
 //! Settings → Recipes. T0 keeps working when this model or runtime is absent.
@@ -68,7 +69,13 @@ async fn download_file(client: &reqwest::Client, name: &str, dest: &Path) -> Res
     let url = format!("https://huggingface.co/{REPO}/resolve/{REVISION}/{name}");
     let response = client
         .get(&url)
-        .header("User-Agent", "AlterC/0.2.8 optional-model-install")
+        .header(
+            "User-Agent",
+            format!(
+                "AlterC/{} optional-model-install",
+                env!("CARGO_PKG_VERSION")
+            ),
+        )
         .send()
         .await
         .map_err(|err| format!("Download failed for {name}: {err}"))?;

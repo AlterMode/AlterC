@@ -4,7 +4,6 @@ version.workspace = true
 edition.workspace = true
 authors.workspace = true
 repository.workspace = true
-license-file.workspace = true
 publish = false
 description = "OpenAI-compatible and Anthropic Messages client with tool calling for AlterC."
 

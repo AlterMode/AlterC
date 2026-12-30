@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Local learned-recipe compiler. Successful T2 traces can become a pending
 //! learned workflow; nothing is enabled or uploaded without explicit user
 //! confirmation in Settings → Recipes. Secrets are redacted first.

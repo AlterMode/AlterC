@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Dedicated Docs-Pack bench/profile mode and the headless `--t0` entry used
 //! by MCP. Bench runs never touch the user's config, history or recipes
 //! directory: reports go to a temp directory and are removed by the caller.

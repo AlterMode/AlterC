@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Local-first orchestration: every prompt is checked against T0 workflows
 //! before the optional provider is considered. T0 never reads Keychain and
 //! never calls the network.

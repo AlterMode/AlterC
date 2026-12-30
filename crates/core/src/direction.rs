@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Text direction and composer growth helpers.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

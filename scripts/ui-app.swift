@@ -1,8 +1,8 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // ui-app — small app lifecycle helper for AlterC sidecars (macOS).
 // AlterC sidecars — Copyright (c) 2026 Morteza Bahmani (@mortezabahmani)
 // https://github.com/AlterMode/alterc
-// License: AlterC Restricted Commercial License 1.0 (ACRCL-1.0, see LICENSE).
-// Attribution and link are required for any use; commercial use is reserved to the Licensor.
+// License: AGPL-3.0-or-later (see LICENSE).
 //
 // launch/quit/activate an app and wait until it is ready (process, AX, window)
 // without fixed sleeps. No daemon.

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Publish the current version's DMG + ZIP as a GitHub Release.
 #
 # Usage:

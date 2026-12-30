@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Separate AlterC Settings window (launched dynamically from the gear button).
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -4523,34 +4524,91 @@ fn about_section(p: Palette, lang: Lang) -> Rect {
             lang,
         ))
         .into_element();
-    let mut links = rect()
-        .horizontal()
+    let links = rect()
         .width(Size::fill())
-        .content(Content::Flex)
-        .main_align(Alignment::Start)
-        .spacing(8.);
-    let buttons = vec![
-        action_button("altermode.xyz", false, p, |_| {
-            let _ = sidecars::open_url("https://altermode.xyz");
-        }),
-        action_button("GitHub", false, p, |_| {
-            let _ = sidecars::open_url("https://github.com/AlterMode");
-        }),
-        action_button("mortezaa.com", false, p, |_| {
-            let _ = sidecars::open_url("https://mortezaa.com");
-        }),
-    ];
-    if rtl {
-        links = links.main_align(Alignment::End);
-        for button in buttons.into_iter().rev() {
-            links = links.child(button);
-        }
-    } else {
-        for button in buttons {
-            links = links.child(button);
-        }
-    }
-
+        .spacing(6.)
+        .child(
+            rect()
+                .horizontal()
+                .width(Size::fill())
+                .content(Content::Flex)
+                .spacing(8.)
+                .children([
+                    action_button(
+                        tr(lang, "Website", "وبگاه", "الموقع", "网站"),
+                        false,
+                        p,
+                        |_| {
+                            let _ = sidecars::open_url("https://altermode.xyz");
+                        },
+                    ),
+                    action_button(
+                        tr(lang, "Release", "انتشار", "الإصدار", "版本发布"),
+                        false,
+                        p,
+                        |_| {
+                            let _ = sidecars::open_url(
+                                "https://github.com/AlterMode/alterc/releases/tag/v1.0.0",
+                            );
+                        },
+                    ),
+                    action_button(
+                        tr(lang, "Changelog", "تغییرات", "سجل التغييرات", "更新日志"),
+                        false,
+                        p,
+                        |_| {
+                            let _ = sidecars::open_url(
+                                "https://github.com/AlterMode/alterc/blob/main/docs/RELEASE-v1.0.0.md",
+                            );
+                        },
+                    ),
+                ]),
+        )
+        .child(
+            rect()
+                .horizontal()
+                .width(Size::fill())
+                .content(Content::Flex)
+                .spacing(8.)
+                .children([
+                    action_button(
+                        tr(lang, "Licenses", "لایسنس‌ها", "التراخيص", "许可证"),
+                        false,
+                        p,
+                        |_| {
+                            let _ = sidecars::open_url(
+                                "https://github.com/AlterMode/alterc/blob/main/LICENSE",
+                            );
+                        },
+                    ),
+                    action_button(
+                        tr(
+                            lang,
+                            "Third-party notices",
+                            "اعلامیه‌های شخص ثالث",
+                            "إشعارات الأطراف الثالثة",
+                            "第三方声明",
+                        ),
+                        false,
+                        p,
+                        |_| {
+                            let _ = sidecars::open_url(
+                                "https://github.com/AlterMode/alterc/blob/main/THIRD_PARTY_NOTICES.md",
+                            );
+                        },
+                    ),
+                    action_button(
+                        tr(lang, "Source", "منبع", "المصدر", "源码"),
+                        false,
+                        p,
+                        |_| {
+                            let _ = sidecars::open_url(
+                                "https://github.com/AlterMode/alterc/tree/v1.0.0",
+                            );
+                        },
+                    ),
+                ]),
+        );
     rect()
         .spacing(14.)
         .child(section_header(
@@ -4583,10 +4641,10 @@ fn about_section(p: Palette, lang: Lang) -> Rect {
                 .child(card_note(
                     tr(
                         lang,
-                        "Private preview for macOS (Apple silicon). Built with Rust + Freya 0.5, Swift sidecars, and Apple Vision/CoreML on-device helpers. Vazirmatn and Instrument Sans are bundled under the SIL Open Font License.",
-                        "پیش‌نمایش خصوصی برای macOS (Apple silicon). ساخته‌شده با Rust + Freya 0.5، هلپرهای Swift و Apple Vision/CoreML روی دستگاه. فونت‌های Vazirmatn و Instrument Sans با لایسنس SIL OFL همراه برنامه‌اند.",
-                        "معاينة خاصة لـ macOS (Apple silicon). مبني بـ Rust + Freya 0.5 وأدوات Swift وApple Vision/CoreML على الجهاز. خطوط Vazirmatn و Instrument Sans مضمّنة تحت SIL OFL.",
-                        "macOS（Apple silicon）私有预览版。使用 Rust + Freya 0.5、Swift 辅助程序以及 Apple Vision/CoreML 本机能力。内置 Vazirmatn 与 Instrument Sans（SIL OFL）。",
+                        "A local-first macOS command layer. Press a shortcut, type, or speak; AlterC turns it into verified actions on your Mac. Free software under AGPL-3.0-or-later.",
+                        "یک لایهٔ فرمان محلی‌محور برای macOS. شورتکات را بزن، تایپ کن یا حرف بزن؛ AlterC آن را به کارهای تأییدشده روی مک تو تبدیل می‌کند. نرم‌افزار آزاد تحت AGPL-3.0-or-later.",
+                        "طبقة أوامر محلية أولًا لنظام macOS. اضغط اختصارًا أو اكتب أو تحدّث؛ يحوّل AlterC ذلك إلى إجراءات موثّقة على جهازك. برنامج حر تحت AGPL-3.0-or-later.",
+                        "本地优先的 macOS 指令层。按快捷键、输入或说话，AlterC 会把它变成 Mac 上经过验证的操作。基于 AGPL-3.0-or-later 的自由软件。",
                     ),
                     p,
                     lang,
@@ -4594,10 +4652,10 @@ fn about_section(p: Palette, lang: Lang) -> Rect {
                 .child(card_note(
                     tr(
                         lang,
-                        "License: AlterC Restricted Commercial License 1.0 (ACRCL-1.0), interim; TinyASR's GPL code/weights are not bundled or linked. No model weights are bundled; API keys stay in macOS Keychain. Speech models (Shenava, Whisper, Nemotron Farsi, tiny-ava) download only from Settings → Voice and can be removed there. Ollama is optional and off by default; see docs/LICENSING.md.",
-                        "لایسنس: AlterC Restricted Commercial License 1.0 (ACRCL-1.0) به‌صورت موقت؛ کد/وزن‌های GPL مربوط به TinyASR همراه یا لینک نمی‌شوند. هیچ وزن مدلی همراه برنامه نیست و کلیدها در Keychain مک می‌مانند. مدل‌های گفتار (Shenava، Whisper، Nemotron Farsi، tiny-ava) فقط از تنظیمات → صدا دانلود و از همان‌جا حذف می‌شوند. Ollama اختیاری و پیش‌فرض خاموش است؛ docs/LICENSING.md را ببین.",
-                        "الرخصة: AlterC Restricted Commercial License 1.0 (ACRCL-1.0) مؤقتًا؛ لا تُضمَّن أو تُربط أكواد/أوزان TinyASR الخاضعة لـ GPL. لا تُضمَّن أي أوزان نماذج؛ المفاتيح في Keychain. تُنزَّل نماذج الكلام (Shenava وWhisper وNemotron Farsi وtiny-ava) فقط من الإعدادات ← الصوت ويمكن حذفها هناك. Ollama اختياري ومتوقف افتراضيًا؛ انظر docs/LICENSING.md.",
-                        "许可证：AlterC Restricted Commercial License 1.0（ACRCL-1.0，临时）；不内置也不链接 TinyASR 的 GPL 代码/权重。不内置任何模型权重，密钥只存于 macOS Keychain。语音模型（Shenava、Whisper、Nemotron Farsi、tiny-ava）只从设置 → 语音下载，也可在那里移除。Ollama 为可选项，默认关闭；详见 docs/LICENSING.md。",
+                        "Copyright (c) 2026 Morteza Bahmani (@mortezabahmani), AlterMode. First public release 1.0.0. No model weights are bundled; speech models download only from Settings → Voice and can be removed there. API keys stay in macOS Keychain.",
+                        "حق نشر ۲۰۲۶ Morteza Bahmani (@mortezabahmani)، AlterMode. اولین انتشار عمومی 1.0.0. هیچ وزن مدلی همراه برنامه نیست؛ مدل‌های گفتار فقط از تنظیمات → صدا دانلود و از همان‌جا حذف می‌شوند. کلیدهای API در Keychain مک می‌مانند.",
+                        "حقوق النشر 2026 Morteza Bahmani (@mortezabahmani)، AlterMode. أول إصدار عام 1.0.0. لا تُضمَّن أي أوزان نماذج؛ نماذج الكلام تُنزَّل فقط من الإعدادات ← الصوت ويمكن حذفها هناك. مفاتيح API تبقى في Keychain.",
+                        "版权所有 (c) 2026 Morteza Bahmani (@mortezabahmani)，AlterMode。首个公开版本 1.0.0。不内置任何模型权重；语音模型只从设置 → 语音下载，并可在那里移除。API 密钥保存在 macOS Keychain。",
                     ),
                     p,
                     lang,

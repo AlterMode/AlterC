@@ -1,0 +1,11 @@
+AlterC
+Copyright (c) 2026 Morteza Bahmani (@mortezabahmani), AlterMode
+https://github.com/AlterMode/alterc
+
+First-party code and documentation in this repository are licensed under the
+GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later). See
+LICENSE for the full license text.
+
+Third-party materials remain under their own licenses; see
+THIRD_PARTY_NOTICES.md and docs/THIRD_PARTY_LICENSES.md. Model weights are not
+bundled with the app and are downloaded only after an explicit Install action.

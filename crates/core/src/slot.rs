@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Text normalization and deterministic slot parsing (no model, no OS).
 
 /// Normalize Persian/Arabic variants, digits, ZWNJ, harakat, tatweel and Latin

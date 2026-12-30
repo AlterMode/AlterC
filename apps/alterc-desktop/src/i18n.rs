@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Interface language, typography selection, and the rotating composer prompts.
 
 use std::process::Command;

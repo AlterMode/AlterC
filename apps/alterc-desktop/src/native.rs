@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Native macOS actions and state readers used by the deterministic workflow
 //! backend. No AppleScript is run for verification except the existing
 //! appearance setter; reads use lsappinfo/pgrep/mdfind/defaults.

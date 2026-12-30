@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Thin macOS platform layer: bundled Swift sidecars, `alterc-system`, and
 //! small `/usr/bin/open` helpers.
 //!

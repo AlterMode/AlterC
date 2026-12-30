@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Small hand-written SVG icon set (24x24 stroke icons) rendered by SvgViewer.
 
 use freya::prelude::*;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! The AlterC mark drawn as a live dial.
 //!
 //! Master grid 64 × 64, centre (32, 32): open ring r = 21 stroke 4.2 with

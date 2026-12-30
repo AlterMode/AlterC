@@ -182,7 +182,7 @@ dependencies = [
 
 [[package]]
 name = "alterc-core"
-version = "0.2.8"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -190,7 +190,7 @@ dependencies = [
 
 [[package]]
 name = "alterc-desktop"
-version = "0.2.8"
+version = "1.0.0"
 dependencies = [
  "alterc-core",
  "alterc-llm",
@@ -204,12 +204,13 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "tinyasr",
  "tokio",
 ]
 
 [[package]]
 name = "alterc-llm"
-version = "0.2.8"
+version = "1.0.0"
 dependencies = [
  "alterc-core",
  "reqwest",
@@ -4575,6 +4576,10 @@ dependencies = [
  "pkg-config",
  "tracing",
 ]
+
+[[package]]
+name = "tinyasr"
+version = "0.1.0"
 
 [[package]]
 name = "tinystr"

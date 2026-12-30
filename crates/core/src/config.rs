@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Persisted application settings. Secrets never live here; API keys are
 //! stored separately in the macOS Keychain.
 

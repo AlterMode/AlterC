@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Workflow IR: a deterministic, serializable contract between input/resolution
 //! and execution. Steps and predicates are enums, never free-form strings.
 

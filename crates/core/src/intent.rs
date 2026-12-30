@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! One input envelope for text, voice, pointer context, hotkeys and MCP.
 
 use std::collections::BTreeMap;

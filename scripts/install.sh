@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # AlterC sidecars installer for macOS (Apple silicon); originally local-eyes.
 # Copyright (c) 2026 Morteza Bahmani (@mortezabahmani)
 # https://github.com/AlterMode/alterc
-# License: ACRCL-1.0 (see LICENSE); attribution and link required; commercial use reserved.
+# License: AGPL-3.0-or-later (see LICENSE).
 # Installs ui-scan and ui-act into ~/.local/bin and the 5.2 MB Core ML model
 # into ~/.local/share/local-eyes (legacy path kept for upgrades). No daemon, no service files, no telemetry.
 set -euo pipefail

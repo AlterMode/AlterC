@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Minimal stdio MCP server for AlterC.
 //!
 //! Run by an MCP-capable agent harness as:

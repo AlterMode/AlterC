@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Create a self-signed code signing certificate for THIS Mac only.
 #
 # CN: AlterC Local Signing. The private key stays in the login keychain; nothing

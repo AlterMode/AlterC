@@ -2,89 +2,90 @@
 
 [English](README.md) | [فارسی](README.fa.md) | [简体中文](README.zh-CN.md)
 
-**AlterC** 是 [AlterMode](https://altermode.xyz) 的第一款产品：本地优先的桌面命令层，支持键盘、语音和自然语言规划，并可通过可选 MCP 服务器服务 agent harness。网站源码在私有仓库 [AlterMode/altermode.xyz](https://github.com/AlterMode/altermode.xyz)。
+[![CI](https://github.com/AlterMode/alterc/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/AlterMode/alterc/actions/workflows/ci.yml)
 
-AlterC 目前是 private preview。先支持 macOS，之后支持 Windows 和 Linux。
+**AlterC** 是 [AlterMode](https://altermode.xyz) 的第一款产品：一个本地优先的 macOS 指令层，支持键盘快捷键、语音和自然语言规划。按下快捷键、输入或说话，AlterC 会把它变成 Mac 上经过验证的操作。
 
-## 当前仓库内容（v0.2.8）
+- **首个公开版本：** [AlterC v1.0.0](https://github.com/AlterMode/alterc/releases/tag/v1.0.0)（macOS Apple silicon，`.dmg` 和 `.zip`）。
+- **许可证：** 基于 [AGPL-3.0-or-later](LICENSE) 的自由软件。仓库已公开，第一方代码与文档均采用 `AGPL-3.0-or-later`；详见 [`NOTICE`](NOTICE)、[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 和 [`docs/LICENSING.md`](docs/LICENSING.md)。
+- **本版本源码：** 标签 [`v1.0.0`](https://github.com/AlterMode/alterc/tree/v1.0.0) 以及发布资源 `AlterC-1.0.0-source.tar.gz`（包含构建脚本、vendor 补丁和许可证文本）。
 
-| 部分 | 状态 |
-|---|---|
-| `apps/alterc-desktop` | 基于 Freya 0.5.4 的 macOS 应用：单一墨色宿主（dock → 录音 → 飞行 puck → peek / 实时面板 / 报告）、18 tick 表盘、EN/FA/AR/ZH 界面、明暗 token Settings、可选 Ollama、本地语音模型、流式自主 agent、MCP 开关 |
-| `apps/alterc-desktop/swift/alterc_system.swift` | Swift 助手：权限状态、Apple Speech、录制 16 kHz WAV，并通过 stderr 输出 `--levels` 输入电平 |
-| `apps/alterc-desktop/src/bin/alterc-mcp.rs` | stdio MCP 服务器，在 Settings 开启前拒绝请求 |
-| `crates/core` | 配置、模式、命令解析、recipe、文本方向、摘要工具；16 个测试 |
-| `crates/llm` | 流式与非流式 OpenAI 兼容 Chat Completions / Anthropic Messages、工具调用、云端转录、Ollama 模型列表；9 个测试 |
-| `scripts/` — `ui-scan`、`ui-act`、`ui-ax`、`ui-app` | macOS sidecar v1.2.0：Apple Vision OCR、5.2 MB Core ML 检测器、脚本输入、AX、应用生命周期 |
-| `apps/alterc-desktop/assets/fonts`、`vendor/freya-*` | 内置 Vazirmatn 与 Instrument Sans（SIL OFL 1.1）；修补过的 Freya 0.5.4（RTL bidi 基础方向、物理键 Cmd/Ctrl 快捷键、编辑修复） |
-| `scripts/voice_worker.py` | 可选语音目录的内嵌 worker：Shenava Koochik、Whisper Large v3 Turbo、Whisper Small、Nemotron Farsi、آوا/tiny-ava；不内置权重 |
-| `docs/CHECKLIST-v0.2.md`、`docs/ROADMAP.md`、`docs/MODELS.md`、`docs/LICENSING.md` | 清单、路线图、模型说明、许可证建议 |
+网站 [altermode.xyz](https://altermode.xyz) 的源码、Docs & Wiki 和站点设计在本仓库之外单独维护。
 
-## 构建 macOS 应用
+## 仓库内容（1.0.0）
+
+- **macOS 桌面应用**（Freya 0.5.4）：常驻墨色“活表盘”宿主（dock → 录音 → puck → peek / live / report），四语言界面 EN/FA/AR/ZH 与完整 RTL，明暗主题 Settings，四步首次引导，全局快捷键，仅 TinyASR 的本地语音识别，可选 TTS 朗读，可选的 Ollama（默认关闭），BYOK/流式 agent 循环，确定性 T0 工作流运行时，243 个 Docs Pack 工作流，可选 MCP 服务器。
+- **`scripts/`**：macOS sidecar（`ui-scan`、`ui-act`、`ui-ax`、`ui-app`）、`install.sh` 以及仅负责可选 TTS（آوا/tiny-ava）的 `voice_worker.py`，固定所有下载和 `uv` 依赖版本。
+- **`crates/core`**：配置与 onboarding 状态、Workflow IR、确定性 runner、策略、学习到的配方、Docs Pack、TinyASR 目录清单与解析器。
+- **`crates/llm`**：OpenAI 兼容和 Anthropic 客户端、工具调用、流式响应与 token/TTFT 计量。
+- **`vendor/tinyasr`**：Apache-2.0 的 TinyASR 0.1.0，固定在上游提交 `c2e03f26`。
+- **`docs/design/`**：身份、token、状态和截图的唯一事实来源。
+- **`.github/workflows/`**：macOS arm64 CI 与标签发布工作流（生成源码包、许可证包、SBOM 和构建证明）。
+
+## 构建与发布
+
+需要 Apple silicon、Xcode Command Line Tools、Rust、ImageMagick（`magick`）和 sidecar。
 
 ```bash
 ./scripts/install.sh
-
 cargo test --workspace
 cargo run -p alterc-desktop --bin alterc-desktop
-
-# 生成 dist/AlterC.app、zip 和 dmg
 apps/alterc-desktop/scripts/bundle_macos.sh
 open dist/AlterC.app
-
-# 将 DMG + ZIP 发布为 GitHub Release
-apps/alterc-desktop/scripts/release_github.sh
 ```
 
-`bundle_macos.sh` 会编译 Rust/Swift 二进制、复制 sidecar 与检测器、生成图标和 `Info.plist`，并生成 `dist/AlterC-<version>-macos-arm64.zip` 与 `.dmg`。签名优先级：`ALTERC_SIGN_IDENTITY` → Developer ID Application → Apple Development → ad-hoc。设置 `ALTERC_NOTARY_PROFILE`（`xcrun notarytool store-credentials` 配置的 profile）后会提交 notarize、staple 并校验。当前构建机没有 Developer ID identity，所以发布产物仍是 ad-hoc 签名；每次 ad-hoc 重建都会改变 CDHash，需要重新授予 Screen Recording / Accessibility。
+`bundle_macos.sh` 在 `dist/` 生成 `AlterC-<version>-macos-arm64.zip` 和 `.dmg`。CI 构建为 **ad-hoc 签名、未 notarize**；Developer ID 与 Apple notarization 暂时推迟。首次在另一台 Mac 上打开时，Gatekeeper 可能拦截：在系统设置 → 隐私与安全性点击 **Open Anyway**，或右键 `AlterC.app` 选择 **Open**。之后配置 `ALTERC_SIGN_IDENTITY` 和 `ALTERC_NOTARY_PROFILE` 即可启用正式签名/公证，无需改构建流程。本机的 `AlterC Local Signing` 证书只用于构建机，不进入 CI，也不随发布分发。
 
-## 使用 v0.2.7
+- `.github/workflows/ci.yml` 在 push 到 `main`、PR 和手动 dispatch 时运行：版本/toolchain 检查、`cargo test --workspace --locked`、`cargo fmt --check`、`cargo audit`、`cargo deny`、重新生成许可证包、ad-hoc 构建、检查 `Contents/Resources` 不含 `.tzf.gz`/`.bin.gz`/`.onnx.gz`，并上传 smoke artifact。
+- `.github/workflows/release.yml` 在 `v*` 标签（首个为 `v1.0.0`）或手动输入标签时运行：校验标签与 `Cargo.toml`/`Cargo.lock` 一致，发布 ZIP、DMG、`SHA256SUMS-1.0.0.txt`、`AlterC-1.0.0-source.tar.gz`、第三方许可证包、CycloneDX SBOM 和构建证明。所有 action 固定到 commit SHA，权限最小化，PR 不接触 secrets。
 
-### 宿主
+AlterC 采用 AGPL-3.0-or-later：每个二进制版本都附带同一标签的对应源码包（`AlterC-1.0.0-source.tar.gz`）和源码链接。分发修改版时必须保持相同许可证、保留声明并提供源码。
 
-- 浮动宿主始终是墨色（`#0C1415`），明暗主题一致。初始为 420 × 56 的 dock，位于鼠标所在显示器顶部居中、工作区下方 12 px。标志是拖动把手；点击打开 **Pick Region** 与 **Settings** 菜单。
-- dock 只有三个常驻元素：标志、输入框、36 px 圆形动作按钮（空为麦克风、有文字为发送、录音中为取消）。输入第一个字符后 dock 在 180 ms 内从 420 展宽到 560 px（仅一次）。输入框逐行增高至 7 行，之后内部滚动，上下 12 px 边缘渐隐，不显示滚动条。
-- 空白提示每 4200 ms 无动画轮换，只在 dock 聚焦且空闲时运行；System 模式轮流显示波斯语、英语、阿拉伯语、中文，固定语言只显示该语言。Enter 发送，Shift+Enter 换行；输入法组合期间的按键归输入法处理。
-- 字体：波斯语/阿拉伯语用 Vazirmatn，拉丁用 Instrument Sans，CJK 用系统字体。文本方向取首个强字符，布局方向取界面语言；布局和 Settings 行会镜像，表盘本身从不镜像。
-- **录音：** 点击麦克风后 dock 变为录音器。28 px 标志的指针跟随真实输入电平（`90 + (level × 2 − 1) × 50`），五根 2 px 信号条使用 60 ms 平滑采样，计时器为表格数字 `m:ss`。Swift 助手带 `--levels` 每 33 ms 向 stderr 写一行 `LV <0..1>`；读不到电平时五根条固定 4 px、指针固定 90°。方块按钮或 Esc 取消；停顿或静音结束后显示 **Transcribing…** 与 1.4 s 指针旋转。转写只填入输入框，不会自动发送。
-- **任务：** 发送后 dock 在 180 ms 内收拢为标志，再以 320 ms 弹簧飞到已保存的 `mini.position` 或所选角落，成为 48 px puck。puck 显示 18 步表盘：首个 `Step` 前刻度为空、指针旋转；之后前 `k` 个刻度变为信号色，指针停在刻度 `k`。拖动 puck 会保存并限制在工作区内。
-- **Peek、实时面板与报告：** 悬停 120 ms 或按住 250 ms 打开 280 px peek，显示最新 `Progress` 与 meta（`m:ss`，有真实步骤后为 `Step k of 18 · m:ss`）。工作时点击 puck 或 peek 文本打开 420 px 实时面板；关闭回到 puck 且任务继续，Stop 走现有取消路径。成功时圆环填充、指针以 7% 过冲落到 45°，160 ms 后自动打开报告且不抢焦点。Stopped 与 Failed 各有自己的指针/圆环状态和报告正文。报告只显示最终答案；关闭后回到最终 puck，点击重新打开，悬停显示 Done/Stopped/error。报告打开时双击最终 puck，或在最终 puck 上按 Esc，会回到 dock。
-- 本地工作流即使已配置云端密钥也会先于 provider 执行：`open appearance settings`、`dark mode`、`light mode`、设置面板 deep link 和 `open <已安装应用>` 由确定性 Runner 与真实 verifier（应用 running/frontmost、读取 appearance）检查，不折叠/不飞行，也不读取 Keychain，并在 dock 上方打开已验证报告；验证失败时显示真实错误而不是成功模板。其余文本仍交给 planner；未完成阶段见 `docs/ROADMAP.md`。
-- 失败时报告显示真实错误与权限提示。中间说明、planner 步骤和工具输出只保存在 Settings → 历史与日志 的 **显示请求日志** 后面（默认关闭）。
+## 首次运行：四步引导
 
-### 本地命令与模型
+首次启动时，AlterC 会用与 Settings 相同的设计 token 打开四步引导窗口（四语言、完整 RTL、Reduce Motion、键盘导航）。在 `ALTERC_DATA_DIR` 或 `--bench*` 模式下不会运行；完成后不再自动打开。可在 Settings → General → **Run welcome again** 重新运行。选择与完成版本会原子保存，中途关闭会从保存的步骤继续。
 
-`help`、`about`、`scan <app>`、`open <url>`、`recipe list`、`recipe <name>`、`mode <...>` 不需要模型。配置 planner 后所有文本都交给 planner。
+1. **Welcome** — 简短产品介绍与四项能力：基于 TinyASR 的本机语音、Recipes/Workflow、OCR/AX 操作、可选 BYOK/MCP。
+2. **Voice** — 选择你会说的语言，默认界面语言 + 英语。本地语言名芯片显示每个选项大小和 kit + 语言包实时总大小；当共享包（如 `en-fa`）覆盖所选语言时会推荐它。kit（`tinylid`、`silero_vad`、`tinypar`）和语言包只在点击 **Download** 后下载：4 px 进度条显示真实字节/百分比（仅在未收到 content-length 时 indeterminate），安装前校验 SHA-256，原子安装，失败可 Retry，Cancel/关闭会清理 `.part` 暂存文件。也提供 **Skip for now**；之后点击麦克风会提示并提供从 Settings → Voice 安装。
+3. **Shortcut** — 录制全局快捷键。两个建议芯片是 ⌥C 和 ⌃⌥C，⌃⌥C 标为低风险，因为某些键盘布局下 ⌥C 会产生 `ç`/dead key。保留组合（⌘Space、⌃Space、⌥⌘Space、⌘Tab）会被拒绝或警告。快捷键按 keycode + modifiers 保存而非字符，因此在波斯语/阿拉伯语键盘下也能用。之后可在 Settings → General 修改或清除。
+4. **Done** — 展示选择摘要；点击 **Open AlterC** 保存 onboarding 版本、关闭窗口、显示主窗口并提示 `Welcome to AlterC — press ⌃⌥C or type a command.`。
 
-Settings → 模型 的第一行是 **Ollama (local)**，**默认关闭**：关闭时不会探测本机 Ollama，也不显示地址和端口。点击“启用”后才显示服务器地址（默认 `http://127.0.0.1:11434/v1`，可编辑）和 `/api/tags` 里的模型，用“使用”选定，无需 API key。关闭时也会清除活跃的 Ollama planner。
+## 使用
 
-云 provider 通过 Add 添加密钥：OpenAI、OpenRouter、OpenCode、CommandCode、Anthropic、Custom。密钥只存入 macOS Keychain（`xyz.altermode.alterc`，account `<provider>::<key-id>`），配置文件只保存标题、URL、模型和末四位提示。
+- **宿主与快捷键：** dock 宽 420 px（输入时 560 px）、高 56 px；标志菜单包含带裁剪图标的 **Capture text from screen…**（运行 `screencapture -i`、用 `ui-scan --image` OCR 并把最多 36 行作为 context chip 附到下一个提示）和 **Settings**。菜单使用 surface-2 背景、1 px 边框、36 px 行高、细分隔线，并支持 Up/Down/Enter/Esc。全局快捷键会唤起/聚焦宿主并发送 `source=hotkey` 的 `InputEnvelope`。
+- **听写：** 麦克风录制 16 kHz 单声道 WAV 并显示 `--levels` 音量；Rust worker 先运行 Silero VAD，再用 `tinylid` 从已安装语言包中识别语言，最后用 TinyASR 转录。文字只填入输入框，不自动发送。缺少 kit 或检测到的语言包时显示明确提示和 **Install TinyASR from Settings → Voice** 按钮，不自动下载，也不报原始 Keychain 错误。
+- **任务与报告：** 报告卡片的标题、按钮和唯一 X 跟随报告的主导语言与方向（波斯语 → RTL，X 在左；英语 → LTR，X 在右），而 dock、菜单、Settings 和方向性图标跟随 `ui_dir`。标志、指针、弧线和刻度永不镜像。URL、路径、掩码密钥、JSON 和日志始终 LTR 并做双向隔离。报告头部只有一个 32 × 32 的本地化 X，Esc 也可关闭；待确认状态底部只显示 **Confirm & run / Cancel**。
+- **Read final report aloud：** 位于 Settings → Voice → Speech output，默认关闭。开启且已安装 آوا/tiny-ava 时，仅成功的最终报告（`Finished`）通过本地 `afplay` 朗读；Stop/Failed 不出声。
+- **T0 优先：** 本地工作流和命令（`open appearance settings`、`dark mode`、`light mode`、`open privacy settings`、面板深链、打开/聚焦应用）在任何 provider 或 Keychain 读取之前执行，并用真实状态验证；验证失败显示真实错误，绝不显示成功模板。其他输入交给已配置的 BYOK planner（或启用的 Ollama）。
 
-自主循环最多 18 步，planner 回复流式到达。工具：`scan_window`、`ax_windows`、`app_launch`、`click_text`、`type_text`、`press_key`、`wait_text`、`open_url`、`open_settings`、`set_appearance`、`list_recipes`。网络/超时/HTTP 408/429/5xx 自动重试三次并退避；不支持 streaming 的 provider 自动回退 JSON；首次 UI 工具前预检 Screen Recording / Accessibility，缺失时直接返回明确的 Grant 说明；复用 scan 得到的 window id，缓存重复 scan，并并行执行同一轮中的只读工具。`set_appearance` 通过 System Events 切换浅色/深色，缺少 Automation 权限时给出明确错误并退回到系统设置面板。
+## Settings
 
-### 语音
+从标志菜单打开（单实例；先创建/显示 Settings 再隐藏 dock，启动失败会释放标记，已打开则聚焦）。窗口 880 × 620（最小 760 × 540），216 px 侧栏，内容列最大 640 px、内边距 32 px。八个分区按以下顺序：
 
-- Settings → 语音 以列表管理模型（Install / Use / Remove），不暴露端口或 URL，安装也不会自动切换当前选择；已安装但未选中的模型会显示 **使用** 按钮。
-- 语音转文字：Automatic、Apple Speech、Cloud，以及可下载的 **Whisper Large v3 Turbo**（约 464 MB，MIT，MLX 4-bit，支持波斯语、阿拉伯语、中文、英语等约 99 种语言；已用波斯语和英语音频验证）、**Shenava Koochik v1.0**（约 460 MB，Apache-2.0，波斯语）、**Whisper Small**（约 481 MB，MIT，修复了 `weights.npz` 下载 allow-list）、**Nemotron Farsi**（约 2.5 GB，Mehdi Allahyari；训练仓库 Apache-2.0，底层 NVIDIA 条款）。
-- 语音输出：**آوا / tiny-ava v2**（约 49 MB，代码 Apache-2.0，权重 CC BY 4.0），用 Use/ON 开启后完成任务时通过 `afplay` 本地朗读报告。
-- 口语语言选项：Auto、فارسی、English、العربية、中文。**Automatic** 优先选择最佳本地模型（多语言/自动用 Whisper Large v3 Turbo，波斯语界面用 Shenava，Whisper Small 作多语言后备），只有没有合适本地模型时才用 Apple Speech。旧版本即使装了 Shenava 也会把 auto 语音送给 Apple 的英语识别器，导致波斯语识别差。
-- 转写完全本地/云端按所选模型执行：写入 16 kHz WAV，用 `uv run` 运行内嵌 `voice_worker.py`，读取 JSON 输出。模型权重下载到 `~/Library/Application Support/AlterC/models/<id>`，Remove 会删除目录。
+`01 General`、`02 Models`、`03 Voice`、`04 Recipes`、`05 Permissions`、`06 Agents & MCP`、`07 History & logs`、`08 About`
 
-### Settings
+分隔线在 01、04、06 之后。文案和确认信息使用真实分区名（**Models/模型** 指 provider 列表，**Recipes/配方** 指工作流列表）。About 始终在最后，只链接真实存在的目标：Website、Release、Changelog、Licenses、Third-party notices、Source。
 
-从标志菜单打开（单实例，打开时隐藏宿主，关闭后恢复）。窗口 880 × 620（最小 760 × 540）：216 px 侧边栏，编号 01–08，在 01、03、05 后有线，内容列最大 640 px、内边距 32 px。八个分页：通用、模型、语音、权限、代理与 MCP、历史与日志、关于、配方。**配方（08）** 列出内置注册表和 `Application Support/AlterC/recipes` 中的 Workflow IR，可校验、确认已学习条目并移除用户文件；不上传任何内容。Settings 按 `config.theme` 使用明暗 token、32 px 控件与平面表格行，不用卡片、阴影或渐变；其余宿主保持墨色。切换分页会回到顶部。更改迷你角落会清除已保存的 puck 位置。**历史与日志** 保存请求、最终回复、PLAN、每步与工具耗时；**显示请求日志** 默认关闭。权限页的 Grant 按钮直接调用 macOS TCC API 并打开对应系统设置面板；状态在回到应用时刷新，Screen Recording 需要重启 AlterC。
+- **Models：** Ollama 默认关闭、关闭时不探测；云 provider 的密钥只存于 macOS Keychain（`xyz.altermode.alterc`），Add key 使用独立 560 × 560 窗口。
+- **Voice：** TinyASR kit 与语言包表，逐项 Install/Update/Remove 和 **Install missing language**；基于已安装语言的自动语言检测；独立的 **Speech output** 分区（**Read final report aloud** 默认关闭、选择 voice/model、Install/Remove）；可选的 **Remove legacy speech models** 仅在用户点击时清理旧模型目录。Whisper/Shenava/Nemotron 及 Apple/Cloud 转录已从代码、UI 和配置中移除。
+- **Recipes：** Workflow IR 列表（内置/用户/学习/文档包），Test 验证、确认学习项、删除用户文件、导出/导入脱敏本地 JSON；可选 T1 Blink 路由器仅在安装后加载。
+- **Permissions：** 圆点 + 文字状态 + Grant/Relaunch 按钮，应用回到前台时刷新。
+- **Agents & MCP：** 默认关闭，可复制的 `mcpServers` 片段，仅 stdio，无监听端口。
+- **History & logs：** `Save local history` 和 `Show request logs`（默认关闭）；日期和计数使用本地化格式与 ICU 复数，计时器和步骤读数保持拉丁数字和等宽；空状态给出下一步操作。
+- **About：** 版本 1.0.0、AGPL-3.0-or-later、无 preview 标签、上述链接。
 
-MCP 服务器 `alterc-mcp` 通过 stdio 运行；在 Settings → 代理与 MCP 打开前拒绝请求，不开放网络端口。
+## 无障碍与语言
 
-## 限制
+覆盖 EN/FA/AR/ZH、RTL/LTR、明/暗/系统主题、Reduce Motion、键盘操作、图标按钮本地化 aria-label、至少 32 px 点击区域（peek 的 Stop 按规范为 24 px）、不仅靠颜色区分状态，以及 100/125/150/200% 缩放，详见 `docs/design/STATES.md`。四语言字符串目录和术语表位于 `apps/alterc-desktop/src/catalog.rs`，统一 Models、Recipes、Agent、Planner、Provider 的译法，并测试任何语言缺少 key 时失败。
 
-- v0.2.7 仅支持 macOS arm64。当前产物是 ad-hoc 签名且未 notarize（构建机没有 Developer ID）。设置 `ALTERC_SIGN_IDENTITY` 与 `ALTERC_NOTARY_PROFILE` 即可使用稳定签名与 notarize。
-- 在 bundle 内使用 `scan`、`click_text`、选区前需要给 AlterC 授予 Screen Recording 与 Accessibility。
-- 自主模式会真实点击和输入且不逐步确认；请看着屏幕并随时按 Stop。
-- planner 模型必须支持 tool calling。
-- 不内置任何语音/TTS 权重。波斯语/阿拉伯语/中文/英语推荐下载 **Whisper Large v3 Turbo**（MIT，约 464 MB），波斯语轻量选择 **Shenava Koochik**（Apache-2.0）。Qwen3-ASR 0.6B（Apache-2.0）是强有力的候选，记录在 `docs/MODELS.md`，尚未接入目录。
-- TinyASR（GPL-3.0-or-later）未捆绑或链接；详见 `docs/LICENSING.md`。
+## 隐私与限制
+
+- 本地优先：无遥测、不上传、无自动更新端点。T0 无需 provider、Keychain 或网络即可工作。
+- API 密钥只保存在 macOS Keychain；配置文件只存标题、URL、模型和 4 字符提示。
+- 仓库和应用内不含任何模型权重。Rocuronium（5.2 MB）是 sidecar 附带的唯一权重；TinyASR、tiny-ava、可选路由器和未来 voice 只在用户明确点击 Install 后按固定 revision 与 SHA-256 下载。
+- v1.0.0 仅支持 macOS arm64。CI 构建为 ad-hoc 且未 notarize，首次启动需通过 Open Anyway 或右键 Open 放行。
+- 自动任务会真实点击和输入，请随时准备按 Stop。需要给 AlterC 授予屏幕录制和辅助功能权限，部分工作流还需要自动化权限。
 
 ## 许可证
 
-第一方代码和文档采用 **AlterC Restricted Commercial License 1.0（ACRCL-1.0，见 `LICENSE`）**：允许带署名的非商业使用、修改和分享，商业用途保留给 Morteza Bahmani（@mortezabahmani）。最终公开发布许可证（例如 FSL-1.1-MIT 或 MIT）仍未决定。第三方组件遵循各自许可证，详见 `THIRD_PARTY_NOTICES.md` 与 `docs/LICENSING.md`。
+AlterC — Copyright (c) 2026 Morteza Bahmani (@mortezabahmani), AlterMode。基于 **AGPL-3.0-or-later** 发布；1.0.0 没有双许可、open-core 版本或商业使用限制。第三方组件保留各自的宽松许可证，详见 `THIRD_PARTY_NOTICES.md` 与 `docs/LICENSING.md`。贡献采用 inbound = outbound 的 `AGPL-3.0-or-later` 与 DCO 签署（`CONTRIBUTING.md`）。安全问题见 `SECURITY.md`。

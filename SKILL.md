@@ -179,10 +179,8 @@ The first clickText opens the dropdown in the System Settings window; the second
 
 ## License and attribution
 
-First-party code and documentation in this repository are licensed under the AlterC Restricted Commercial License 1.0 (ACRCL-1.0, see `LICENSE`), the renamed continuation of LERCL-1.0. It is a source-available license, not an OSI-approved open source license.
+First-party code and documentation in this repository are licensed under the GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`, see `LICENSE`). Third-party components keep their own licenses; see `THIRD_PARTY_NOTICES.md` and `docs/LICENSING.md`.
 
-- Non-commercial use, modification and sharing are allowed with attribution.
-- Commercial use of the Software, in whole or in part, in any product, app or service is reserved to Morteza Bahmani (@mortezabahmani). Anyone else needs prior written permission and a separate commercial agreement.
-- Anyone who uses any part of the code in a project or codebase must credit **Morteza Bahmani (@mortezabahmani)** and link to **https://github.com/AlterMode/alterc** in the project README or documentation and in the copied/modified source files or a NOTICE/CREDITS file. Keep `LICENSE` intact and state changes.
-- Example notice: `Based on AlterC by Morteza Bahmani (@mortezabahmani) — https://github.com/AlterMode/alterc — used under ACRCL-1.0; commercial use requires permission.`
+- You may use, modify and redistribute the code under `AGPL-3.0-or-later`; derivative distributions must stay under the same license and include the corresponding source, `LICENSE`, `NOTICE` and notices.
 - The Rocuronium detector weights remain Apache-2.0 and are downloaded from Hugging Face by the installer. See `THIRD_PARTY_NOTICES.md`.
+- Brand names "AlterC" and "AlterMode" and the dial mark are not covered by the code license; see `docs/LICENSING.md`.

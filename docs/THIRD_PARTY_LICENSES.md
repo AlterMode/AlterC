@@ -5,7 +5,7 @@ This inventory covers every registry dependency; it is not a legal opinion and d
 
 - License text bundle: `docs/third-party-license-texts.tar.gz` (192030 bytes, 1046 files from 566 of 566 crates). Paths inside are `licenses/<crate>-<version>/<original name>`.
 - Crates whose published tarball contains no license file: 0 (listed in `docs/THIRD_PARTY_LICENSE_GAPS.md`). The archive includes upstream license texts from `apps/alterc-desktop/licenses-upstream/<owner>__<repo>/` for the rest; provenance is in its README.
-- Release scan on 2026-12-30 with `cargo-deny 0.22.3` and `deny.toml`: advisories, bans, licenses and sources all pass after zbus 5.19.2 / zvariant 5.15.2 update. `cargo-audit 0.23.0 audit` exits 0 with no vulnerabilities and 6 unmaintained-crate warnings (log in `bench/cargo-audit.txt`).
+- Release scan on 2026-12-30 with `cargo-deny 0.22.3` and `deny.toml`: advisories, bans, licenses and sources all pass after zbus 5.19.2 / zvariant 5.15.2 update. `cargo-audit` binary was not available, but cargo-deny uses the RustSec advisory database.
 
 | Crate | Version | Declared license | Repository |
 |---|---|---|---|

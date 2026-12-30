@@ -1,51 +1,128 @@
-# Licenses: TinyASR (Telegram), speech models, and AlterC
+# Licensing
 
-Checked 2026-12-29. Product guidance, not legal advice. Have a lawyer review before shipping a commercial binary that contains any GPL code/weights or third-party models.
+AlterC is free software under `AGPL-3.0-or-later`. This page records how the
+project's license interacts with the third-party components we use, what a
+binary distribution has to provide, and which optional models are compatible.
+It is a working engineering note, not legal advice; re-check upstream `LICENSE`
+files before a release.
 
-## Short answer for the multilingual + license decision
+## AlterC's license
 
-You do not need TinyASR to cover Persian, Arabic, Chinese, and English with a clean license. Keep AlterC's own license as it is (ACRCL-1.0 now; later FSL-1.1-MIT/MIT if you want) and use optional permissive downloads:
+- Copyright (c) 2026 Morteza Bahmani (@mortezabahmani), AlterMode.
+- First-party code, scripts, build files, documentation and UI copy in this
+  repository are licensed under the GNU Affero General Public License v3.0 or
+  later (`AGPL-3.0-or-later`). The full text is in `LICENSE`; the notice is in
+  `NOTICE`.
+- SPDX headers in first-party Rust, Swift, Python and shell files say
+  `AGPL-3.0-or-later`. Vendor patches under `vendor/freya-*` and the vendored
+  TinyASR crate under `vendor/tinyasr` keep their own upstream licenses (MIT
+  and Apache-2.0 respectively).
+- There is no separate CLA. `CONTRIBUTING.md` uses inbound = outbound:
+  contributions arrive and leave under `AGPL-3.0-or-later`, with DCO sign-off.
+- AlterC 1.0.0 is the first public release. Earlier 0.2.x preview builds used an
+  interim restricted license; that license does not apply to 1.0.0 or to the
+  current repository.
 
-| Need | Model to use | Size | License | Bundle/link in app? |
-|---|---|---|---|---|
-| Multilingual + Persian (recommended) | **Whisper Large v3 Turbo** (`mlx-community/whisper-large-v3-turbo-q4`) | ~464 MB | **MIT** (OpenAI Whisper large-v3-turbo) | No — downloaded only when the user presses Install; already wired in Settings → Voice and verified with Persian + English audio |
-| Persian-only lightweight | **Shenava Koochik v1.0** (`Reza2kn/Shenava-Koochik-v1.0-sherpa-onnx`) | ~460 MB | **Apache-2.0** | No download bundled; wired in Settings → Voice |
-| Persian high accuracy | **Nemotron Farsi** (`mehdi-hf/nemotron-asr-streaming-farsi`) | ~2.5 GB | Training repo Apache-2.0; NVIDIA base terms on model card (`other`) | No; wired, review NVIDIA terms before redistribution |
-| Next multilingual upgrade | **Qwen3-ASR 0.6B** (`mlx-community/Qwen3-ASR-0.6B-4bit`) | ~708 MB | **Apache-2.0** | Not wired yet; candidate evaluation, 30 languages + 22 Chinese dialects incl. fa/ar/zh/en |
-| Speech output | **آوا / tiny-ava v2** | ~49 MB | Code/assets Apache-2.0; weights **CC BY 4.0** | No; attribution required; wired in SPEECH OUTPUT |
+## Third-party compatibility
 
-This keeps AlterC's source-available/commercial licensing intact while giving users a strong multilingual speech model. Whisper Large v3 Turbo is larger than TinyASR's ~34 MB INT4 packs and not as tiny/fast, but it is the closest permissively licensed option with the language coverage AlterC needs that is usable today. The app does not redistribute any of these weights; the user downloads them from the upstream host into their own `Application Support` directory.
+| Component | License | Compatible with AGPL-3.0-or-later? | How it ships |
+|---|---|---|---|
+| TinyASR crate (`vendor/tinyasr`) | Apache-2.0 | Yes (permissive, with attribution and license text) | Compiled into the app; notice in `THIRD_PARTY_NOTICES.md` |
+| TinyASR language packs, kit | Apache-2.0 | Yes | Downloaded after explicit Install into `Application Support/AlterC/models/tinyasr`; never in the app bundle |
+| Silero VAD | MIT | Yes | Same TinyASR kit install; notice kept |
+| YODAS v3 training data | CC BY 3.0 | Data, not shipped | Attribution in `THIRD_PARTY_NOTICES.md` |
+| آوا / tiny-ava v2 | Code Apache-2.0, weights CC BY 4.0 | Yes (attribution required) | Optional TTS download after explicit Install; attribution written beside the files |
+| Freya / patched Freya | MIT | Yes | Compiled in; upstream license retained in `vendor/freya-*` |
+| Skia via `skia-safe` | BSD-3-Clause | Yes | Compiled in; license in the third-party bundle |
+| Rocuronium detector | Apache-2.0 | Yes | Not in repo; `scripts/install.sh` downloads with pinned digests; notice kept |
+| Vazirmatn, Instrument Sans | SIL OFL 1.1 | Yes (fonts) | Bundled in the app with OFL texts |
+| Rust dependencies | permissive licenses in `deny.toml` | Checked by `cargo-deny` | Compiled in; license bundle generated from `Cargo.lock` |
+| Piper voices | MIT runtime, per-voice model cards | Evaluate each voice | Candidate only; not installed by 1.0.0 |
+| Supertonic weights | OpenRAIL-M | **Not a default** (field-of-use restrictions) | Evaluation only, not installed |
+| Kokoro-82M | Apache-2.0 | Yes | Candidate; no Persian support, not installed |
 
-**If you decide TinyASR is a must-have:** TinyASR (library, INT4 packs, float32 checkpoints) is **GPL-3.0-or-later**. Distributing an app that bundles or links it means the combined work must ship under GPL-3.0-or-later (complete corresponding source to recipients, no extra non-commercial/Anti-compete restrictions on the GPL-covered work). You still own your original code, but you cannot keep ACRCL-1.0, PolyForm Noncommercial, FSL, BUSL, or a proprietary EULA on that distribution. A separate-process/external-runner setup is lower risk with counsel, but not a guaranteed loophole.
+`cargo-deny` checks advisories, bans, licenses and sources for the Rust graph.
+`apps/alterc-desktop/scripts/collect_third_party_licenses.py` writes the license
+inventory and text archive from `Cargo.lock`.
 
-## The hard fact about TinyASR
+## What distributing an AGPL build requires
 
-- Repository/model: [TelegramMessenger/TinyASR](https://huggingface.co/TelegramMessenger/TinyASR).
-- License: GPL-3.0-or-later for the Rust library, models under `models/`, and float32 checkpoints.
-- Commercial use is allowed under GPL, but closed/restricted distribution is not.
-- You may sell services/support around a GPL build, but you must provide the corresponding source under GPL-3.0-or-later.
+When you distribute an `AlterC.app`, DMG, ZIP or any modified binary, the
+AGPL-3.0-or-later requires you to:
 
-## Decision table for AlterC
+1. **Provide the corresponding source.** Ship or offer the complete preferred
+   form for making modifications, including the build scripts, packaging
+   scripts, vendored patches, and the license texts. AlterC's release includes
+   `AlterC-<version>-source.tar.gz` from the same `v<version>` tag plus a public
+   `https://github.com/AlterMode/alterc/tree/v<version>` link. The source
+   archive includes `Cargo.toml`, `Cargo.lock`, `apps/`, `crates/`, `scripts/`,
+   `vendor/`, `docs/`, `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.md`.
+2. **Keep the license and notices.** Include `LICENSE`, `NOTICE` and the
+   third-party notices/license bundle with the binary distribution and keep
+   copyright notices intact.
+3. **Use the same license for the combined work.** Derivative works of the
+   first-party code must stay under `AGPL-3.0-or-later`; you cannot add
+   non-commercial, anti-compete, or commercial-only restrictions on the
+   AGPL-covered code.
+4. **State changes.** Modified versions must carry prominent notices of what
+   changed and when.
+5. **Network interaction (AGPL §13).** If you modify AlterC and let users
+   interact with it over a network (for example a hosted planning service that
+   includes the covered code), those remote users must be offered the
+   corresponding source of your modified version. AlterC 1.0.0 itself is a
+   local desktop app with no hosted service; this obligation applies to future
+   services or forks that add one.
+6. **Installation information (§6).** If a user product requires authorization
+   keys or locked bootloaders, the distributor must provide the information
+   needed to install a modified version. AlterC ships unsigned/ad-hoc or
+   developer-signed macOS builds and does not add such technical restrictions.
 
-| Path | Own code license | TinyASR allowed? | Speech coverage | Recommendation |
-|---|---|---|---|---|
-| **A. Permissive downloads (current)** | Keep ACRCL-1.0, later FSL-1.1-MIT/MIT | No | Whisper Large v3 Turbo (MIT, 99 langs), Shenava (Apache-2.0), optional Qwen3-ASR (Apache-2.0) | **Recommended.** No GPL obligations; multilingual is covered today. |
-| B. Whole app GPL-3.0-or-later | GPL-3.0-or-later for combined distribution; brand/site can stay separate | Yes | TinyASR + others | Only if TinyASR's size/speed is worth open-sourcing the app and losing ACRCL/FSL terms. |
-| C. External user-installed TinyASR runner | Keep ACRCL/FSL; app ships no TinyASR | Only as a separate user-run process, counsel review | TinyASR plus permissive downloads | Middle ground; more setup and legal uncertainty. |
-| D. Custom source-available license | e.g. PolyForm Noncommercial / BUSL | No | Permissive models only | Fine for preview; does not solve TinyASR. |
+The release workflow builds the source archive from the tagged commit and
+publishes it next to the DMG, ZIP, `SHA256SUMS`, SBOM and third-party license
+bundle. Builds are reproducible from that tag with the pinned toolchain and
+the scripts in `apps/alterc-desktop/scripts/`.
 
-## What ships in the box today
+## Model downloads and licensing
 
-- AlterC app code and docs: ACRCL-1.0 interim (`LICENSE`), no TinyASR code or weights.
-- Fonts: Vazirmatn and Instrument Sans, SIL OFL 1.1 (`apps/alterc-desktop/assets/fonts/OFL-*.txt`).
-- Embedded Freya 0.5.4 patches in `vendor/`: MIT (`THIRD_PARTY_NOTICES.md`).
-- No speech model weights are bundled. `scripts/voice_worker.py` downloads Shenava Koochik, Whisper Large v3 Turbo, Whisper Small, Nemotron Farsi, or tiny-ava from their original hosts only after the user presses Install in Settings → Voice. Deleting a model removes its directory.
-- Attribution: keep the `SOURCE.txt`/license files written into each model directory. For CC BY 4.0 tiny-ava weights, surface the model author (Mehdi Allahyari) and license link in Settings/docs (already noted in Voice model notes). For any model you later choose to redistribute inside the installer, include its LICENSE/NOTICE and attribution text.
+AlterC ships no speech or TTS model weights. The app bundle contains no
+`.tzf.gz`, `.bin.gz` or `.onnx.gz` files or unpacked model weights. Downloads
+happen only after an explicit Install button press, verify the pinned revision,
+size and SHA-256, and land in
+`~/Library/Application Support/AlterC/models/`. Removing the entry deletes
+that directory.
 
-## Ownership tools independent of the code license
+- **TinyASR** is Apache-2.0 on both code and model repository since upstream
+  commit `ded454fb883c967cbb970a866170ada4b7f85fc9` (2026-12-29). The older
+  GPL-3.0-or-later label on crates.io 0.1.0 metadata and earlier docs is
+  superseded; `vendor/tinyasr/SOURCE.txt` records the exact Apache-2.0 commit
+  and `crates/core/src/tinyasr_manifest.json` pins the Hugging Face revision
+  `0b8ad96c026b90e3d47e20fa2b3d7b0c87a68239` with per-file SHA-256. Apache-2.0
+  is compatible with an AGPL-3.0-or-later application.
+- **آوا / tiny-ava v2** has Apache-2.0 code/assets and CC BY 4.0 weights; keep
+  the author attribution (Mehdi Allahyari) and license link in the installed
+  directory and Settings notes.
+- **Piper** has an MIT runtime, but every voice has its own model card and
+  license. Check each voice (for example `piper-fa_IR-amir-medium` or
+  `piper-fa_IR-gyro-medium`) before enabling it in a catalog entry.
+- **Supertonic** (2/3) uses OpenRAIL-M use restrictions on its weights. It is
+  not compatible enough for a default in an AGPL build and is not installed by
+  1.0.0; it is documented as an evaluation candidate only.
+- **Kokoro-82M** is Apache-2.0 but has no Persian voice; it stays a future
+  candidate.
+- macOS `say` / `AVSpeechSynthesizer` uses system voices and downloads nothing;
+  Persian is not available as a system voice on the reference Mac.
 
-Add copyright headers in source files, a `NOTICE` file, a contributor CLA or DCO, signed release artifacts, and a trademark/Brand terms for "AlterC"/"AlterMode". Those remain yours whether the code is ACRCL-1.0, FSL, or GPL.
+## Trademark and brand
 
-## If you choose GPL-3.0-or-later for a TinyASR build
+The AGPL covers the code and documentation, not the project's names or visual
+identity. "AlterC", "AlterMode", the dial mark, app icon and `altermode.xyz`
+content are brand assets of Morteza Bahmani / AlterMode and are not licensed
+for reuse in ways that suggest endorsement or confuse users about the origin
+of a fork. You may truthfully state that your work is based on AlterC and link
+to the upstream repository. Website source and brand-only assets live outside
+this repository and keep their own terms.
 
-Replace ACRCL-1.0 in that distribution with GPL-3.0-or-later plus a short copyright notice for your own code, publish complete corresponding source and build scripts, keep third-party notices, and keep the website/brand assets under separate terms.
+## Contact
+
+For licensing questions open a discussion in the public repository or email the
+maintainer listed in `NOTICE`.

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Build AlterC.app for macOS (Apple silicon).
 #
 # Usage:
@@ -140,10 +141,8 @@ cat > "$BUNDLE/Contents/Info.plist" <<PLIST
   <true/>
   <key>NSMicrophoneUsageDescription</key>
   <string>AlterC records your voice so spoken commands can be transcribed into the composer.</string>
-  <key>NSSpeechRecognitionUsageDescription</key>
-  <string>AlterC uses Apple Speech to turn spoken commands into text in the composer.</string>
   <key>NSHumanReadableCopyright</key>
-  <string>© 2026 Morteza Bahmani (@mortezabahmani), AlterMode. Private preview.</string>
+  <string>© 2026 Morteza Bahmani (@mortezabahmani), AlterMode. Licensed under AGPL-3.0-or-later.</string>
   <key>NSPrincipalClass</key>
   <string>NSApplication</string>
   <key>NSSupportsAutomaticGraphicsSwitching</key>

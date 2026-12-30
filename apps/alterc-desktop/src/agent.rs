@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Autonomous planner/tool loop for AlterC.
 //!
 //! There is no per-step confirmation in v0.2: after the user sends a prompt,

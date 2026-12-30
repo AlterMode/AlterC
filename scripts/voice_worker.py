@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Background worker for AlterC's opt-in on-device speech models.
 
 AlterC ships this script and invokes it with `uv run --with ...`; it never

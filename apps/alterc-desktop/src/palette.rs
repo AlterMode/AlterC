@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! AlterC role-based colour tokens.
 //!
 //! Two physical palettes live here:

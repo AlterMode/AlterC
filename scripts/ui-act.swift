@@ -1,8 +1,8 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // ui-act — tiny scripted-input and local scan runner for AlterC sidecars (macOS).
 // AlterC sidecars — Copyright (c) 2026 Morteza Bahmani (@mortezabahmani)
 // https://github.com/AlterMode/alterc
-// License: AlterC Restricted Commercial License 1.0 (ACRCL-1.0, see LICENSE).
-// Attribution and link are required for any use; commercial use is reserved to the Licensor.
+// License: AGPL-3.0-or-later (see LICENSE).
 //
 // Runs a JSON list of steps against one window. Brings the target app to the
 // front, moves the pointer, and can call the sibling ui-scan binary for

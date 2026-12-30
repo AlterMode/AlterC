@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! AlterC v0.2.7 — the living dial host: dock, recorder, flight, puck,
 //! peek, live panel and report share one ink window and one state machine.
 

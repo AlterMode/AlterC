@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! File-backed workflow registry and the deterministic T0 matcher.
 
 use std::collections::BTreeSet;

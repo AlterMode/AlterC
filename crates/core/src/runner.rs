@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Deterministic workflow runner. Backends do the OS work; the runner owns
 //! step order, bounded retries, fallback, verification and the outcome.
 

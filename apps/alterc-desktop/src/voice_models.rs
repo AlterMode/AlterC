@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Downloadable on-device speech models. AlterC manages files and runtime
 //! environments itself; Settings never asks for ports or URLs.
 

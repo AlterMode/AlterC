@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Collect license texts of every Cargo.lock dependency into a deterministic
 tar.gz and regenerate docs/THIRD_PARTY_LICENSES.md + gaps list.
 

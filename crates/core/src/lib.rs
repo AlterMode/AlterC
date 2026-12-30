@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Platform-independent building blocks for AlterC.
 //!
 //! The GUI and the future CLI/MCP frontends use this crate for command parsing,
@@ -12,6 +13,7 @@ pub mod policy;
 pub mod recipe;
 pub mod runner;
 pub mod slot;
+pub mod tinyasr;
 pub mod workflow;
 
 pub use config::{
@@ -33,6 +35,7 @@ pub use policy::{
 pub use recipe::{T0Match, WorkflowRegistry};
 pub use runner::{Emitter, NoopEmitter, RunEvent, StepResult, WorkflowBackend, run_workflow};
 pub use slot::{normalize_text, parse_number, parse_percent};
+pub use tinyasr::{PackSelection, TinyAsrManifest, TinyFile, TinyKit, TinyPack, select_packs};
 pub use workflow::{LocalizedText, ParamSpec, Predicate, RecipeSource, Step, Workflow};
 
 /// The four primary modes shown in the UI and on the site.

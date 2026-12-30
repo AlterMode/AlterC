@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Geometry and text math for the floating host.
 //!
 //! Everything in this module works in logical screen pixels. The OS layer in

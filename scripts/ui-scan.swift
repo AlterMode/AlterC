@@ -1,8 +1,8 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // ui-scan — local macOS window scanner for agents.
 // AlterC sidecars — Copyright (c) 2026 Morteza Bahmani (@mortezabahmani)
 // https://github.com/AlterMode/alterc
-// License: AlterC Restricted Commercial License 1.0 (ACRCL-1.0, see LICENSE).
-// Attribution and link are required for any use; commercial use is reserved to the Licensor.
+// License: AGPL-3.0-or-later (see LICENSE).
 // Captures a window (or reads an image), reads text with Apple Vision OCR,
 // finds candidate controls with the Rocuronium Core ML detector (5.2 MB), and
 // prints one compact list of elements with centers, boxes and text. No image

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //! Motion tokens for the AlterC host.
 //!
 //! Every number here is the one written in `docs/design/TOKENS.md`. The module
