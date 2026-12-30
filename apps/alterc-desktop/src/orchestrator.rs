@@ -170,6 +170,112 @@ fn match_open_app(input: &str) -> Option<Workflow> {
     }
 }
 
+fn set_volume_workflow(level: u8) -> Workflow {
+    let value = level.to_string();
+    let verify = Predicate::SettingEquals {
+        key: "volume".to_owned(),
+        value: value.clone(),
+    };
+    Workflow {
+        schema: 1,
+        id: format!("set-volume-{level}"),
+        source: RecipeSource::Builtin,
+        triggers: vec![
+            format!("set volume to {level}"),
+            format!("set volume {level}"),
+            format!("volume {level}"),
+        ],
+        params: BTreeMap::<String, ParamSpec>::new(),
+        preconditions: vec![Predicate::Always],
+        steps: vec![Step {
+            id: "set".to_owned(),
+            uses: "native.set_volume".to_owned(),
+            args: [("level".to_owned(), serde_json::Value::String(value))]
+                .into_iter()
+                .collect(),
+            expect: vec![verify.clone()],
+            on_fail: vec![],
+            parallel: false,
+        }],
+        verify: vec![verify],
+        policy: Policy {
+            side_effect: SideEffect::System,
+            permissions: vec![],
+            timeout_ms: 5000,
+            max_retries: 0,
+            idempotent: true,
+            snapshot: true,
+            tools: vec!["native.set_volume".to_owned()],
+            requires_confirmation: false,
+        },
+        report: LocalizedText {
+            en: format!("Mac output volume set to {level}% and verified."),
+            fa: format!("صدای خروجی مک روی {level}٪ تنظیم و بررسی شد."),
+            ar: format!("تم ضبط صوت الإخراج على {level}٪ والتحقق منه."),
+            zh: format!("已将 Mac 输出音量设为 {level}% 并验证。"),
+        },
+        source_url: None,
+        verified_on: None,
+        status: None,
+        enabled: true,
+    }
+}
+
+/// Deterministic macOS volume requests in English, Persian, Arabic or
+/// Chinese. Parsing happens before the registry/planner so the command works
+/// without System Settings, Terminal, UI permissions or a network provider.
+fn match_volume_prompt(input: &str) -> Option<Workflow> {
+    let norm = normalize_text(input);
+    if norm.is_empty() {
+        return None;
+    }
+    let lower = norm.to_lowercase();
+    let open_prefixes = [
+        "open ",
+        "launch ",
+        "باز کن",
+        "باز کردن",
+        "فتح ",
+        "افتح ",
+        "打开",
+    ];
+    if open_prefixes.iter().any(|prefix| lower.starts_with(prefix)) {
+        return None;
+    }
+    let volume_keyword = [
+        "volume",
+        "output volume",
+        "صدای",
+        "صدا",
+        "بلندی صدا",
+        "الصوت",
+        "صوت",
+        "音量",
+        "声音",
+    ]
+    .iter()
+    .any(|keyword| lower.contains(keyword));
+    if !volume_keyword {
+        return None;
+    }
+    let mut levels = Vec::new();
+    for token in lower.split_whitespace() {
+        let cleaned = token.trim_matches(|c: char| {
+            matches!(
+                c,
+                '%' | '٪' | ',' | '،' | '.' | '!' | '?' | '؟' | '؛' | ';' | ':'
+            )
+        });
+        if let Some(level) = alterc_core::slot::parse_percent(cleaned) {
+            levels.push(level);
+        }
+    }
+    let level = *levels.last()?;
+    let workflow = set_volume_workflow(level);
+    workflow.validate().ok()?;
+    Some(workflow)
+}
+
 /// Resolve a prompt locally. `provider_ready` only decides whether a T0
 /// ambiguity escalates to T2 (None) or asks for confirmation locally.
 pub fn route_local(input: &str, provider_ready: bool) -> LocalRoute {
@@ -185,6 +291,13 @@ pub fn route_local(input: &str, provider_ready: bool) -> LocalRoute {
                 tier: alterc_core::Tier::T0,
             };
         }
+    }
+    if let Some(workflow) = match_volume_prompt(trimmed) {
+        return LocalRoute::Workflow {
+            workflow: Box::new(workflow),
+            params: BTreeMap::new(),
+            tier: alterc_core::Tier::T0,
+        };
     }
     let registry = registry();
     match registry.match_t0(trimmed) {
@@ -436,6 +549,35 @@ mod tests {
             }
             other => panic!("expected settings workflow, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn volume_prompts_route_to_native_set_volume_without_planner() {
+        let cases = [
+            ("صدای مک رو ۶۰ کن", "60"),
+            ("صدای مک را به ۴۵٪ برسان", "45"),
+            ("set volume to 60%", "60"),
+            ("set mac volume to 35", "35"),
+            ("اضبط صوت الجهاز على 70", "70"),
+            ("把音量调到 25", "25"),
+        ];
+        for (prompt, expected) in cases {
+            match route_local(prompt, true) {
+                LocalRoute::Workflow { workflow, .. } => {
+                    assert_eq!(workflow.id, format!("set-volume-{expected}"), "{prompt}");
+                    assert_eq!(workflow.steps[0].uses, "native.set_volume");
+                    assert!(workflow.policy.snapshot);
+                    assert!(workflow.validate().is_ok());
+                }
+                other => panic!("expected volume workflow for {prompt}, got {other:?}"),
+            }
+        }
+        assert!(matches!(
+            route_local("open sound settings", true),
+            LocalRoute::Workflow { workflow, .. } if workflow.id == "open-sound-settings"
+        ));
+        assert!(match_volume_prompt("volume is too loud").is_none());
+        assert!(match_volume_prompt("set volume to 101").is_none());
     }
 
     #[test]

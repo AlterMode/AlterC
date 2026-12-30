@@ -187,6 +187,62 @@ pub fn isolate_rtl(token: &str) -> String {
     format!("\u{2067}{token}\u{2069}")
 }
 
+fn is_isolated_token_char(c: char) -> bool {
+    c.is_ascii_alphanumeric()
+        || matches!(
+            c,
+            '/' | ':' | '.' | '_' | '-' | '@' | '?' | '&' | '=' | '#' | '%' | '+' | '\\' | '~'
+        )
+}
+
+/// Isolate Latin technical runs inside an RTL sentence so paths, app names,
+/// shortcuts and units keep their internal order. Punctuation stays outside.
+pub fn isolate_latin_runs(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 8);
+    let mut run = String::new();
+    let flush = |run: &mut String, out: &mut String| {
+        if run.is_empty() {
+            return;
+        }
+        let chars: Vec<char> = run.chars().collect();
+        let mut cut = chars.len();
+        while cut > 0 && matches!(chars[cut - 1], '.' | ',' | ';' | ':' | '!' | '?') {
+            cut -= 1;
+        }
+        if cut > 0 {
+            let head: String = chars[..cut].iter().collect();
+            let tail: String = chars[cut..].iter().collect();
+            out.push('\u{2066}');
+            out.push_str(&head);
+            out.push('\u{2069}');
+            out.push_str(&tail);
+        } else {
+            out.push_str(run);
+        }
+        run.clear();
+    };
+    for ch in text.chars() {
+        if is_isolated_token_char(ch) {
+            run.push(ch);
+        } else {
+            flush(&mut run, &mut out);
+            out.push(ch);
+        }
+    }
+    flush(&mut run, &mut out);
+    out
+}
+
+/// UI copy prepared for display: RTL copy isolates inline Latin tokens,
+/// LTR copy is returned unchanged. Existing Unicode isolates are preserved.
+pub fn bidi_ui_text(text: &str, lang: Lang) -> String {
+    if is_rtl(lang) {
+        isolate_latin_runs(text)
+    } else {
+        text.to_owned()
+    }
+}
+
 // --- Four-language state copy ------------------------------------------------
 
 pub fn copy_working(lang: Lang) -> &'static str {
@@ -688,6 +744,12 @@ mod tests {
     #[test]
     fn bidi_isolation_and_clock_copy() {
         assert_eq!(isolate_ltr("0:24"), "\u{2066}0:24\u{2069}");
+        let mixed = isolate_latin_runs("از Settings → Voice استفاده کن.");
+        assert!(mixed.contains("\u{2066}Settings\u{2069}"));
+        assert!(mixed.contains("\u{2066}Voice\u{2069}"));
+        assert!(mixed.ends_with("استفاده کن."));
+        assert_eq!(bidi_ui_text("Settings", Lang::En), "Settings");
+        assert!(bidi_ui_text("Settings", Lang::Fa).contains("\u{2066}Settings\u{2069}"));
         assert_eq!(format_clock(7), "0:07");
         assert_eq!(format_clock(65), "1:05");
         assert_eq!(copy_step_meta(3, 24, Lang::Fa), "گام 3 از 18 · 0:24");

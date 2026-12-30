@@ -127,6 +127,11 @@ pub fn tool_specs() -> Vec<ToolSpec> {
             parameters: obj(json!({"mode": {"type":"string","enum":["light","dark"]}}), vec!["mode"]),
         },
         ToolSpec {
+            name: "set_volume".to_owned(),
+            description: "Set the macOS output volume to an exact level 0–100 using the native audio control (osascript direct, never Terminal or System Settings UI), unmute the output, and verify the observed level.".to_owned(),
+            parameters: obj(json!({"level": {"type":"integer","minimum":0,"maximum":100}}), vec!["level"]),
+        },
+        ToolSpec {
             name: "workflow_ir".to_owned(),
             description: "Resolve the request to an explicit AlterC Workflow IR response: a registered workflow id (or trigger phrase) plus filled slot values. The deterministic local runner executes and verifies the workflow. Prefer this over generic UI tools when the request matches a registered workflow; only use it when confident. Call list_recipes first if you are not sure of the workflow id or its declared parameters. Never invent slots: parameterless workflows such as set-appearance-dark or open-appearance-settings take an empty slots object {}.".to_owned(),
             parameters: obj(json!({
@@ -305,6 +310,27 @@ fn dispatch_tool(name: &str, args: &Value) -> Result<String, String> {
             sidecars::set_appearance(&mode)?;
             Ok(format!("macOS appearance set to {mode}."))
         }
+        "set_volume" => {
+            let raw = args
+                .get("level")
+                .and_then(|v| {
+                    v.as_u64()
+                        .map(|n| n.to_string())
+                        .or_else(|| v.as_str().map(str::to_owned))
+                })
+                .ok_or("set_volume requires level 0..100.")?;
+            let level = raw
+                .trim()
+                .trim_end_matches('%')
+                .parse::<u8>()
+                .ok()
+                .filter(|v| *v <= 100)
+                .ok_or_else(|| format!("set_volume invalid level `{raw}`"))?;
+            let observed = sidecars::set_volume(level)?;
+            Ok(format!(
+                "Mac output volume set to {observed}% and verified."
+            ))
+        }
         "workflow_ir" => {
             let ir = alterc_core::WorkflowIrResponse::from_value(args)?;
             let (workflow, params) = crate::orchestrator::resolve_ir(&ir)?;
@@ -369,7 +395,7 @@ Do not ask the user for confirmation; you are authorized to run tools autonomous
 Do not narrate each step to the user; only the final reply is shown as the report. Put the useful result and what changed there. \
 Prefer scan_window before acting on a window so you can see its elements; the scan header contains `id=<number>` which you can pass as window_id to click_text, type_text, press_key or wait_text. \
 Batch independent read-only checks in one reply. Do not call scan_window twice in a row for the same app unless a UI action happened. \
-For System Settings use open_settings (never open_url with x-apple links); to switch macOS light/dark try set_appearance first and fall back to open_settings pane=appearance if it is not permitted. \
+For System Settings use open_settings (never open_url with x-apple links); to switch macOS light/dark try set_appearance first and fall back to open_settings pane=appearance if it is not permitted. For volume requests use workflow_ir or set_volume directly; never open Terminal or replay osascript in a terminal window. \
 When the request matches a registered AlterC workflow, call workflow_ir with its id or trigger and ONLY its declared slots (use {} for parameterless workflows such as set-appearance-dark; call list_recipes first if unsure) instead of replaying the UI steps yourself; the deterministic runner executes and verifies it. 
 When the task is done, reply with a short summary of what happened (in the user's language). \
 If a tool fails (for example missing permissions), stop and explain clearly what failed and how to fix it. Do not retry the same failing UI tool. Keep replies concise."

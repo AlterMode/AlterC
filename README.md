@@ -55,6 +55,19 @@ apps/alterc-desktop/scripts/bundle_macos.sh
 open dist/AlterC.app
 ```
 
+For a visual RTL/LTR pass, run the UI auditor against a debug build:
+
+```bash
+cargo build -p alterc-desktop
+apps/alterc-desktop/scripts/ui_ux_audit.py --binary target/debug/alterc-desktop --mode full --out /tmp/alterc-ui-audit
+```
+
+It launches isolated temporary configs, captures onboarding and Settings in
+EN/FA/AR/ZH and light/dark, scans each PNG with `ui-scan`, and writes
+`report.md` plus a contact sheet. The check does not touch your real config or
+history. The latest full pass (80 captures, 0 errors) is recorded in
+`docs/design/STATES.md`.
+
 `bundle_macos.sh` compiles `alterc-desktop` and `alterc-mcp`, compiles
 `alterc-system` with `swiftc`, copies the sidecars and the 5.2 MB Rocuronium
 detector, generates `AppIcon.icns`, writes `Info.plist`
@@ -135,8 +148,9 @@ atomically, so closing mid-way resumes at the saved step.
   is the drag handle; clicking it opens the mark menu with **Capture text from
   screen…** (crop icon; runs `screencapture -i`, OCRs the selection with
   `ui-scan --image`, and attaches up to 36 lines as a context chip) and
-  **Settings**. The menu uses surface-2 with a 1 px border, 36 px rows, a thin
-  separator, and Up/Down/Enter/Esc keyboard navigation.
+  **Settings**. The menu is a 420 px popover matching the composer width,
+  using surface-2 with a 1 px border, 44 px rows, 16 px icons, a thin
+  separator, a footer helper line, and Up/Down/Enter/Esc keyboard navigation.
 - The default global shortcut summons/focuses the host and records an
   `InputEnvelope` with `source = hotkey`. It can be changed or cleared in
   Settings → General.
@@ -183,8 +197,11 @@ Settings → **03 Voice** contains:
   language coverage, size, and Install / Update / Remove per pack plus
   **Install missing language**.
 - **Auto language detect**: the worker detects the spoken language from the
-  installed packs; a detected language without a pack returns a structured
-  error with the install action.
+  installed packs on every recording, with no sticky language between
+  utterances; a detected language without a pack returns a structured error
+  with the install action. Real English → Persian → English re-detection is
+  checked by `apps/alterc-desktop/scripts/asr_language_switch_smoke.sh` (see
+  `bench/tinyasr-bench.md`).
 - A separate **Speech output** section with **Read final report aloud** (default
   off), voice/model selection, Install/Remove and status.
 - An optional **Remove legacy speech models** button that deletes old model
@@ -243,7 +260,10 @@ in any language.
 ### Deterministic commands (no model required)
 
 `help`, `about`, `scan <app>` (default Finder), `open <url>`, `recipe list`,
-`recipe <name>`, and `mode <keys|voice|recipe|agents>` run locally. `help` and
+`recipe <name>`, and `mode <keys|voice|recipe|agents>` run locally. Numeric
+macOS volume requests in English, Persian, Arabic or Chinese (for example
+`set volume to 60%` or `صدای مک رو ۶۰ کن`) run locally through
+`native.set_volume`, read back the observed level, and never open Terminal. `help` and
 `about` include the version, AGPL notice and source link; MCP exposes the same
 license/source information.
 

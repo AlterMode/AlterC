@@ -57,3 +57,30 @@ Missing-kit check on a nonexistent models dir returned one-line JSON
 `{"ok":false,"code":"missing_kit","message":"TinyASR kit is not installed. Open Settings → Voice and install TinyASR.",...}`
 with exit code 1. The local test bundle contained no `.tzf/.tpar/.bin.gz/.onnx.gz`
 files under `Contents/Resources`.
+
+## Speaker language switching check (2026-12-30)
+
+Purpose: check that automatic language detection is re-run on each recording
+when the same person speaks Persian and later switches to English, instead of
+sticking to the first detected language.
+
+Inputs (16 kHz mono PCM16 WAV):
+- English: `say -v Samantha --file-format=WAVE --data-format=LEI16@16000 -o en.wav "Open the appearance settings, please."` (77 KB).
+- Persian: آوا/tiny-ava `parisa` synthesized `"سلام، این یک آزمایش تشخیص خودکار زبان فارسی است"` (24 kHz), resampled with `afconvert -f WAVE -d LEI16@16000 -c 1` (135 KB).
+- Models: real kit + `en-fa` pack in `~/Library/Application Support/AlterC/models/tinyasr` (no extra pack).
+
+Command: `apps/alterc-desktop/scripts/asr_language_switch_smoke.sh target/release/alterc-desktop /tmp/en-test-samantha.wav /tmp/fa-test-tinyava-16k.wav "$HOME/Library/Application Support/AlterC/models/tinyasr"`
+
+| Recording | Detected | Worker latency | Output |
+|---|---|---:|---|
+| 1. English | `en` | 274 ms | `Open the appearance Settings, please.` |
+| 2. Persian (minutes later in real use; separate call here) | `fa` | 294 ms | `سلام، این یک آزمایش تشخیص خودکار زبان فارسی است.` |
+| 3. English again | `en` | 221 ms | `Open the appearance Settings, please.` |
+
+The worker builds `tinylid` and calls `detect()` inside each `transcribe_wav`
+invocation, so there is no stored language between recordings. A separate
+Majed Arabic sample returned `unsupported_language` (`language: ar`) with a
+4,995 ms debug-build latency, confirming that an uncovered language is reported
+instead of being forced into `en`/`fa`. Unit test
+`tinyasr_worker::tests::consecutive_recordings_switch_language_without_sticky_state`
+covers fa → en → fa with one `en-fa` pack and the fa-only + English case.

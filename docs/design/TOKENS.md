@@ -105,7 +105,7 @@ Adding a language later means adding one font slot and one row in the copy table
 | Notice | 6 px dot (bone success / dim neutral / signal error) + 11/16 bone text + × 16 px |
 | Line cap | 7 lines, then internal scroll with 12 px top/bottom edge fades, no scrollbar |
 | Prompt rotation | every 4200 ms, instant swap, only when focused + empty + not running/recording; Auto cycles only the resolved system language (English if unsupported), a locked language cycles only its own pool |
-| Mark menu | min width 180 px, grows with text; radius 12 px; `surface-2` background (`#182527` on ink) with 1 px border; two 36 px rows at 13/20 with 14 px icons; 1 px separator; 22 px tooltip/hint line; rows `Capture text from screen…` (crop icon, tooltip: selects a screen area and adds its text to the prompt) and `Settings`; Up/Down/Enter/Esc keyboard navigation; disabled item at 40% |
+| Mark menu | same 420 px width and horizontal origin as the dock/composer; opens 6 px below it; radius 16 px; `surface-2` background (`#182527` on ink) with 1 px border and 6 px padding; two 44 px rows at 13.5/20 with 16 px icons and 10 px radius; 1 px separator; 34 px helper/footer text at 11.5/16; rows `Capture text from screen…` (crop icon, tooltip: selects a screen area and adds its text to the prompt) and `Settings`; Up/Down/Enter/Esc keyboard navigation; disabled item at 40% |
 | Action button | 36 px circle; empty = mic, text = send, recording = stop/cancel square; fill signal for send, bone tint otherwise; ink icon |
 | Recording | same dock 420 × 56; mark 28 px with VU needle around 90° ± 50°; five bars 2 px wide, 4 px apart, signal, heights `4 + 14 × level` from five consecutive 60 ms samples; tabular timer `0:07` 13/18; action button shows stop square and cancels; Esc cancels |
 | Transcribing | dock 420 × 56; mark 24 px with 1.4 s orbit; status text 15/22 bone; timer/bars removed; action button hidden with 36 px reserved; transcript only fills the composer |
@@ -124,7 +124,7 @@ Window 880 × 620, minimum 760 × 540. Sidebar 216 px with mark 24 px, `AlterC`,
 ## Progress and onboarding
 
 - TinyASR download progress is a 4 px capsule bar, radius 2 px, signal fill on the Settings border track. It reports real bytes and percentage (`12.4 / 42.3 MB`); it is indeterminate (static 35% fill) only until content-length arrives. No gradients; no extra animation, so Reduce Motion needs no separate path. Cancel removes staging `.part` files.
-- Onboarding is a separate 560 × 600 window (min 520 × 540) using the same Settings tokens and type scale, four steps (Welcome, Voice, Shortcut, Done), keyboard navigation and full RTL. It never runs in bench/test mode. Step dots use 6 px dots with the active step 18 × 6 px signal. Language chips show native name + pack MB; the download summary is `Kit X MB + packs Y MB = Z MB`. The global shortcut is stored as keycode + modifiers and displayed with macOS symbols (⌃⌥C, ⌥C).
+- Onboarding is a separate 560 × 600 window (min 520 × 540) using the same Settings tokens and type scale, four steps (Welcome, Voice, Shortcut, Done), keyboard navigation and full RTL. It never runs in bench/test mode. Header brand and step dots mirror together: brand and active dots anchor to the start edge (left LTR, right RTL), and step dots read in direction order. Step dots use 6 px dots with the active step 18 × 6 px signal. Language chips show native name + pack MB, mirrored row by row in RTL; the download summary is `Kit X MB + packs Y MB = Z MB` with no internal pack ids. The global shortcut is stored as keycode + modifiers and displayed with macOS symbols (⌃⌥C, ⌥C) as tactile keycaps that stay LTR inside RTL layouts; the custom capture field toggles recording with click or Esc.
 
 ## Motion
 
@@ -204,3 +204,13 @@ Required direction checks (also in `STATES.md` acceptance):
 8. In RTL text editing, caret and punctuation stay in place when typing or deleting mid-string.
 
 RTL layout mirrors mark position, button position, text column alignment, paddings and directional icons (send/back). It never mirrors the mark, needle, arc or 18 ticks. Puck, peek, live panel and report anchor to physical screen edges and are never mirrored as cards; their content follows `ui_dir`.
+
+## 2026-12-30 UI/UX remediation (post-1.0.0 code)
+
+- Settings content uses 14 px vertical blocks with 1 px hairlines, 32 px side padding and a 1 px sidebar/content divider; sidebar rows are 52 px with the 8 × 2 px signal tick on the start edge.
+- Models provider rows keep the provider header and `Add` button on one line; key rows are bordered 10 px surfaces with icon at start, key metadata in a flexible middle column and a fixed action group (Use, Test, trash) at the row end. In RTL the row mirrors and the `ACTIVE` badge sits beside the key title, never above the actions.
+- History & logs cards are flat bordered surfaces with a real date, content-direction prompt/summary, localized meta line and a bordered log block. Log lines are content-aware (Persian/Arabic lines use Vazirmatn and right alignment; technical lines use Menlo and left alignment); long unbroken tokens get zero-width break opportunities and each line clips with an ellipsis at two visual lines so nothing overflows the card.
+- Recipes rows have a flexible text column (`width: fill`) and either a single end-side action or a separate action row underneath when more than one action exists. This fixes the collapsed one-character-per-line ids that used to appear when the action row stole the width. Import uses the same split layout with the input flexing and the Import button fixed.
+- About mirrors in RTL: the 64 px mark aligns to the start edge (right in RTL), and link rows reverse order so Website/Release/Changelog read right-to-left while keeping the same end alignment.
+- Voice language chips mirror row by row, pack rows isolate Latin pack ids, and suggested-pack copy shows covered native language names instead of `pack.id (languages)`.
+- The mark menu is a popover, not a detached context menu: same width as the composer (420 px), same horizontal origin, 16 px radius, 6 px padding, 44 px rows and 16 px icons. Icons sit on the start edge (right in RTL) inside a wrapping text column so they cannot be squeezed to zero width. The first row uses a subtle 18/255 bone tint instead of a heavy grey selection block.

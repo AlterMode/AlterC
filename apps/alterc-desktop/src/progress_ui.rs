@@ -24,41 +24,28 @@ pub fn percent_of(progress: &InstallProgress) -> Option<u8> {
     })
 }
 
-pub fn progress_view(
-    progress: &InstallProgress,
-    p: Palette,
-    lang: Lang,
-    width: f32,
-    rtl: bool,
-) -> Rect {
-    let align = if rtl {
-        TextAlign::Right
-    } else {
-        TextAlign::Left
-    };
-    let phase_text = match progress.phase {
+/// Human-readable phase + detail for a download. Internal archive/pack file
+/// names (`en-fa.tzf.gz`, engine ids) are deliberately not shown here; the
+/// Technical pack list stays in Settings → Voice.
+pub fn progress_copy(progress: &InstallProgress, lang: Lang) -> (String, String) {
+    let phase = match progress.phase {
         TinyAsrPhase::Idle => String::new(),
-        TinyAsrPhase::Downloading => {
-            let bytes = match progress.total {
-                Some(total) => format!("{} / {} MB", mb(progress.done.min(total)), mb(total)),
-                None => format!("{} MB", mb(progress.done)),
-            };
-            let percent = percent_of(progress)
-                .map(|value| format!(" · {value}%"))
-                .unwrap_or_default();
-            format!("{} · {bytes}{percent}", progress.label)
-        }
-        TinyAsrPhase::Verifying => format!(
-            "{} · {}",
-            tr(
-                lang,
-                "Verifying…",
-                "در حال بررسی…",
-                "جارٍ التحقق…",
-                "正在校验…"
-            ),
-            progress.label
-        ),
+        TinyAsrPhase::Downloading => tr(
+            lang,
+            "Downloading voice models…",
+            "در حال دانلود مدل‌های صوتی…",
+            "جارٍ تنزيل نماذج الصوت…",
+            "正在下载语音模型…",
+        )
+        .to_owned(),
+        TinyAsrPhase::Verifying => tr(
+            lang,
+            "Verifying download…",
+            "در حال بررسی دانلود…",
+            "جارٍ التحقق من التنزيل…",
+            "正在校验下载内容…",
+        )
+        .to_owned(),
         TinyAsrPhase::Installed => {
             tr(lang, "Installed ✓", "نصب شد ✓", "تم التثبيت ✓", "已安装 ✓").to_owned()
         }
@@ -81,6 +68,36 @@ pub fn progress_view(
         )
         .to_owned(),
     };
+    let detail = match progress.phase {
+        TinyAsrPhase::Downloading => match progress.total {
+            Some(total) => {
+                let bytes = format!("{} / {} MB", mb(progress.done.min(total)), mb(total));
+                match percent_of(progress) {
+                    Some(percent) => format!("{bytes} · {percent}%"),
+                    None => bytes,
+                }
+            }
+            None if progress.done == 0 => String::new(),
+            None => format!("{} MB", mb(progress.done)),
+        },
+        _ => String::new(),
+    };
+    (phase, detail)
+}
+
+pub fn progress_view(
+    progress: &InstallProgress,
+    p: Palette,
+    lang: Lang,
+    width: f32,
+    rtl: bool,
+) -> Rect {
+    let align = if rtl {
+        TextAlign::Right
+    } else {
+        TextAlign::Left
+    };
+    let (phase_text, detail_text) = progress_copy(progress, lang);
 
     let fraction = if progress.phase == TinyAsrPhase::Verifying {
         1.0
@@ -95,11 +112,7 @@ pub fn progress_view(
         }
     };
     let fill_w = (width * fraction).max(if fraction > 0.0 { 4.0 } else { 0.0 });
-    let fill_color = if progress.phase == TinyAsrPhase::Failed {
-        p.signal
-    } else {
-        p.signal
-    };
+    let fill_color = p.signal;
     let track = rect()
         .width(Size::px(width))
         .height(Size::px(4.))
@@ -120,50 +133,35 @@ pub fn progress_view(
                 .background(alpha(fill_color, 255)),
         );
 
-    rect()
+    let mut view = rect()
         .width(Size::px(width))
-        .spacing(6.)
+        .spacing(7.)
         .child(
             label()
                 .text(phase_text)
-                .font_family(text_font(&progress.label, lang))
-                .font_size(12.)
-                .line_height(18.0 / 12.0)
-                .color(if progress.phase == TinyAsrPhase::Failed {
-                    p.signal
-                } else {
-                    p.text
-                })
+                .font_family(ui_font(lang))
+                .font_size(12.5)
+                .line_height(19.0 / 12.5)
+                .font_weight(FontWeight::MEDIUM)
+                .color(p.text)
                 .text_align(align)
+                .max_lines(3)
                 .width(Size::fill()),
         )
-        .child(track)
-        .child(
+        .child(track);
+    if !detail_text.is_empty() {
+        view = view.child(
             label()
-                .text(format!(
-                    "{} · {}",
-                    tr(lang, "TinyASR", "TinyASR", "TinyASR", "TinyASR"),
-                    progress
-                        .total
-                        .map(|total| format!("{} MB", mb(total)))
-                        .unwrap_or_else(|| {
-                            tr(
-                                lang,
-                                "size pending",
-                                "در انتظار حجم",
-                                "بانتظار الحجم",
-                                "等待大小",
-                            )
-                            .to_owned()
-                        })
-                ))
-                .font_family(ui_font(lang))
-                .font_size(11.)
-                .line_height(16.0 / 11.0)
+                .text(detail_text)
+                .font_family("Menlo")
+                .font_size(10.5)
+                .line_height(16.0 / 10.5)
                 .color(p.muted)
                 .text_align(align)
                 .width(Size::fill()),
-        )
+        );
+    }
+    view
 }
 
 #[cfg(test)]
@@ -194,5 +192,36 @@ mod tests {
             ..progress
         };
         assert_eq!(percent_of(&progress), Some(25));
+    }
+
+    #[test]
+    fn download_copy_hides_internal_archive_names_and_keeps_real_bytes() {
+        let progress = InstallProgress {
+            phase: TinyAsrPhase::Downloading,
+            label: "en-fa.tzf.gz".to_owned(),
+            done: 6_500_000,
+            total: Some(36_600_000),
+            percent: Some(17),
+            error: None,
+        };
+        for lang in [Lang::En, Lang::Fa, Lang::Ar, Lang::Zh] {
+            let (phase, detail) = progress_copy(&progress, lang);
+            assert!(!phase.contains("tzf"), "{phase}");
+            assert!(!phase.contains("TinyASR"), "{phase}");
+            assert!(!detail.contains("tzf"), "{detail}");
+            assert!(!detail.contains("TinyASR"), "{detail}");
+        }
+        let (phase, detail) = progress_copy(&progress, Lang::En);
+        assert_eq!(phase, "Downloading voice models…");
+        assert_eq!(detail, "6.5 / 36.6 MB · 17%");
+        let pending = InstallProgress {
+            phase: TinyAsrPhase::Downloading,
+            label: "en-fa.tzf.gz".to_owned(),
+            done: 10_000_000,
+            total: None,
+            percent: None,
+            error: None,
+        };
+        assert_eq!(progress_copy(&pending, Lang::En).1, "10.0 MB");
     }
 }

@@ -3946,11 +3946,20 @@ fn build_menu(
     let confirm = |config: &alterc_core::AppConfig| config.clone();
     let mut card = at(menu, win.x, win.y)
         .background(alpha(p.surface_2, 255))
-        .corner_radius(CornerRadius::new_all(12.))
+        .corner_radius(CornerRadius::new_all(16.))
         .border(Border::new().fill(alpha(p.border, 255)).width(1.0))
         .overflow(Overflow::Clip);
-    let row_w = menu.w - 8.0;
+    let row_x = menu.x + host::MENU_PAD_X;
+    let row_w = menu.w - host::MENU_PAD_X * 2.0;
+    let row_y = menu.y + host::MENU_PAD_Y;
     let selected_index = *handles.menu_index.read();
+    let row_bg = |selected: bool| {
+        if selected {
+            alpha(p.bone, 18)
+        } else {
+            alpha(p.surface_2, 0)
+        }
+    };
 
     let pick_busy = picking || *handles.running.read();
     let mut pick_handles = handles;
@@ -3970,63 +3979,49 @@ fn build_menu(
         .width(Size::fill())
         .content(Content::Flex)
         .cross_align(Alignment::Center)
-        .spacing(8.);
+        .spacing(11.);
+    let pick_text = rect().width(Size::flex(1.)).min_width(Size::px(0.)).child(
+        label()
+            .text(ui_text(pick_label, lang))
+            .font_family(ui_font(lang))
+            .font_size(13.5)
+            .line_height(20.0 / 13.5)
+            .font_weight(FontWeight::MEDIUM)
+            .color(alpha(p.bone, pick_alpha))
+            .text_align(ui_align(lang))
+            .width(Size::fill()),
+    );
+    let pick_icon = icons::icon(icons::CROP, 16., p.dim);
     if rtl {
-        pick_children = pick_children
-            .child(
-                label()
-                    .text(ui_text(pick_label, lang))
-                    .font_family(ui_font(lang))
-                    .font_size(13.)
-                    .line_height(20.0 / 13.0)
-                    .color(alpha(p.bone, pick_alpha))
-                    .text_align(ui_align(lang))
-                    .width(Size::fill()),
-            )
-            .child(icons::icon(icons::CROP, 14., p.dim));
+        pick_children = pick_children.child(pick_text).child(pick_icon);
     } else {
-        pick_children = pick_children
-            .child(icons::icon(icons::CROP, 14., p.dim))
-            .child(
-                label()
-                    .text(ui_text(pick_label, lang))
-                    .font_family(ui_font(lang))
-                    .font_size(13.)
-                    .line_height(20.0 / 13.0)
-                    .color(alpha(p.bone, pick_alpha))
-                    .text_align(ui_align(lang))
-                    .width(Size::fill()),
-            );
+        pick_children = pick_children.child(pick_icon).child(pick_text);
     }
     let pick_row = at(
-        HRect::new(menu.x + 4.0, menu.y + 4.0, row_w, host::MENU_ROW_H),
+        HRect::new(row_x, row_y, row_w, host::MENU_ROW_H),
         menu.x,
         menu.y,
     )
     .child(
         Button::new()
             .flat()
-            .background(if selected_index == 0 {
-                alpha(p.bone, 26)
-            } else {
-                alpha(p.surface_2, 0)
-            })
-            .hover_background(alpha(p.bone, 26))
+            .background(row_bg(selected_index == 0))
+            .hover_background(alpha(p.bone, 18))
             .border_fill(alpha(p.surface_2, 0))
-            .corner_radius(CornerRadius::new_all(6.))
+            .corner_radius(CornerRadius::new_all(10.))
             .width(Size::px(row_w))
             .height(Size::px(host::MENU_ROW_H))
-            .padding(Gaps::new(0., 8., 0., 8.))
+            .padding(Gaps::new(0., 12., 0., 12.))
             .a11y_alt(copy_capture_text(lang))
             .on_press(pick)
             .child(pick_children),
     );
     card = card.child(pick_row);
 
-    let sep_y = menu.y + 4.0 + host::MENU_ROW_H;
+    let sep_y = row_y + host::MENU_ROW_H;
     card = card.child(
         at(
-            HRect::new(menu.x + 4.0, sep_y, row_w, host::MENU_SEP_H),
+            HRect::new(menu.x + host::MENU_PAD_X, sep_y, row_w, host::MENU_SEP_H),
             menu.x,
             menu.y,
         )
@@ -4048,73 +4043,55 @@ fn build_menu(
         settings::open_settings_window(main_window_id, config_settings.clone());
     };
     let settings_label = copy_settings(lang);
+    let settings_text = rect().width(Size::flex(1.)).min_width(Size::px(0.)).child(
+        label()
+            .text(ui_text(settings_label, lang))
+            .font_family(ui_font(lang))
+            .font_size(13.5)
+            .line_height(20.0 / 13.5)
+            .font_weight(FontWeight::MEDIUM)
+            .color(alpha(p.bone, 255))
+            .text_align(ui_align(lang))
+            .width(Size::fill()),
+    );
+    let settings_icon = icons::icon(icons::SETTINGS, 16., p.dim);
     let mut settings_children = rect()
         .horizontal()
         .width(Size::fill())
         .content(Content::Flex)
         .cross_align(Alignment::Center)
-        .spacing(8.);
+        .spacing(11.);
     if rtl {
-        settings_children = settings_children
-            .child(
-                label()
-                    .text(ui_text(settings_label, lang))
-                    .font_family(ui_font(lang))
-                    .font_size(13.)
-                    .line_height(20.0 / 13.0)
-                    .color(alpha(p.bone, 255))
-                    .text_align(ui_align(lang))
-                    .width(Size::fill()),
-            )
-            .child(icons::icon(icons::SETTINGS, 14., p.dim));
+        settings_children = settings_children.child(settings_text).child(settings_icon);
     } else {
-        settings_children = settings_children
-            .child(icons::icon(icons::SETTINGS, 14., p.dim))
-            .child(
-                label()
-                    .text(ui_text(settings_label, lang))
-                    .font_family(ui_font(lang))
-                    .font_size(13.)
-                    .line_height(20.0 / 13.0)
-                    .color(alpha(p.bone, 255))
-                    .text_align(ui_align(lang))
-                    .width(Size::fill()),
-            );
+        settings_children = settings_children.child(settings_icon).child(settings_text);
     }
+    let settings_y = sep_y + host::MENU_SEP_H;
     let settings_row = at(
-        HRect::new(
-            menu.x + 4.0,
-            sep_y + host::MENU_SEP_H,
-            row_w,
-            host::MENU_ROW_H,
-        ),
+        HRect::new(row_x, settings_y, row_w, host::MENU_ROW_H),
         menu.x,
         menu.y,
     )
     .child(
         Button::new()
             .flat()
-            .background(if selected_index == 1 {
-                alpha(p.bone, 26)
-            } else {
-                alpha(p.surface_2, 0)
-            })
-            .hover_background(alpha(p.bone, 26))
+            .background(row_bg(selected_index == 1))
+            .hover_background(alpha(p.bone, 18))
             .border_fill(alpha(p.surface_2, 0))
-            .corner_radius(CornerRadius::new_all(6.))
+            .corner_radius(CornerRadius::new_all(10.))
             .width(Size::px(row_w))
             .height(Size::px(host::MENU_ROW_H))
-            .padding(Gaps::new(0., 8., 0., 8.))
+            .padding(Gaps::new(0., 12., 0., 12.))
             .a11y_alt(copy_settings(lang))
             .on_press(settings)
             .child(settings_children),
     );
     card = card.child(settings_row);
 
-    let hint_y = sep_y + host::MENU_SEP_H + host::MENU_ROW_H + 3.0;
+    let hint_y = settings_y + host::MENU_ROW_H + host::MENU_HINT_GAP;
     card = card.child(
         at(
-            HRect::new(menu.x + 8.0, hint_y, row_w, host::MENU_HINT_H - 4.0),
+            HRect::new(menu.x + 14.0, hint_y, menu.w - 28.0, host::MENU_HINT_H),
             menu.x,
             menu.y,
         )
@@ -4122,8 +4099,8 @@ fn build_menu(
             label()
                 .text(ui_text(copy_menu_tooltip(lang), lang))
                 .font_family(ui_font(lang))
-                .font_size(10.5)
-                .line_height(15.0 / 10.5)
+                .font_size(11.5)
+                .line_height(16.0 / 11.5)
                 .color(alpha(p.dim, 255))
                 .text_align(ui_align(lang))
                 .max_lines(2)
@@ -4552,7 +4529,11 @@ fn app() -> impl IntoElement {
                 screen_at(dock.center_x(), dock.center_y()).unwrap_or(dock_screen);
             match overlay {
                 Overlay::Menu => {
-                    let items = [copy_capture_text(lang), copy_settings(lang)];
+                    let items = [
+                        copy_capture_text(lang),
+                        copy_settings(lang),
+                        copy_menu_tooltip(lang),
+                    ];
                     let mw = host::menu_width(&items);
                     let (w2, m) = host::menu_layout(dock, screen_for_dock, rtl, mw);
                     win = w2;
@@ -4664,6 +4645,17 @@ fn app() -> impl IntoElement {
     // One side effect drives the actual OS window rectangle (logical pixels).
     use_side_effect_with_deps(&(win.x, win.y, win.w, win.h), move |(x, y, w, h)| {
         apply_window_rect(HRect::new(*x, *y, *w, *h));
+    });
+    // The window-handle callback runs before macOS finishes ordering the
+    // window and is occasionally ignored at launch, leaving the dock at the
+    // OS default bottom-left position. Re-apply the initial dock rectangle
+    // once after the window exists.
+    let startup_rect = win;
+    use_hook(move || {
+        spawn(async move {
+            tokio::time::sleep(Duration::from_millis(140)).await;
+            apply_window_rect(startup_rect);
+        });
     });
 
     // --- Interaction callbacks --------------------------------------------------

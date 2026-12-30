@@ -490,6 +490,48 @@ pub fn set_appearance(mode: &str) -> Result<(), String> {
     }
 }
 
+/// Current macOS output volume (0–100), read from audio settings.
+pub fn get_volume() -> Result<u8, String> {
+    let output = Command::new("/usr/bin/osascript")
+        .args(["-e", "output volume of (get volume settings)"])
+        .output()
+        .map_err(|err| format!("Could not read output volume: {err}"))?;
+    if !output.status.success() {
+        let detail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        return Err(format!("Could not read output volume: {detail}"));
+    }
+    let text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    text.parse::<u8>()
+        .ok()
+        .filter(|value| *value <= 100)
+        .ok_or_else(|| format!("macOS returned an invalid output volume: `{text}`"))
+}
+
+/// Set macOS output volume and unmute the output. Uses `osascript` directly
+/// (no Terminal window and no System Events UI clicks) and reads back the
+/// observed level so callers never claim a change that did not happen.
+pub fn set_volume(level: u8) -> Result<u8, String> {
+    if level > 100 {
+        return Err(format!("Volume {level}% is outside 0–100."));
+    }
+    let script = format!("set volume output volume {level}\nset volume without output muted");
+    let output = Command::new("/usr/bin/osascript")
+        .args(["-e", &script])
+        .output()
+        .map_err(|err| format!("Could not set output volume: {err}"))?;
+    if !output.status.success() {
+        let detail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        return Err(format!("macOS refused the volume change: {detail}"));
+    }
+    let observed = get_volume()?;
+    if observed != level {
+        return Err(format!(
+            "Requested volume {level}% but macOS reports {observed}%."
+        ));
+    }
+    Ok(observed)
+}
+
 #[cfg(target_os = "macos")]
 mod direct_tcc {
     use std::ffi::c_void;

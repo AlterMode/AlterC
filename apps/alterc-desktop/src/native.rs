@@ -468,6 +468,10 @@ impl WorkflowBackend for MacBackend {
             Predicate::SettingEquals { key, value } if key.eq_ignore_ascii_case("appearance") => {
                 Ok(get_appearance()?.eq_ignore_ascii_case(value))
             }
+            Predicate::SettingEquals { key, value } if key.eq_ignore_ascii_case("volume") => {
+                let observed = sidecars::get_volume()?;
+                Ok(observed.to_string() == value.trim().trim_end_matches('%'))
+            }
             Predicate::FileExists { path } => Ok(std::path::Path::new(path).exists()),
             Predicate::ToolInstalled { name } => Ok(tool_installed(name)),
             Predicate::WindowTitleContains { text, app } => {
@@ -589,24 +593,42 @@ impl WorkflowBackend for MacBackend {
     }
 
     fn snapshot(&mut self) -> Result<Option<serde_json::Value>, String> {
-        Ok(Some(serde_json::json!({ "appearance": get_appearance()? })))
+        Ok(Some(serde_json::json!({
+            "appearance": get_appearance()?,
+            "volume": sidecars::get_volume()?,
+        })))
     }
 
     fn restore(&mut self, snapshot: &serde_json::Value) -> Result<(), String> {
-        let Some(mode) = snapshot
+        let mut restored_any = false;
+        if let Some(mode) = snapshot
             .get("appearance")
             .and_then(serde_json::Value::as_str)
-        else {
-            return Err("snapshot has no appearance value".to_owned());
-        };
-        sidecars::set_appearance(mode)?;
-        let after = get_appearance()?;
-        if after.eq_ignore_ascii_case(mode) {
+        {
+            sidecars::set_appearance(mode)?;
+            let after = get_appearance()?;
+            if !after.eq_ignore_ascii_case(mode) {
+                return Err(format!(
+                    "expected restored appearance {mode}, observed {after}"
+                ));
+            }
+            restored_any = true;
+        }
+        if let Some(level) = snapshot.get("volume").and_then(serde_json::Value::as_u64) {
+            let level = u8::try_from(level)
+                .map_err(|_| format!("snapshot volume out of range: {level}"))?;
+            let after = sidecars::set_volume(level)?;
+            if after != level {
+                return Err(format!(
+                    "expected restored volume {level}%, observed {after}%"
+                ));
+            }
+            restored_any = true;
+        }
+        if restored_any {
             Ok(())
         } else {
-            Err(format!(
-                "expected restored appearance {mode}, observed {after}"
-            ))
+            Err("snapshot has neither appearance nor volume".to_owned())
         }
     }
 
@@ -653,6 +675,37 @@ impl WorkflowBackend for MacBackend {
                         target: "macOS appearance".to_owned(),
                         from: before,
                         to: Some(after),
+                    }],
+                })
+            }
+            "native.set_volume" => {
+                let raw = args
+                    .get("level")
+                    .and_then(|v| {
+                        v.as_u64()
+                            .map(|n| n.to_string())
+                            .or_else(|| v.as_str().map(str::to_owned))
+                    })
+                    .ok_or("native.set_volume requires level 0..100.")?;
+                let level = raw
+                    .trim()
+                    .trim_end_matches('%')
+                    .parse::<u8>()
+                    .ok()
+                    .filter(|v| *v <= 100)
+                    .ok_or_else(|| format!("native.set_volume invalid level `{raw}`"))?;
+                let before = sidecars::get_volume().ok();
+                let after = sidecars::set_volume(level)?;
+                Ok(StepResult {
+                    evidence: vec![Evidence {
+                        check: "native.set_volume".to_owned(),
+                        ok: true,
+                        detail: format!("requested {level}%; observed {after}%"),
+                    }],
+                    changes: vec![Change {
+                        target: "macOS output volume".to_owned(),
+                        from: before.map(|v| format!("{v}%")),
+                        to: Some(format!("{after}%")),
                     }],
                 })
             }

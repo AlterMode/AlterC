@@ -54,9 +54,9 @@ done
 [[ -n "$WID" ]] || fail "could not find the on-screen AlterC dock window (log: $LOG)"
 
 # Dock is 420x56 at the top centre: mark centre ~ (24, 28) in window coords.
-# The menu opens under the mark: row 1 36 px, 1 px separator, row 2 starts at
-# y = 56 + 6 + 4 + 36 + 1 = 103; click its centre (~121) at x = 100.
-"$UI_ACT" --window-id "$WID" --steps '[{"click":[24,28]},{"wait":0.5},{"click":[100,121]},{"wait":1.0}]' >/dev/null 2>&1 || true
+# The menu opens under the dock: gap 6, pad 6, row 1 44 px, 1 px separator,
+# row 2 44 px. Its centre is y = 56 + 6 + 6 + 44 + 1 + 22 = 135; click at x=100.
+"$UI_ACT" --window-id "$WID" --steps '[{"click":[24,28]},{"wait":0.6},{"click":[100,135]},{"wait":1.2}]' >/dev/null 2>&1 || true
 
 OPENED=0
 for _ in $(seq 1 16); do

@@ -44,13 +44,16 @@ pub const LIVE_H_ONE: f32 = 132.0;
 pub const LIVE_H_TWO: f32 = 150.0;
 pub const REPORT_MAX_H: f32 = 420.0;
 
-pub const MENU_MIN_W: f32 = 180.0;
-pub const MENU_ROW_H: f32 = 36.0;
-pub const MENU_PAD_Y: f32 = 4.0;
+pub const MENU_MIN_W: f32 = 280.0;
+pub const MENU_ROW_H: f32 = 44.0;
+pub const MENU_PAD_X: f32 = 6.0;
+pub const MENU_PAD_Y: f32 = 6.0;
 pub const MENU_GAP: f32 = 6.0;
 pub const MENU_SEP_H: f32 = 1.0;
-pub const MENU_HINT_H: f32 = 22.0;
-pub const MENU_H: f32 = MENU_ROW_H * 2.0 + MENU_PAD_Y * 2.0 + MENU_SEP_H + MENU_HINT_H;
+pub const MENU_HINT_H: f32 = 34.0;
+pub const MENU_HINT_GAP: f32 = 4.0;
+pub const MENU_H: f32 =
+    MENU_PAD_Y * 2.0 + MENU_ROW_H * 2.0 + MENU_SEP_H + MENU_HINT_GAP + MENU_HINT_H;
 
 /// Work area in logical pixels. `x/y/w/h` are monitor-global logical
 /// coordinates, so converting a window rectangle back to physical pixels is a
@@ -356,13 +359,16 @@ pub fn dock_panel_layout(dock: Rect, screen: Screen, card_w: f32, card_h: f32) -
     (Rect::union(dock, card), card)
 }
 
-/// Mark menu: min 180 px wide, starts at the mark's outer edge (left in LTR,
-/// right in RTL), opens 6 px below the mark slot. The window becomes the union
-/// of the dock and the menu.
-pub fn menu_layout(dock: Rect, screen: Screen, rtl: bool, menu_w: f32) -> (Rect, Rect) {
-    let w = menu_w.max(MENU_MIN_W).min(screen.w);
-    let mark = dock_mark_rect(dock, rtl);
-    let x = if rtl { mark.right() - w } else { mark.x };
+/// Mark menu: same width and horizontal origin as the dock/composer, opened
+/// 6 px below it so the two surfaces read as one instrument instead of a
+/// detached legacy context menu. The window becomes the union of both.
+pub fn menu_layout(dock: Rect, screen: Screen, _rtl: bool, _menu_w: f32) -> (Rect, Rect) {
+    let w = dock.w.min(screen.w);
+    let x = dock
+        .center_x()
+        .min(screen.right() - w / 2.0)
+        .max(screen.x + w / 2.0)
+        - w / 2.0;
     let x = x.clamp(screen.x, (screen.right() - w).max(screen.x));
     let mut y = dock.bottom() + MENU_GAP;
     if y + MENU_H > screen.bottom() {
@@ -560,7 +566,8 @@ pub fn menu_width(items: &[&str]) -> f32 {
         .iter()
         .map(|s| estimate_width(s, 13.0))
         .fold(0.0f32, f32::max);
-    (widest + 28.0).max(MENU_MIN_W)
+    // 12 px padding each side + 14 px icon + 10 px gap + a little breathing room.
+    (widest + 56.0).max(MENU_MIN_W)
 }
 
 /// Estimate whether the two-line peek layout is needed for a status.
@@ -755,19 +762,21 @@ mod tests {
     }
 
     #[test]
-    fn menu_opens_under_the_mark_and_mirrors() {
+    fn menu_matches_dock_width_and_sits_below_it_in_both_directions() {
         let s = screen();
         let dock = dock_rect(s, DOCK_W_IDLE, DOCK_H_SINGLE);
-        let (_, menu) = menu_layout(dock, s, false, 180.0);
-        assert_eq!(menu.x, dock.x + 12.0);
-        assert_eq!(menu.y, dock.bottom() + 6.0);
-        assert_eq!(menu.w, 180.0);
-        assert_eq!(menu.h, MENU_H);
-        assert_eq!(MENU_ROW_H, 36.0);
-        assert_eq!(MENU_H, 103.0);
-        let (_, menu_rtl) = menu_layout(dock, s, true, 180.0);
-        assert_eq!(menu_rtl.right(), dock.right() - 12.0);
-        assert!(menu_width(&["Capture text from screen…", "Settings"]) >= 180.0);
+        for rtl in [false, true] {
+            let (win, menu) = menu_layout(dock, s, rtl, 460.0);
+            assert_eq!(menu.x, dock.x);
+            assert_eq!(menu.w, dock.w);
+            assert_eq!(menu.y, dock.bottom() + 6.0);
+            assert_eq!(menu.h, MENU_H);
+            assert_eq!(win.w, dock.w);
+            assert_eq!(win.h, dock.h + MENU_GAP + MENU_H);
+        }
+        assert_eq!(MENU_ROW_H, 44.0);
+        assert_eq!(MENU_H, 139.0);
+        assert!(menu_width(&["Capture text from screen…", "Settings"]) >= 280.0);
         assert!(menu_width(&["یک گزینهٔ خیلی طولانی برای آزمایش عرض منو"]) > 180.0);
     }
 

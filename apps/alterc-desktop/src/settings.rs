@@ -14,8 +14,8 @@ use serde_json::{Value, json};
 use crate::config_store;
 use crate::hotkey;
 use crate::i18n::{
-    FEATURED_LANGUAGES, Lang, is_rtl, language_display, languages_display, placeholder_lang,
-    resolve, text_font, tr, ui_font,
+    FEATURED_LANGUAGES, Lang, bidi_ui_text, is_rtl, is_rtl_char, isolate_latin_runs, isolate_ltr,
+    language_display, languages_display, placeholder_lang, resolve, text_font, tr, ui_font,
 };
 use crate::icons;
 use crate::mark;
@@ -423,8 +423,8 @@ fn render_sidebar(
                 .border_fill(alpha(p.bg, 0))
                 .corner_radius(CornerRadius::new_all(6.))
                 .width(Size::fill())
-                .height(Size::px(44.))
-                .padding(Gaps::new(0., 6., 0., 6.))
+                .height(Size::px(52.))
+                .padding(Gaps::new(0., 10., 0., 10.))
                 .on_press(move |_| section_state.set(item))
                 .child(row),
         );
@@ -438,14 +438,24 @@ fn render_sidebar(
         }
     }
 
-    rect()
+    let mut sidebar = rect()
         .width(Size::px(216.))
         .height(Size::fill())
         .background(p.bg)
-        .padding(Gaps::new(20., 12., 12., 12.))
-        .spacing(0.)
-        .child(header)
-        .child(list)
+        .padding(Gaps::new(20., 16., 12., 16.))
+        .spacing(0.);
+    sidebar = sidebar.border(
+        Border::new()
+            .fill(p.border)
+            .width(BorderWidth {
+                top: 0.,
+                right: if rtl { 1. } else { 0. },
+                bottom: 0.,
+                left: if rtl { 0. } else { 1. },
+            })
+            .alignment(BorderAlignment::Inner),
+    );
+    sidebar.child(header).child(list)
 }
 
 // Each section is its own component so its hooks live in an independent scope;
@@ -611,10 +621,10 @@ fn align_for(lang: Lang) -> TextAlign {
 
 /// Paragraph alignment chosen from the text itself, so an English reply in a
 /// Persian interface reads left-to-right instead of being right-aligned.
-fn content_align(text: &str, lang: Lang) -> TextAlign {
+fn content_align(text: &str, _lang: Lang) -> TextAlign {
     match placeholder_lang(text) {
         Lang::En | Lang::Zh => TextAlign::Left,
-        _ => align_for(lang),
+        Lang::Fa | Lang::Ar => TextAlign::Right,
     }
 }
 
@@ -626,7 +636,8 @@ fn section_header(title: &str, subtitle: &str, p: Palette, lang: Lang) -> Rect {
         .spacing(4.)
         .child(
             label()
-                .text(title.to_owned())
+                .text(bidi_ui_text(title, lang))
+                .font_family(ui_font(lang))
                 .font_size(15.)
                 .line_height(22.0 / 15.0)
                 .font_weight(FontWeight::SEMI_BOLD)
@@ -636,7 +647,8 @@ fn section_header(title: &str, subtitle: &str, p: Palette, lang: Lang) -> Rect {
         )
         .child(
             label()
-                .text(subtitle.to_owned())
+                .text(bidi_ui_text(subtitle, lang))
+                .font_family(ui_font(lang))
                 .font_size(12.)
                 .line_height(18.0 / 12.0)
                 .color(p.muted)
@@ -647,7 +659,51 @@ fn section_header(title: &str, subtitle: &str, p: Palette, lang: Lang) -> Rect {
 
 /// Sections are tables/lists, not cards: transparent, full width, no radius.
 fn card(_p: Palette) -> Rect {
-    rect().width(Size::fill()).spacing(0.)
+    rect()
+        .width(Size::fill())
+        .spacing(8.)
+        .padding(Gaps::new(12., 0., 12., 0.))
+}
+
+/// A table-like setting block with a 1 px hairline at the bottom.
+fn setting_block(p: Palette, divider: bool) -> Rect {
+    let mut block = rect()
+        .width(Size::fill())
+        .vertical()
+        .spacing(8.)
+        .padding(Gaps::new(14., 0., 14., 0.));
+    if divider {
+        block = block.border(
+            Border::new()
+                .fill(p.border)
+                .width(BorderWidth {
+                    top: 0.,
+                    right: 0.,
+                    bottom: 1.,
+                    left: 0.,
+                })
+                .alignment(BorderAlignment::Inner),
+        );
+    }
+    block
+}
+
+fn button_group(rtl: bool, spacing: f32, buttons: Vec<Button>) -> Rect {
+    let mut group = rect()
+        .horizontal()
+        .content(Content::Flex)
+        .cross_align(Alignment::Center)
+        .spacing(spacing);
+    if rtl {
+        for button in buttons.into_iter().rev() {
+            group = group.child(button);
+        }
+    } else {
+        for button in buttons {
+            group = group.child(button);
+        }
+    }
+    group
 }
 
 fn list_surface(_p: Palette) -> Rect {
@@ -678,7 +734,8 @@ fn split_row(rtl: bool, spacing: f32, content: Element, action: Element) -> Rect
 
 fn card_title(text: impl Into<String>, p: Palette, lang: Lang) -> Label {
     label()
-        .text(text.into())
+        .text(bidi_ui_text(&text.into(), lang))
+        .font_family(ui_font(lang))
         .font_size(13.)
         .line_height(20.0 / 13.0)
         .font_weight(FontWeight::MEDIUM)
@@ -689,7 +746,8 @@ fn card_title(text: impl Into<String>, p: Palette, lang: Lang) -> Label {
 
 fn card_note(text: impl Into<String>, p: Palette, lang: Lang) -> Label {
     label()
-        .text(text.into())
+        .text(bidi_ui_text(&text.into(), lang))
+        .font_family(ui_font(lang))
         .font_size(12.)
         .line_height(18.0 / 12.0)
         .color(p.muted)
@@ -776,7 +834,14 @@ fn segmented_track(p: Palette) -> Rect {
 
 /// Segmented control whose option order is mirrored for RTL languages.
 fn segmented_choice(rtl: bool, p: Palette, buttons: Vec<Button>) -> Rect {
-    let mut track = segmented_track(p);
+    let mut track = segmented_track(p)
+        .width(Size::fill())
+        .content(Content::Flex)
+        .main_align(if rtl {
+            Alignment::End
+        } else {
+            Alignment::Start
+        });
     if rtl {
         for button in buttons.into_iter().rev() {
             track = track.child(button);
@@ -795,7 +860,11 @@ fn action_row(rtl: bool, spacing: f32, buttons: Vec<Button>) -> Rect {
         .horizontal()
         .width(Size::fill())
         .content(Content::Flex)
-        .main_align(Alignment::End)
+        .main_align(if rtl {
+            Alignment::Start
+        } else {
+            Alignment::End
+        })
         .cross_align(Alignment::Center)
         .spacing(spacing);
     if rtl {
@@ -854,6 +923,7 @@ fn icon_text_button(
     svg: &'static [u8],
     text: &str,
     primary: bool,
+    rtl: bool,
     p: Palette,
     on_press: impl FnMut(Event<PressEventData>) + 'static,
 ) -> Button {
@@ -881,21 +951,25 @@ fn icon_text_button(
         .height(Size::px(32.))
         .padding(Gaps::new(0., 12., 0., 10.))
         .on_press(on_press)
-        .child(
-            rect()
+        .child({
+            let mut body = rect()
                 .horizontal()
                 .spacing(5.)
-                .cross_align(Alignment::Center)
-                .child(icons::icon(svg, 12., (fg.0, fg.1, fg.2)))
-                .child(
-                    label()
-                        .text(text.to_owned())
-                        .font_size(13.)
-                        .line_height(20.0 / 13.0)
-                        .font_weight(FontWeight::MEDIUM)
-                        .color(fg),
-                ),
-        )
+                .cross_align(Alignment::Center);
+            let content = label()
+                .text(text.to_owned())
+                .font_size(13.)
+                .line_height(20.0 / 13.0)
+                .font_weight(FontWeight::MEDIUM)
+                .color(fg);
+            let icon = icons::icon(svg, 12., (fg.0, fg.1, fg.2));
+            if rtl {
+                body = body.child(content).child(icon);
+            } else {
+                body = body.child(icon).child(content);
+            }
+            body
+        })
 }
 
 fn status_dot(ok: bool, p: Palette) -> Rect {
@@ -912,6 +986,64 @@ fn permission_word_ok(ok: bool, lang: Lang) -> String {
     } else {
         tr(lang, "Not granted", "داده نشده", "غير ممنوح", "未授权").to_owned()
     }
+}
+
+// --- Keycaps ------------------------------------------------------------------
+
+fn settings_keycap(text: &str, p: Palette, active: bool) -> Rect {
+    let chars = text.chars().count();
+    let width = if chars <= 1 {
+        34.0
+    } else {
+        (chars as f32 * 8.4 + 18.0).max(34.0)
+    };
+    rect()
+        .width(Size::px(width))
+        .height(Size::px(34.))
+        .content(Content::Flex)
+        .center()
+        .background(if active {
+            alpha(p.signal, 18)
+        } else {
+            alpha(p.surface, 255)
+        })
+        .border(
+            Border::new()
+                .fill(if active {
+                    alpha(p.signal, 255)
+                } else {
+                    alpha(p.border, 255)
+                })
+                .width(BorderWidth {
+                    top: 1.,
+                    right: 1.,
+                    bottom: 2.,
+                    left: 1.,
+                })
+                .alignment(BorderAlignment::Inner),
+        )
+        .corner_radius(8.)
+        .child(
+            label()
+                .text(text.to_owned())
+                .font_family("Instrument Sans")
+                .font_size(14.)
+                .line_height(18.0 / 14.)
+                .font_weight(FontWeight::SEMI_BOLD)
+                .color(if active { p.signal } else { p.text }),
+        )
+}
+
+fn settings_keycaps(combo: &alterc_core::HotkeyConfig, p: Palette, active: bool) -> Rect {
+    let mut row = rect()
+        .horizontal()
+        .content(Content::Flex)
+        .cross_align(Alignment::Center)
+        .spacing(5.);
+    for part in hotkey::keycap_parts(combo) {
+        row = row.child(settings_keycap(&part, p, active));
+    }
+    row
 }
 
 // --- General ------------------------------------------------------------------
@@ -933,6 +1065,20 @@ fn theme_label(theme: ThemeMode, lang: Lang) -> &'static str {
     }
 }
 
+fn aligned_keycaps(combo: &alterc_core::HotkeyConfig, p: Palette, rtl: bool, active: bool) -> Rect {
+    rect()
+        .horizontal()
+        .width(Size::fill())
+        .content(Content::Flex)
+        .cross_align(Alignment::Center)
+        .main_align(if rtl {
+            Alignment::End
+        } else {
+            Alignment::Start
+        })
+        .child(settings_keycaps(combo, p, active))
+}
+
 fn general_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
     let rtl = is_rtl(lang);
     let align = align_for(lang);
@@ -942,6 +1088,8 @@ fn general_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
     let ui_language = config.language;
     let corner = config.mini.corner;
     let has_drag_pos = config.mini.position.is_some();
+    let is_recording = SHORTCUT_CAPTURE.load(Ordering::SeqCst);
+    let shortcut_msg = SHORTCUT_MSG.lock().unwrap().clone();
 
     let theme_buttons = ThemeMode::ALL
         .into_iter()
@@ -971,7 +1119,92 @@ fn general_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
         })
         .collect::<Vec<_>>();
 
+    let appearance = setting_block(p, true)
+        .child(card_title(
+            tr(lang, "Appearance", "ظاهر", "المظهر", "外观"),
+            p,
+            lang,
+        ))
+        .child(segmented_choice(rtl, p, theme_buttons))
+        .child(card_note(
+            tr(
+                lang,
+                "System follows the macOS appearance when AlterC starts. Light and dark apply across open windows immediately.",
+                "حالت سیستم هنگام شروع AlterC از ظاهر macOS پیروی می‌کند. روشن و تیره فوراً روی همهٔ پنجره‌ها اعمال می‌شود.",
+                "يتبع النظام مظهر macOS عند بدء AlterC. يُطبَّق الفاتح والداكن فورًا على كل النوافذ.",
+                "跟随系统会在 AlterC 启动时读取 macOS 外观。浅色和深色会立即应用到已打开的窗口。",
+            ),
+            p,
+            lang,
+        ));
+
+    let language = setting_block(p, true)
+        .child(card_title(
+            tr(lang, "Language", "زبان", "اللغة", "语言"),
+            p,
+            lang,
+        ))
+        .child(segmented_choice(rtl, p, language_buttons))
+        .child(card_note(
+            tr(
+                lang,
+                "System follows the macOS language (English when unsupported) and composer prompts rotate only in that resolved language. Picking a language locks the interface and its prompts to that language.",
+                "حالت سیستم از زبان macOS پیروی می‌کند (اگر پشتیبانی نشود انگلیسی) و پیام‌های ورودی فقط به همان زبان می‌چرخند. با انتخاب یک زبان، رابط و پیام‌ها به همان زبان قفل می‌شوند.",
+                "يتبع النظام لغة macOS (الإنجليزية إن لم تكن مدعومة) وتتبدّل عبارات الإدخال بتلك اللغة فقط. اختيار لغة يثبّت الواجهة وعبارات الإدخال عليها.",
+                "“跟随系统”使用 macOS 语言（不支持时用英语），输入框提示只在该语言内轮换。选定语言后，界面与提示都会固定在该语言。",
+            ),
+            p,
+            lang,
+        ));
+
+    let corner_block = setting_block(p, true)
+        .child(card_title(
+            tr(
+                lang,
+                "Mini mode corner",
+                "گوشهٔ حالت کوچک",
+                "زاوية الوضع المصغّر",
+                "迷你模式角落",
+            ),
+            p,
+            lang,
+        ))
+        .child(segmented_choice(rtl, p, corner_buttons))
+        .child(card_note(
+            tr(
+                lang,
+                "When a prompt starts running, the panel shrinks into a small draggable puck in this corner. Drag it anywhere; the dragged position is remembered. Changing the corner here resets that saved position.",
+                "وقتی درخواستی اجرا می‌شود پنل به یک قرص کوچک قابل‌کشیدن در این گوشه تبدیل می‌شود. هر جا بکشیش همان‌جا می‌ماند و موقعیت ذخیره می‌شود. تغییر گوشه از اینجا موقعیت ذخیره‌شده را پاک می‌کند.",
+                "عند بدء تنفيذ طلب يتحوّل اللوح إلى قرص صغير قابل للسحب في هذه الزاوية. اسحبه حيث تشاء ويُحفظ الموضع. تغيير الزاوية هنا يعيد ضبط الموضع المحفوظ.",
+                "任务开始执行时，面板会缩成这个角落里的可拖动小胶囊，拖到别处后位置会被记住。在这里改选角落会清除已保存的拖动位置。",
+            ),
+            p,
+            lang,
+        ))
+        .maybe(has_drag_pos, |el| {
+            el.child(
+                label()
+                    .text(bidi_ui_text(
+                        tr(
+                            lang,
+                            "Using your dragged position instead of the corner preset.",
+                            "در حال استفاده از موقعیت کشیده‌شدهٔ تو به‌جای گوشهٔ پیش‌فرض.",
+                            "يُستخدم الموضع الذي سحبته بدلًا من الزاوية المحددة.",
+                            "当前使用你拖动保存的位置，而不是角落预设。",
+                        ),
+                        lang,
+                    ))
+                    .font_family(ui_font(lang))
+                    .font_size(11.5)
+                    .color(p.signal)
+                    .text_align(align)
+                    .width(Size::fill()),
+            )
+        });
+
     let launch_content = rect()
+        .width(Size::fill())
+        .min_width(Size::px(0.))
         .spacing(3.)
         .child(card_title(
             tr(
@@ -996,9 +1229,211 @@ fn general_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             lang,
         ))
         .into_element();
+    let launch_block = setting_block(p, true)
+        .child(split_row(
+            rtl,
+            12.,
+            launch_content,
+            pill_button(
+                if launch_enabled {
+                    tr(lang, "On", "روشن", "مفعّل", "开")
+                } else {
+                    tr(lang, "Off", "خاموش", "متوقف", "关")
+                },
+                launch_enabled,
+                p,
+                move |_| {
+                    let enable = !launch_enabled;
+                    match config_store::apply_launch_at_login(enable) {
+                        Ok(()) => {
+                            config_store::update(move |cfg| cfg.launch_at_login = enable);
+                            launch_msg.set(Some((
+                                true,
+                                tr(lang, "Saved.", "ذخیره شد.", "تم الحفظ.", "已保存。").to_owned(),
+                            )));
+                        }
+                        Err(err) => launch_msg.set(Some((false, err))),
+                    }
+                },
+            )
+            .into_element(),
+        ))
+        .maybe(launch_msg.read().is_some(), |el| {
+            let msg = launch_msg.read().clone().unwrap_or((true, String::new()));
+            el.child(
+                label()
+                    .text(bidi_ui_text(&msg.1, lang))
+                    .font_family(ui_font(lang))
+                    .font_size(12.)
+                    .color(if msg.0 { p.text } else { p.signal })
+                    .text_align(align)
+                    .width(Size::fill()),
+            )
+        });
+
+    let mut shortcut_content = rect()
+        .width(Size::fill())
+        .min_width(Size::px(0.))
+        .spacing(4.)
+        .child(card_title(
+            crate::catalog::t("general.shortcut", lang),
+            p,
+            lang,
+        ));
+    if is_recording {
+        shortcut_content = shortcut_content
+            .child(
+                label()
+                    .text(crate::catalog::t("general.recording_shortcut", lang))
+                    .font_family(ui_font(lang))
+                    .font_size(13.)
+                    .line_height(20.0 / 13.0)
+                    .font_weight(FontWeight::MEDIUM)
+                    .color(p.signal)
+                    .text_align(align)
+                    .width(Size::fill()),
+            )
+            .child(
+                label()
+                    .text(bidi_ui_text(
+                        crate::catalog::t("onboarding.recording_hint", lang),
+                        lang,
+                    ))
+                    .font_family(ui_font(lang))
+                    .font_size(11.5)
+                    .line_height(17.0 / 11.5)
+                    .color(p.muted)
+                    .text_align(align)
+                    .width(Size::fill()),
+            );
+    } else if let Some(msg) = shortcut_msg {
+        shortcut_content = shortcut_content.child(
+            label()
+                .text(bidi_ui_text(&msg, lang))
+                .font_family(ui_font(lang))
+                .font_size(12.5)
+                .line_height(19.0 / 12.5)
+                .font_weight(FontWeight::MEDIUM)
+                .color(p.signal)
+                .text_align(align)
+                .width(Size::fill()),
+        );
+    } else if config.hotkey.is_set() {
+        shortcut_content = shortcut_content
+            .child(aligned_keycaps(&config.hotkey, p, rtl, true))
+            .child(card_note(
+                crate::catalog::t("general.shortcut_help", lang),
+                p,
+                lang,
+            ));
+    } else {
+        shortcut_content = shortcut_content
+            .child(card_note(
+                if config.onboarding.shortcut_skipped {
+                    crate::catalog::t("onboarding.shortcut_skipped", lang)
+                } else {
+                    crate::catalog::t("general.shortcut_not_set", lang)
+                },
+                p,
+                lang,
+            ))
+            .child(card_note(
+                crate::catalog::t("general.shortcut_help", lang),
+                p,
+                lang,
+            ));
+    }
+    let shortcut_actions = button_group(
+        rtl,
+        8.,
+        vec![
+            action_button(
+                if is_recording {
+                    crate::catalog::t("action.cancel", lang)
+                } else {
+                    crate::catalog::t("general.record_shortcut", lang)
+                },
+                true,
+                p,
+                move |_| {
+                    SHORTCUT_CAPTURE.store(!is_recording, Ordering::SeqCst);
+                    *SHORTCUT_MSG.lock().unwrap() = None;
+                    config_store::update(|_| {});
+                },
+            ),
+            action_button(
+                crate::catalog::t("general.clear_shortcut", lang),
+                false,
+                p,
+                move |_| {
+                    SHORTCUT_CAPTURE.store(false, Ordering::SeqCst);
+                    *SHORTCUT_MSG.lock().unwrap() = None;
+                    config_store::update(|cfg| {
+                        cfg.hotkey.enabled = false;
+                        cfg.onboarding.shortcut_skipped = true;
+                    });
+                },
+            ),
+        ],
+    );
+    let shortcut_block = setting_block(p, true).child(split_row(
+        rtl,
+        12.,
+        shortcut_content.into_element(),
+        shortcut_actions.into_element(),
+    ));
+
+    let welcome_content = rect()
+        .width(Size::fill())
+        .min_width(Size::px(0.))
+        .spacing(3.)
+        .child(card_title(
+            crate::catalog::t("general.run_welcome", lang),
+            p,
+            lang,
+        ))
+        .child(card_note(
+            crate::catalog::t("general.run_welcome_note", lang),
+            p,
+            lang,
+        ))
+        .into_element();
+    let welcome_block = setting_block(p, true).child(split_row(
+        rtl,
+        12.,
+        welcome_content,
+        action_button(
+            crate::catalog::t("general.run_welcome", lang),
+            false,
+            p,
+            |_| {
+                let settings_window = Platform::window_id();
+                let _ = onboarding::open_onboarding_again(settings_window);
+            },
+        )
+        .into_element(),
+    ));
+
+    let composer_block = setting_block(p, false)
+        .child(card_title(
+            tr(lang, "Composer", "ورودی متن", "مربع الإدخال", "输入框"),
+            p,
+            lang,
+        ))
+        .child(card_note(
+            tr(
+                lang,
+                "The empty composer starts as one compact line and grows line by line into a text area (up to seven visible lines). Enter sends, Shift+Enter adds a line. Persian/Arabic text aligns and orders right-to-left automatically; prompts rotate every few seconds without animation.",
+                "ورودی خالی یک خط کوتاه است و با تایپ خط‌به‌خط به textarea تبدیل می‌شود (حداکثر هفت خط دیده می‌شود). Enter می‌فرستد و Shift+Enter خط جدید می‌زند. متن فارسی/عربی خودکار راست‌چین و راست‌به‌چپ می‌شود و پیام‌های ورودی هر چند ثانیه بدون انیمیشن عوض می‌شوند.",
+                "يبدأ الإدخال الفارغ سطرًا واحدًا قصيرًا ثم يكبر سطرًا بسطر إلى منطقة نص (حتى سبعة أسطر ظاهرة). Enter يرسل و Shift+Enter يضيف سطرًا. النص الفارسي/العربي يُحاذى ويُرتَّب من اليمين لليسار تلقائيًا، وتتبدّل العبارات الإرشادية كل بضع ثوانٍ دون حركة.",
+                "空输入框默认只占一行，输入时逐行变高成为多行文本域（最多显示七行）。Enter 发送，Shift+Enter 换行。波斯语/阿拉伯语会自动右对齐并按从右到左排版；占位提示每隔几秒切换，不做动画。",
+            ),
+            p,
+            lang,
+        ));
 
     rect()
-        .spacing(14.)
+        .spacing(0.)
         .child(section_header(
             tr(lang, "General", "عمومی", "عام", "通用"),
             tr(
@@ -1011,226 +1446,13 @@ fn general_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             p,
             lang,
         ))
-        .child(
-            card(p)
-                .child(card_title(
-                    tr(lang, "Appearance", "ظاهر", "المظهر", "外观"),
-                    p,
-                    lang,
-                ))
-                .child(segmented_choice(rtl, p, theme_buttons))
-                .child(card_note(
-                    tr(
-                        lang,
-                        "System follows the macOS appearance when AlterC starts. Light and dark apply across open windows immediately.",
-                        "حالت سیستم هنگام شروع AlterC از ظاهر macOS پیروی می‌کند. روشن و تیره فوراً روی همهٔ پنجره‌ها اعمال می‌شود.",
-                        "يتبع النظام مظهر macOS عند بدء AlterC. يُطبَّق الفاتح والداكن فورًا على كل النوافذ.",
-                        "跟随系统会在 AlterC 启动时读取 macOS 外观。浅色和深色会立即应用到已打开的窗口。",
-                    ),
-                    p,
-                    lang,
-                )),
-        )
-        .child(
-            card(p)
-                .child(card_title(
-                    tr(lang, "Language", "زبان", "اللغة", "语言"),
-                    p,
-                    lang,
-                ))
-                .child(segmented_choice(rtl, p, language_buttons))
-                .child(card_note(
-                    tr(
-                        lang,
-                        "System follows the macOS language (English when unsupported) and composer prompts rotate only in that resolved language. Picking a language locks the interface and its prompts to that language.",
-                        "حالت سیستم از زبان macOS پیروی می‌کند (اگر پشتیبانی نشود انگلیسی) و پیام‌های ورودی فقط به همان زبان می‌چرخند. با انتخاب یک زبان، رابط و پیام‌ها به همان زبان قفل می‌شوند.",
-                        "يتبع النظام لغة macOS (الإنجليزية إن لم تكن مدعومة) وتتبدّل عبارات الإدخال بتلك اللغة فقط. اختيار لغة يثبّت الواجهة وعبارات الإدخال عليها.",
-                        "“跟随系统”使用 macOS 语言（不支持时用英语），输入框提示只在该语言内轮换。选定语言后，界面与提示都会固定在该语言。",
-                    ),
-                    p,
-                    lang,
-                )),
-        )
-        .child(
-            card(p)
-                .child(card_title(
-                    tr(
-                        lang,
-                        "Mini mode corner",
-                        "گوشهٔ حالت کوچک",
-                        "زاوية الوضع المصغّر",
-                        "迷你模式角落",
-                    ),
-                    p,
-                    lang,
-                ))
-                .child(segmented_choice(rtl, p, corner_buttons))
-                .child(card_note(
-                    tr(
-                        lang,
-                        "When a prompt starts running, the panel shrinks into a small draggable puck in this corner. Drag it anywhere; the dragged position is remembered. Changing the corner here resets that saved position.",
-                        "وقتی درخواستی اجرا می‌شود پنل به یک قرص کوچک قابل‌کشیدن در این گوشه تبدیل می‌شود. هر جا بکشیش همان‌جا می‌ماند و موقعیت ذخیره می‌شود. تغییر گوشه از اینجا موقعیت ذخیره‌شده را پاک می‌کند.",
-                        "عند بدء تنفيذ طلب يتحوّل اللوح إلى قرص صغير قابل للسحب في هذه الزاوية. اسحبه حيث تشاء ويُحفظ الموضع. تغيير الزاوية هنا يعيد ضبط الموضع المحفوظ.",
-                        "任务开始执行时，面板会缩成这个角落里的可拖动小胶囊，拖到别处后位置会被记住。在这里改选角落会清除已保存的拖动位置。",
-                    ),
-                    p,
-                    lang,
-                ))
-                .maybe(has_drag_pos, |el| {
-                    el.child(
-                        label()
-                            .text(tr(
-                                lang,
-                                "Using your dragged position instead of the corner preset.",
-                                "در حال استفاده از موقعیت کشیده‌شدهٔ تو به‌جای گوشهٔ پیش‌فرض.",
-                                "يُستخدم الموضع الذي سحبته بدلًا من الزاوية المحددة.",
-                                "当前使用你拖动保存的位置，而不是角落预设。",
-                            ))
-                            .font_size(11.5)
-                            .color(p.signal)
-                            .text_align(align)
-                            .width(Size::fill()),
-                    )
-                }),
-        )
-        .child(
-            card(p)
-                .child(split_row(
-                    rtl,
-                    10.,
-                    launch_content,
-                    pill_button(
-                        if launch_enabled {
-                            tr(lang, "On", "روشن", "مفعّل", "开")
-                        } else {
-                            tr(lang, "Off", "خاموش", "متوقف", "关")
-                        },
-                        launch_enabled,
-                        p,
-                        move |_| {
-                            let enable = !launch_enabled;
-                            match config_store::apply_launch_at_login(enable) {
-                                Ok(()) => {
-                                    config_store::update(move |cfg| cfg.launch_at_login = enable);
-                                    launch_msg.set(Some((
-                                        true,
-                                        tr(lang, "Saved.", "ذخیره شد.", "تم الحفظ.", "已保存。")
-                                            .to_owned(),
-                                    )));
-                                }
-                                Err(err) => launch_msg.set(Some((false, err))),
-                            }
-                        },
-                    )
-                    .into_element(),
-                ))
-                .maybe(launch_msg.read().is_some(), |el| {
-                    let msg = launch_msg.read().clone().unwrap_or((true, String::new()));
-                    el.child(
-                        label()
-                            .text(msg.1)
-                            .font_size(12.)
-                            .color(if msg.0 { p.text } else { p.signal })
-                            .text_align(align)
-                            .width(Size::fill()),
-                    )
-                }),
-        )
-        .child(
-            card(p)
-                .child(card_title(
-                    crate::catalog::t("general.shortcut", lang),
-                    p,
-                    lang,
-                ))
-                .child(card_note(
-                    if SHORTCUT_CAPTURE.load(Ordering::SeqCst) {
-                        crate::catalog::t("general.recording_shortcut", lang).to_owned()
-                    } else if let Some(msg) = SHORTCUT_MSG.lock().unwrap().clone() {
-                        msg
-                    } else if config.hotkey.is_set() {
-                        config.hotkey.display()
-                    } else {
-                        crate::catalog::t("general.shortcut_not_set", lang).to_owned()
-                    },
-                    p,
-                    lang,
-                ))
-                .child(action_row(
-                    rtl,
-                    8.,
-                    vec![
-                        action_button(
-                            crate::catalog::t("general.record_shortcut", lang),
-                            true,
-                            p,
-                            move |_| {
-                                SHORTCUT_CAPTURE.store(true, Ordering::SeqCst);
-                                *SHORTCUT_MSG.lock().unwrap() = None;
-                                config_store::update(|_| {});
-                            },
-                        ),
-                        action_button(
-                            crate::catalog::t("general.clear_shortcut", lang),
-                            false,
-                            p,
-                            move |_| {
-                                SHORTCUT_CAPTURE.store(false, Ordering::SeqCst);
-                                *SHORTCUT_MSG.lock().unwrap() = None;
-                                config_store::update(|cfg| {
-                                    cfg.hotkey.enabled = false;
-                                    cfg.onboarding.shortcut_skipped = true;
-                                });
-                            },
-                        ),
-                    ],
-                )),
-        )
-        .child(
-            card(p)
-                .child(card_title(
-                    crate::catalog::t("general.run_welcome", lang),
-                    p,
-                    lang,
-                ))
-                .child(card_note(
-                    crate::catalog::t("general.run_welcome_note", lang),
-                    p,
-                    lang,
-                ))
-                .child(action_row(
-                    rtl,
-                    8.,
-                    vec![action_button(
-                        crate::catalog::t("general.run_welcome", lang),
-                        false,
-                        p,
-                        |_| {
-                            let settings_window = Platform::window_id();
-                            let _ = onboarding::open_onboarding_again(settings_window);
-                        },
-                    )],
-                )),
-        )
-        .child(
-            card(p)
-                .child(card_title(
-                    tr(lang, "Composer", "ورودی متن", "مربع الإدخال", "输入框"),
-                    p,
-                    lang,
-                ))
-                .child(card_note(
-                    tr(
-                        lang,
-                        "The empty composer starts as one compact line and grows line by line into a text area (up to seven visible lines). Enter sends, Shift+Enter adds a line. Persian/Arabic text aligns and orders right-to-left automatically; prompts rotate every few seconds without animation.",
-                        "ورودی خالی یک خط کوتاه است و با تایپ خط‌به‌خط به textarea تبدیل می‌شود (حداکثر هفت خط دیده می‌شود). Enter می‌فرستد و Shift+Enter خط جدید می‌زند. متن فارسی/عربی خودکار راست‌چین و راست‌به‌چپ می‌شود و پیام‌های ورودی هر چند ثانیه بدون انیمیشن عوض می‌شوند.",
-                        "يبدأ الإدخال الفارغ سطرًا واحدًا قصيرًا ثم يكبر سطرًا بسطر إلى منطقة نص (حتى سبعة أسطر ظاهرة). Enter يرسل و Shift+Enter يضيف سطرًا. النص الفارسي/العربي يُحاذى ويُرتَّب من اليمين لليسار تلقائيًا، وتتبدّل العبارات الإرشادية كل بضع ثوانٍ دون حركة.",
-                        "空输入框默认只占一行，输入时逐行变高成为多行文本域（最多显示七行）。Enter 发送，Shift+Enter 换行。波斯语/阿拉伯语会自动右对齐并按从右到左排版；占位提示每隔几秒切换，不做动画。",
-                    ),
-                    p,
-                    lang,
-                )),
-        )
+        .child(appearance)
+        .child(language)
+        .child(corner_block)
+        .child(launch_block)
+        .child(shortcut_block)
+        .child(welcome_block)
+        .child(composer_block)
 }
 
 // --- Providers ----------------------------------------------------------------
@@ -1401,7 +1623,7 @@ impl Component for OllamaOffCard {
             },
         )
         .into_element();
-        card(p).child(split_row(rtl, 12., content, action))
+        setting_block(p, true).child(split_row(rtl, 12., content, action))
     }
 }
 
@@ -1784,71 +2006,82 @@ impl Component for ProviderCard {
         let provider = self.provider.clone();
         let target = provider.clone();
         let has_keys = !provider.keys.is_empty();
-        let content = rect()
-            .width(Size::fill())
+
+        let name_label = label()
+            .text(provider.label.clone())
+            .font_family(ui_font(lang))
+            .font_size(14.)
+            .line_height(20.0 / 14.)
+            .font_weight(FontWeight::SEMI_BOLD)
+            .color(p.text)
+            .max_lines(1)
+            .into_element();
+        let protocol_label = label()
+            .text(provider.protocol.label())
+            .font_family("Menlo")
+            .font_size(9.5)
+            .line_height(15.0 / 9.5)
+            .color(p.faint)
+            .into_element();
+        let planner_badge = rect()
+            .padding(Gaps::new(2., 6., 2., 6.))
+            .background(alpha(p.signal, 16))
+            .corner_radius(5.)
+            .child(
+                label()
+                    .text(tr(lang, "PLANNER", "پلنر", "المخطط", "主力").to_ascii_uppercase())
+                    .font_family("Menlo")
+                    .font_size(9.)
+                    .line_height(13.0 / 9.)
+                    .color(p.signal),
+            )
+            .into_element();
+        let active_key = self.active_provider && self.active_key_id.is_some();
+        let mut header = rect()
             .horizontal()
+            .width(Size::fill())
+            .content(Content::Flex)
             .main_align(if rtl {
                 Alignment::End
             } else {
                 Alignment::Start
             })
             .cross_align(Alignment::Center)
-            .spacing(8.)
-            .child(
-                label()
-                    .text(provider.label.clone())
-                    .font_size(15.5)
-                    .font_weight(FontWeight::BOLD)
-                    .color(p.text)
-                    .max_lines(1),
-            )
-            .child(
-                label()
-                    .text(provider.protocol.label())
-                    .font_family("Menlo")
-                    .font_size(9.5)
-                    .color(p.faint),
-            )
-            .maybe(self.active_provider && self.active_key_id.is_some(), |el| {
-                el.child(
-                    label()
-                        .text(tr(lang, "PLANNER", "پلنر", "المخطط", "主力").to_ascii_uppercase())
-                        .font_family("Menlo")
-                        .font_size(9.)
-                        .color(p.signal),
-                )
-            })
+            .spacing(8.);
+        if rtl {
+            if active_key {
+                header = header.child(planner_badge);
+            }
+            header = header.child(protocol_label).child(name_label);
+        } else {
+            header = header.child(name_label).child(protocol_label);
+            if active_key {
+                header = header.child(planner_badge);
+            }
+        }
+        let content = rect()
+            .width(Size::fill())
+            .min_width(Size::px(0.))
+            .spacing(4.)
+            .child(header)
             .into_element();
         let add = icon_text_button(
             icons::PLUS,
             tr(lang, "Add", "افزودن", "إضافة", "添加"),
             false,
+            rtl,
             p,
             move |_| open_add_key_window(target.clone()),
         )
         .into_element();
-        let mut block = rect()
-            .width(Size::fill())
-            .background(alpha(p.surface, 0))
-            .border(
-                Border::new()
-                    .fill(p.border)
-                    .width(BorderWidth {
-                        top: 0.,
-                        right: 0.,
-                        bottom: 1.,
-                        left: 0.,
-                    })
-                    .alignment(BorderAlignment::Inner),
-            )
-            .padding(Gaps::new(12., 0., 12., 0.))
-            .spacing(8.)
-            .child(split_row(rtl, 8., content, add));
+
+        let mut block = setting_block(p, true).child(split_row(rtl, 12., content, add));
         if has_keys {
+            let mut keys = rect().width(Size::fill()).vertical().spacing(8.);
             for key in &provider.keys {
                 let active =
                     self.active_provider && self.active_key_id.as_deref() == Some(key.id.as_str());
-                block = block.child(
+                keys = keys.child(
                     rect().key(key.id.clone()).width(Size::fill()).child(
                         ProviderKeyRow {
                             provider_id: provider.id.clone(),
@@ -1862,17 +2095,23 @@ impl Component for ProviderCard {
                     ),
                 );
             }
+            block = block.child(keys);
         } else {
             block = block.child(
                 label()
-                    .text(tr(
+                    .text(bidi_ui_text(
+                        tr(
+                            lang,
+                            "No keys yet. Press Add to save the first API key for this provider.",
+                            "هنوز کلیدی نیست. افزودن را بزن تا اولین کلید API این ارائه‌دهنده ذخیره شود.",
+                            "لا مفاتيح بعد. اضغط إضافة لحفظ أول مفتاح API لهذا المزوّد.",
+                            "还没有密钥。点“添加”保存这个提供方的第一个 API 密钥。",
+                        ),
                         lang,
-                        "No keys yet. Press Add to save the first API key for this provider.",
-                        "هنوز کلیدی نیست. افزودن را بزن تا اولین کلید API این ارائه‌دهنده ذخیره شود.",
-                        "لا مفاتيح بعد. اضغط إضافة لحفظ أول مفتاح API لهذا المزوّد.",
-                        "还没有密钥。点“添加”保存这个提供方的第一个 API 密钥。",
                     ))
+                    .font_family(ui_font(lang))
                     .font_size(12.)
+                    .line_height(18.0 / 12.)
                     .color(p.faint)
                     .text_align(align)
                     .width(Size::fill()),
@@ -1917,227 +2156,244 @@ impl Component for ProviderKeyRow {
         let mut status_for_use = status;
 
         let icon = rect()
-            .width(Size::px(28.))
-            .height(Size::px(28.))
-            .corner_radius(squircle(8., 0.3))
-            .background(if self.active { p.surface } else { p.surface_2 })
+            .width(Size::px(30.))
+            .height(Size::px(30.))
+            .corner_radius(8.)
+            .background(if self.active {
+                alpha(p.signal, 16)
+            } else {
+                alpha(p.bg, 255)
+            })
             .center()
             .child(icons::icon(
                 icons::KEY,
-                13.,
+                14.,
                 if self.active { p.signal } else { p.muted },
             ))
             .into_element();
 
+        let title = label()
+            .text(key.title.clone())
+            .font_family(ui_font(lang))
+            .font_size(13.)
+            .line_height(19.0 / 13.)
+            .font_weight(FontWeight::SEMI_BOLD)
+            .color(p.text)
+            .max_lines(1)
+            .into_element();
+        let active_badge = label()
+            .text(tr(lang, "ACTIVE", "فعال", "نشط", "当前").to_ascii_uppercase())
+            .font_family("Menlo")
+            .font_size(9.)
+            .line_height(13.0 / 9.)
+            .color(p.signal)
+            .into_element();
+        let mut title_row = rect()
+            .horizontal()
+            .width(Size::fill())
+            .content(Content::Flex)
+            .main_align(if rtl {
+                Alignment::End
+            } else {
+                Alignment::Start
+            })
+            .cross_align(Alignment::Center)
+            .spacing(7.);
+        if rtl {
+            if self.active {
+                title_row = title_row.child(active_badge);
+            }
+            title_row = title_row.child(title);
+        } else {
+            title_row = title_row.child(title);
+            if self.active {
+                title_row = title_row.child(active_badge);
+            }
+        }
+
+        let meta = isolate_ltr(&format!(
+            "{}  ·  {}",
+            key.masked_label(),
+            sidecars::truncate(&key.model, 24)
+        ));
+        let url = isolate_ltr(&sidecars::truncate(&key.base_url, 44));
         let info = rect()
             .width(Size::flex(1.))
             .min_width(Size::px(0.))
             .spacing(2.)
-            .child(
-                rect()
-                    .horizontal()
-                    .width(Size::fill())
-                    .content(Content::Flex)
-                    .spacing(6.)
-                    .cross_align(Alignment::Center)
-                    .child(
-                        label()
-                            .text(key.title.clone())
-                            .font_size(13.)
-                            .font_weight(FontWeight::BOLD)
-                            .color(p.text)
-                            .text_align(align)
-                            .max_lines(1)
-                            .width(Size::flex(1.)),
-                    )
-                    .maybe(self.active, |el| {
-                        el.child(
-                            label()
-                                .text(
-                                    tr(lang, "ACTIVE", "فعال", "نشط", "当前").to_ascii_uppercase(),
-                                )
-                                .font_family("Menlo")
-                                .font_size(9.)
-                                .color(p.signal),
-                        )
-                    }),
-            )
+            .child(title_row)
             .child(
                 label()
-                    .text(format!(
-                        "{}  ·  {}",
-                        key.masked_label(),
-                        sidecars::truncate(&key.model, 22)
-                    ))
+                    .text(meta)
                     .font_family("Menlo")
                     .font_size(10.)
+                    .line_height(15.0 / 10.)
                     .color(p.muted)
                     .text_align(align)
+                    .max_lines(1)
                     .width(Size::fill()),
             )
             .child(
                 label()
-                    .text(sidecars::truncate(&key.base_url, 46))
+                    .text(url)
                     .font_family("Menlo")
                     .font_size(9.5)
+                    .line_height(14.5 / 9.5)
                     .color(p.faint)
                     .text_align(align)
+                    .max_lines(1)
                     .width(Size::fill()),
             )
             .into_element();
 
-        let mut actions: Vec<Element> = Vec::new();
+        let mut actions: Vec<Button> = Vec::new();
         if !self.active {
-            actions.push(
-                action_button(
-                    tr(lang, "Use", "استفاده", "استخدام", "使用"),
-                    true,
-                    p,
-                    move |_| {
-                        let provider = use_provider.clone();
-                        let key_id = use_key.clone();
-                        status_for_use.set(None);
-                        config_store::update(move |cfg| {
-                            cfg.active_provider = provider.clone();
-                            cfg.active_key = key_id.clone();
-                        });
-                    },
-                )
-                .into_element(),
-            );
-        }
-        actions.push(
-            action_button(
-                tr(lang, "Test", "تست", "اختبار", "测试"),
-                false,
+            actions.push(action_button(
+                tr(lang, "Use", "استفاده", "استخدام", "使用"),
+                true,
                 p,
                 move |_| {
-                    let provider_id = test_provider_id.clone();
-                    let key_account = test_account.clone();
-                    let base = test_base.clone();
-                    let model = test_model.clone();
-                    status_for_test.set(Some((
-                        true,
-                        tr(lang, "Testing…", "در حال تست…", "جارٍ الاختبار…", "测试中…").to_owned(),
-                    )));
-                    spawn_in_window(async move {
-                        let secret = match config_store::keychain_get_account(&key_account) {
-                            Ok(Some(secret)) => secret,
-                            Ok(None) => {
-                                status_for_test.set(Some((
-                                    false,
-                                    tr(
-                                        lang,
-                                        "No secret in Keychain for this key.",
-                                        "کلیدی در Keychain برای این مورد نیست.",
-                                        "لا يوجد سر في Keychain لهذا المفتاح.",
-                                        "Keychain 里没有这个密钥。",
-                                    )
-                                    .to_owned(),
-                                )));
-                                return;
-                            }
-                            Err(err) => {
-                                status_for_test.set(Some((false, format!("Keychain: {err}"))));
-                                return;
-                            }
-                        };
-                        let result = alterc_llm::test_connection(
-                            protocol,
-                            &provider_id,
-                            &base,
-                            &secret,
-                            &model,
-                        )
-                        .await;
-                        match result {
-                            Ok(msg) => status_for_test.set(Some((true, msg))),
-                            Err(err) => status_for_test.set(Some((false, err))),
-                        }
+                    let provider = use_provider.clone();
+                    let key_id = use_key.clone();
+                    status_for_use.set(None);
+                    config_store::update(move |cfg| {
+                        cfg.active_provider = provider.clone();
+                        cfg.active_key = key_id.clone();
                     });
                 },
-            )
-            .into_element(),
-        );
-        actions.push(
-            Button::new()
-                .flat()
-                .background(alpha(p.surface, 0))
-                .hover_background(alpha(p.signal, 28))
-                .border_fill(alpha(p.surface, 0))
-                .corner_radius(squircle(8., 0.3))
-                .width(Size::px(30.))
-                .height(Size::px(30.))
-                .padding(Gaps::new_all(0.))
-                .a11y_alt(tr(
-                    lang,
-                    "Remove key",
-                    "حذف کلید",
-                    "إزالة المفتاح",
-                    "移除密钥",
-                ))
-                .on_press(move |_| {
-                    let account = account_remove.clone();
-                    let key_id = remove_id.clone();
-                    match config_store::keychain_set_account(&account, "") {
-                        Ok(()) => {
-                            let provider_for_update = provider_id.clone();
-                            let key_for_update = key_id.clone();
-                            config_store::update(move |cfg| {
-                                let removed_active = cfg.active_key == key_for_update;
-                                let was_empty = cfg.active_key.is_empty();
-                                let mut next_key = None;
-                                if let Some(provider) = cfg.provider_mut(&provider_for_update) {
-                                    provider.keys.retain(|k| k.id != key_for_update);
-                                    next_key = provider.keys.first().map(|k| k.id.clone());
-                                }
-                                if removed_active || was_empty {
-                                    cfg.active_key = next_key.unwrap_or_default();
-                                }
-                            });
+            ));
+        }
+        actions.push(action_button(
+            tr(lang, "Test", "تست", "اختبار", "测试"),
+            false,
+            p,
+            move |_| {
+                let provider_id = test_provider_id.clone();
+                let key_account = test_account.clone();
+                let base = test_base.clone();
+                let model = test_model.clone();
+                status_for_test.set(Some((
+                    true,
+                    tr(lang, "Testing…", "در حال تست…", "جارٍ الاختبار…", "测试中…").to_owned(),
+                )));
+                spawn_in_window(async move {
+                    let secret = match config_store::keychain_get_account(&key_account) {
+                        Ok(Some(secret)) => secret,
+                        Ok(None) => {
+                            status_for_test.set(Some((
+                                false,
+                                tr(
+                                    lang,
+                                    "No secret in Keychain for this key.",
+                                    "کلیدی در Keychain برای این مورد نیست.",
+                                    "لا يوجد سر في Keychain لهذا المفتاح.",
+                                    "Keychain 里没有这个密钥。",
+                                )
+                                .to_owned(),
+                            )));
+                            return;
                         }
-                        Err(err) => status.set(Some((false, err))),
+                        Err(err) => {
+                            status_for_test.set(Some((false, format!("Keychain: {err}"))));
+                            return;
+                        }
+                    };
+                    let result =
+                        alterc_llm::test_connection(protocol, &provider_id, &base, &secret, &model)
+                            .await;
+                    match result {
+                        Ok(msg) => status_for_test.set(Some((true, msg))),
+                        Err(err) => status_for_test.set(Some((false, err))),
                     }
-                })
-                .child(icons::icon(icons::TRASH, 13., p.faint))
-                .into_element(),
-        );
+                });
+            },
+        ));
+        let remove_button = Button::new()
+            .flat()
+            .background(alpha(p.surface, 0))
+            .hover_background(alpha(p.signal, 24))
+            .border_fill(alpha(p.surface, 0))
+            .corner_radius(8.)
+            .width(Size::px(32.))
+            .height(Size::px(32.))
+            .padding(Gaps::new_all(0.))
+            .a11y_alt(bidi_ui_text(
+                tr(lang, "Remove key", "حذف کلید", "إزالة المفتاح", "移除密钥"),
+                lang,
+            ))
+            .on_press(move |_| {
+                let account = account_remove.clone();
+                let key_id = remove_id.clone();
+                match config_store::keychain_set_account(&account, "") {
+                    Ok(()) => {
+                        let provider_for_update = provider_id.clone();
+                        let key_for_update = key_id.clone();
+                        config_store::update(move |cfg| {
+                            let removed_active = cfg.active_key == key_for_update;
+                            let was_empty = cfg.active_key.is_empty();
+                            let mut next_key = None;
+                            if let Some(provider) = cfg.provider_mut(&provider_for_update) {
+                                provider.keys.retain(|k| k.id != key_for_update);
+                                next_key = provider.keys.first().map(|k| k.id.clone());
+                            }
+                            if removed_active || was_empty {
+                                cfg.active_key = next_key.unwrap_or_default();
+                            }
+                        });
+                    }
+                    Err(err) => status.set(Some((false, err))),
+                }
+            })
+            .child(
+                rect()
+                    .center()
+                    .child(icons::icon(icons::TRASH, 14., p.muted)),
+            )
+            .into_element();
+        let action_group = button_group(rtl, 6., actions)
+            .child(rect().width(Size::px(2.)).height(Size::px(1.)))
+            .child(remove_button)
+            .into_element();
 
         let mut row = rect()
             .horizontal()
             .width(Size::fill())
             .content(Content::Flex)
-            .padding(Gaps::new(10., 10., 10., 10.))
+            .padding(Gaps::new(11., 12., 11., 12.))
             .spacing(10.)
             .cross_align(Alignment::Center)
-            .background(if self.active {
-                p.signal_soft
-            } else {
-                p.surface_2
-            })
-            .corner_radius(squircle(9., 0.3));
+            .background(p.surface_2)
+            .border(
+                Border::new()
+                    .fill(if self.active {
+                        alpha(p.signal, 120)
+                    } else {
+                        alpha(p.border, 255)
+                    })
+                    .width(1.)
+                    .alignment(BorderAlignment::Inner),
+            )
+            .corner_radius(10.);
         if rtl {
-            for action in actions.into_iter().rev() {
-                row = row.child(action);
-            }
-            row = row.child(info).child(icon);
+            row = row.child(action_group).child(info).child(icon);
         } else {
-            row = row.child(icon).child(info);
-            for action in actions {
-                row = row.child(action);
-            }
+            row = row.child(icon).child(info).child(action_group);
         }
 
         let mut out = rect().width(Size::fill()).spacing(4.).child(row);
         if let Some((ok, message)) = status.read().clone() {
             out = out.child(
                 label()
-                    .text(message)
+                    .text(bidi_ui_text(&message, lang))
+                    .font_family(ui_font(lang))
                     .font_size(11.)
+                    .line_height(17.0 / 11.)
                     .color(if ok { p.muted } else { p.signal })
                     .text_align(align)
+                    .max_lines(3)
+                    .text_overflow(TextOverflow::Ellipsis)
                     .width(Size::fill())
-                    .padding(Gaps::new(0., 6., 2., 6.)),
+                    .padding(Gaps::new(0., 4., 2., 4.)),
             );
         }
         out
@@ -2568,9 +2824,6 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             .into_element(),
         );
     }
-    if rtl {
-        chips.reverse();
-    }
     let mut chips_grid = rect().width(Size::fill()).spacing(6.);
     for chunk in chips.chunks(4) {
         let mut row = rect()
@@ -2578,8 +2831,17 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             .width(Size::fill())
             .content(Content::Flex)
             .spacing(6.);
-        for chip in chunk {
-            row = row.child(chip.clone());
+        if rtl {
+            for chip in chunk.iter().rev() {
+                row = row.child(chip.clone());
+            }
+        } else {
+            for chip in chunk {
+                row = row.child(chip.clone());
+            }
+        }
+        for _ in chunk.len()..4 {
+            row = row.child(rect().width(Size::flex(1.)));
         }
         chips_grid = chips_grid.child(row);
     }
@@ -2587,18 +2849,16 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
     let selection_preview = {
         let refs: Vec<&str> = selected_languages.iter().map(String::as_str).collect();
         let selection = alterc_core::select_packs(&manifest, &refs);
-        let pack_names: Vec<String> = selection
-            .packs
-            .iter()
-            .map(|pack| {
-                let langs: Vec<String> = pack
-                    .languages
-                    .iter()
-                    .map(|code| language_display(code))
-                    .collect();
-                format!("{} ({})", pack.id, langs.join(" · "))
-            })
-            .collect();
+        let mut covered: Vec<String> = Vec::new();
+        for pack in &selection.packs {
+            for code in &pack.languages {
+                let name = language_display(code);
+                if !covered.iter().any(|item| item == &name) {
+                    covered.push(name);
+                }
+            }
+        }
+        let pack_names = vec![covered.join(" · ")];
         let missing: Vec<&alterc_core::TinyPack> = selection
             .packs
             .iter()
@@ -2795,7 +3055,10 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             .spacing(2.)
             .child(
                 label()
-                    .text(format!("{} · {}", languages_text.join(" · "), status_label))
+                    .text(bidi_ui_text(
+                        &format!("{} · {}", languages_text.join(" · "), status_label),
+                        lang,
+                    ))
                     .font_family(if rtl {
                         ui_font(lang)
                     } else {
@@ -2809,7 +3072,11 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             )
             .child(
                 label()
-                    .text(meta)
+                    .text(if rtl {
+                        isolate_ltr(&meta)
+                    } else {
+                        meta.clone()
+                    })
                     .font_family(if rtl { ui_font(lang) } else { "Menlo" })
                     .font_size(10.5)
                     .color(p.muted)
@@ -2973,7 +3240,8 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             )
             .child(
                 label()
-                    .text(tts_spec.subtitle.to_owned())
+                    .text(bidi_ui_text(&tts_spec.subtitle, lang))
+                    .font_family(ui_font(lang))
                     .font_size(11.5)
                     .color(p.muted)
                     .text_align(align)
@@ -3063,6 +3331,8 @@ fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                     rtl,
                     10.,
                     rect()
+                        .width(Size::fill())
+                        .min_width(Size::px(0.))
                         .spacing(2.)
                         .child(card_title(
                             format!(
@@ -3294,7 +3564,7 @@ crate::catalog::t("voice.remove_legacy", lang),
                 .corner_radius(8.)
                 .child(
                     label()
-                        .text(text)
+                        .text(bidi_ui_text(&text, lang))
                         .font_family(ui_font(lang))
                         .font_size(11.5)
                         .color(if ok { p.text } else { p.signal })
@@ -3814,6 +4084,138 @@ fn mcp_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
 
 // --- Privacy ------------------------------------------------------------------
 
+fn content_copy(text: &str, _lang: Lang) -> String {
+    if text.chars().any(is_rtl_char) && content_align(text, _lang) == TextAlign::Right {
+        isolate_latin_runs(text)
+    } else if text.chars().any(is_rtl_char) && text.starts_with(|c: char| c.is_ascii_alphabetic()) {
+        // Mixed technical prefixes (`ALTREC:`, `TOOL ...`) keep the LTR base,
+        // but isolate RTL sentence content after the prefix when needed.
+        isolate_latin_runs(text)
+    } else {
+        text.to_owned()
+    }
+}
+
+/// Add zero-width break opportunities inside very long unbroken tokens so a
+/// log line wraps instead of clipping past the card edge.
+fn soft_break_tokens(line: &str) -> String {
+    let mut out = String::with_capacity(line.len() + 8);
+    let mut run = 0usize;
+    for ch in line.chars() {
+        if ch.is_whitespace() {
+            run = 0;
+            out.push(ch);
+        } else {
+            if run >= 44 {
+                out.push('\u{200B}');
+                run = 0;
+            }
+            out.push(ch);
+            run += 1;
+        }
+    }
+    out
+}
+
+fn log_line_element(raw: String, p: Palette, lang: Lang) -> Element {
+    let rtl_ui = is_rtl(lang);
+    // Transcript lines with a Latin role prefix and an RTL sentence are laid
+    // out as [role][paragraph] so the Persian body is properly right-aligned
+    // instead of inheriting an LTR base from `ALTREC:` / `YOU:`.
+    let split_prefix = |prefix: &str| -> Option<(String, String)> {
+        let rest = raw.strip_prefix(prefix)?;
+        let body = rest.trim_start_matches(':').trim().to_owned();
+        if body.chars().any(is_rtl_char) {
+            Some((prefix.trim_end_matches(':').to_owned(), body))
+        } else {
+            None
+        }
+    };
+    if let Some((prefix, body)) = split_prefix("ALTREC:").or_else(|| split_prefix("YOU:")) {
+        let role = label()
+            .text(prefix)
+            .font_family("Menlo")
+            .font_size(9.5)
+            .line_height(15.0 / 9.5)
+            .color(p.faint)
+            .into_element();
+        let body_label = label()
+            .text(soft_break_tokens(&isolate_latin_runs(&body)))
+            .font_family(ui_font(lang))
+            .font_size(11.5)
+            .line_height(18.0 / 11.5)
+            .color(p.text)
+            .text_align(TextAlign::Right)
+            .max_lines(2)
+            .text_overflow(TextOverflow::Ellipsis)
+            .width(Size::fill())
+            .into_element();
+        let mut row = rect()
+            .horizontal()
+            .width(Size::fill())
+            .content(Content::Flex)
+            .cross_align(Alignment::Start)
+            .spacing(8.);
+        if rtl_ui {
+            row = row
+                .child(rect().width(Size::flex(1.)).child(body_label))
+                .child(role);
+        } else {
+            row = row
+                .child(role)
+                .child(rect().width(Size::flex(1.)).child(body_label));
+        }
+        return row.into_element();
+    }
+    let text = content_copy(&raw, lang);
+    let rtl_content = content_align(&text, lang) == TextAlign::Right;
+    let font = if text.chars().any(is_rtl_char) {
+        ui_font(lang)
+    } else {
+        "Menlo"
+    };
+    let color = if text.starts_with("ALTREC:") || text.starts_with("YOU:") {
+        p.text
+    } else {
+        p.muted
+    };
+    label()
+        .text(soft_break_tokens(&text))
+        .font_family(font)
+        .font_size(10.5)
+        .line_height(16.0 / 10.5)
+        .color(color)
+        .text_align(if rtl_content {
+            TextAlign::Right
+        } else {
+            TextAlign::Left
+        })
+        .max_lines(2)
+        .text_overflow(TextOverflow::Ellipsis)
+        .width(Size::fill())
+        .into_element()
+}
+
+fn session_meta(session: &config_store::HistorySession, lang: Lang) -> String {
+    let tool_calls = session
+        .lines
+        .iter()
+        .filter(|l| l.starts_with("TOOL "))
+        .count();
+    let planner_steps = session
+        .lines
+        .iter()
+        .filter(|l| l.starts_with("STEP "))
+        .count();
+    let time = isolate_ltr(&format!("{:.2}s", session.elapsed_ms as f64 / 1000.0));
+    let tools = isolate_ltr(&tool_calls.to_string());
+    let steps = isolate_ltr(&planner_steps.to_string());
+    crate::catalog::t("history.meta", lang)
+        .replace("{time}", &time)
+        .replace("{tools}", &tools)
+        .replace("{steps}", &steps)
+}
+
 fn privacy_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
     let rtl = is_rtl(lang);
     let align = align_for(lang);
@@ -3826,34 +4228,37 @@ fn privacy_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
     let sessions: Vec<config_store::HistorySession> = history.sessions.into_iter().rev().collect();
     let data_path = config_store::data_dir().to_string_lossy().into_owned();
 
-    let save_row = split_row(
+    let save_content = rect()
+        .width(Size::fill())
+        .min_width(Size::px(0.))
+        .spacing(3.)
+        .child(card_title(
+            tr(
+                lang,
+                "Save local session history",
+                "ذخیرهٔ تاریخچهٔ محلی",
+                "حفظ سجل الجلسات المحلي",
+                "保存本地会话历史",
+            ),
+            p,
+            lang,
+        ))
+        .child(card_note(
+            tr(
+                lang,
+                "Stores prompts, replies, and tool logs locally. Nothing is uploaded.",
+                "درخواست‌ها، پاسخ‌ها و لاگ ابزارها را محلی ذخیره می‌کند. چیزی آپلود نمی‌شود.",
+                "يحفظ الطلبات والردود وسجلات الأدوات محليًا. لا يُرفع شيء.",
+                "在本地保存提示、回复和工具日志，不上传任何内容。",
+            ),
+            p,
+            lang,
+        ))
+        .into_element();
+    let save_row = setting_block(p, true).child(split_row(
         rtl,
-        10.,
-        rect()
-            .spacing(3.)
-            .child(card_title(
-                tr(
-                    lang,
-                    "Save local session history",
-                    "ذخیرهٔ تاریخچهٔ محلی",
-                    "حفظ سجل الجلسات المحلي",
-                    "保存本地会话历史",
-                ),
-                p,
-                lang,
-            ))
-            .child(card_note(
-                tr(
-                    lang,
-                    "Stores prompts, replies, and tool logs locally. Nothing is uploaded.",
-                    "درخواست‌ها، پاسخ‌ها و لاگ ابزارها را محلی ذخیره می‌کند. چیزی آپلود نمی‌شود.",
-                    "يحفظ الطلبات والردود وسجلات الأدوات محليًا. لا يُرفع شيء.",
-                    "在本地保存提示、回复和工具日志，不上传任何内容。",
-                ),
-                p,
-                lang,
-            ))
-            .into_element(),
+        12.,
+        save_content,
         pill_button(
             if save {
                 tr(lang, "On", "روشن", "مفعّل", "开")
@@ -3867,36 +4272,39 @@ fn privacy_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             },
         )
         .into_element(),
-    );
+    ));
 
-    let logs_row = split_row(
+    let logs_content = rect()
+        .width(Size::fill())
+        .min_width(Size::px(0.))
+        .spacing(3.)
+        .child(card_title(
+            tr(
+                lang,
+                "Show request logs",
+                "نمایش لاگ درخواست‌ها",
+                "عرض سجلات الطلبات",
+                "显示请求日志",
+            ),
+            p,
+            lang,
+        ))
+        .child(card_note(
+            tr(
+                lang,
+                "When on, each saved request is listed below with its reply and step-by-step tool log. Off by default; the floating panel shows only the final human-readable report. Requires session history.",
+                "وقتی روشن باشد، هر درخواست ذخیره‌شده با پاسخ و لاگ گام‌به‌گام ابزارها پایین همین بخش نمایش داده می‌شود. پیش‌فرض خاموش است؛ پنل شناور فقط گزارش نهایی و قابل‌فهم را نشان می‌دهد. به ذخیرهٔ تاریخچه نیاز دارد.",
+                "عند التفعيل، يظهر كل طلب محفوظ أدناه مع ردّه وسجل الأدوات خطوة بخطوة. متوقف افتراضيًا؛ اللوح العائم يعرض التقرير النهائي فقط. يتطلب حفظ السجل.",
+                "开启后，下方会列出每个已保存请求及其回复和逐步工具日志。默认关闭；浮动面板只显示最终报告。需要开启会话历史。",
+            ),
+            p,
+            lang,
+        ))
+        .into_element();
+    let logs_row = setting_block(p, true).child(split_row(
         rtl,
-        10.,
-        rect()
-            .spacing(3.)
-            .child(card_title(
-                tr(
-                    lang,
-                    "Show request logs",
-                    "نمایش لاگ درخواست‌ها",
-                    "عرض سجلات الطلبات",
-                    "显示请求日志",
-                ),
-                p,
-                lang,
-            ))
-            .child(card_note(
-                tr(
-                    lang,
-                    "When on, each saved request is listed below with its reply and step-by-step tool log. Off by default; the floating panel shows only the final human-readable report. Requires session history.",
-                    "وقتی روشن باشد، هر درخواست ذخیره‌شده با پاسخ و لاگ گام‌به‌گام ابزارها پایین همین بخش نمایش داده می‌شود. پیش‌فرض خاموش است؛ پنل شناور فقط گزارش نهایی و قابل‌فهم را نشان می‌دهد. به ذخیرهٔ تاریخچه نیاز دارد.",
-                    "عند التفعيل، يظهر كل طلب محفوظ أدناه مع ردّه وسجل الأدوات خطوة بخطوة. متوقف افتراضيًا؛ اللوح العائم يعرض التقرير النهائي فقط. يتطلب حفظ السجل.",
-                    "开启后，下方会列出每个已保存请求及其回复和逐步工具日志。默认关闭；浮动面板只显示最终报告。需要开启会话历史。",
-                ),
-                p,
-                lang,
-            ))
-            .into_element(),
+        12.,
+        logs_content,
         pill_button(
             if show_logs {
                 tr(lang, "On", "روشن", "مفعّل", "开")
@@ -3910,227 +4318,59 @@ fn privacy_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             },
         )
         .into_element(),
-    );
+    ));
 
-    let mut card_el = card(p)
-        .child(save_row)
-        .child(thin_rule(p))
-        .child(logs_row)
-        .child(thin_rule(p))
-        .child(split_row(
-            rtl,
-            8.,
+    let count_path = rect()
+        .width(Size::fill())
+        .min_width(Size::px(0.))
+        .spacing(3.)
+        .child(
             label()
-                .text(format!(
-                    "{} · {}",
-                    crate::i18n::format_count(*history_count.read(), lang),
-                    data_path
-                ))
-                .font_family("Menlo")
-                .font_size(10.)
-                .color(p.faint)
-                .text_align(TextAlign::Left)
-                .width(Size::fill())
-                .into_element(),
-            action_button(
-                tr(
-                    lang,
-                    "Clear history",
-                    "پاک کردن تاریخچه",
-                    "مسح السجل",
-                    "清除历史",
-                ),
-                false,
-                p,
-                move |_| {
-                    config_store::clear_history();
-                    history_count.set(0);
-                    let next = revision.read().wrapping_add(1);
-                    revision.set(next);
-                },
-            )
-            .into_element(),
-        ));
-
-    if !show_logs && !sessions.is_empty() {
-        card_el = card_el.child(thin_rule(p)).child(
-            label()
-                .text(tr(
-                    lang,
-                    "Recent replies",
-                    "پاسخ‌های اخیر",
-                    "الردود الأخيرة",
-                    "最近回复",
-                ))
-                .font_size(11.5)
-                .font_weight(FontWeight::BOLD)
-                .color(p.muted)
+                .text(crate::i18n::format_count(*history_count.read(), lang))
+                .font_family(ui_font(lang))
+                .font_size(12.5)
+                .line_height(19.0 / 12.5)
+                .font_weight(FontWeight::MEDIUM)
+                .color(p.text)
                 .text_align(align)
                 .width(Size::fill()),
-        );
-        for (i, session) in sessions.iter().take(4).enumerate() {
-            let prompt = summarize_prompt(&session.prompt);
-            let summary = session.summary.clone();
-            card_el = card_el.child(
-                rect()
-                    .key(i)
-                    .width(Size::fill())
-                    .spacing(1.)
-                    .child(
-                        label()
-                            .text(crate::i18n::format_date(session.at_epoch, lang))
-                            .font_family("Instrument Sans")
-                            .font_size(10.)
-                            .color(p.faint)
-                            .width(Size::fill()),
-                    )
-                    .child(
-                        label()
-                            .text(format!("• {prompt}"))
-                            .font_family(text_font(&prompt, lang))
-                            .font_size(11.5)
-                            .font_weight(FontWeight::MEDIUM)
-                            .color(p.text)
-                            .text_align(content_align(&prompt, lang))
-                            .width(Size::fill()),
-                    )
-                    .child(
-                        label()
-                            .text(summary.clone())
-                            .font_family(text_font(&summary, lang))
-                            .font_size(11.)
-                            .color(p.muted)
-                            .text_align(content_align(&summary, lang))
-                            .width(Size::fill()),
-                    ),
-            );
-        }
-    }
-
-    let logs_panel = if show_logs {
-        if !save {
-            card(p).child(card_note(
-                tr(
-                    lang,
-                    "Session history is off, so new requests are not logged. Turn on “Save local session history” to collect logs.",
-                    "تاریخچه خاموش است، پس درخواست‌های جدید لاگ نمی‌شوند. برای جمع‌آوری لاگ «ذخیرهٔ تاریخچهٔ محلی» را روشن کن.",
-                    "سجل الجلسات متوقف، لذا لا تُسجَّل الطلبات الجديدة. شغّل «حفظ سجل الجلسات المحلي» لجمع السجلات.",
-                    "会话历史已关闭，新请求不会记录日志。开启“保存本地会话历史”后才会收集日志。",
-                ),
-                p,
-                lang,
-            ))
-        } else if sessions.is_empty() {
-            card(p).child(card_note(
-                tr(
-                    lang,
-                    "No saved requests yet. The next prompt will appear here with its full tool log.",
-                    "هنوز درخواست ذخیره‌شده‌ای نیست. درخواست بعدی با لاگ کامل ابزارها اینجا نمایش داده می‌شود.",
-                    "لا طلبات محفوظة بعد. سيظهر الطلب التالي هنا مع سجل الأدوات الكامل.",
-                    "还没有已保存的请求。下一次提示会连同完整工具日志显示在这里。",
-                ),
-                p,
-                lang,
-            ))
-        } else {
-            let mut list = card(p).spacing(10.).child(card_title(
-                tr(
-                    lang,
-                    "Request logs",
-                    "لاگ درخواست‌ها",
-                    "سجلات الطلبات",
-                    "请求日志",
-                ),
-                p,
-                lang,
-            ));
-            for (idx, session) in sessions.iter().take(30).enumerate() {
-                let mut entry = rect()
-                    .key(idx)
-                    .width(Size::fill())
-                    .background(p.surface_2)
-                    .corner_radius(squircle(10., 0.25))
-                    .padding(Gaps::new(10., 12., 10., 12.))
-                    .spacing(4.)
-                    .child(
-                        label()
-                            .text(crate::i18n::format_date(session.at_epoch, lang))
-                            .font_family("Instrument Sans")
-                            .font_size(10.)
-                            .color(p.faint)
-                            .width(Size::fill()),
-                    )
-                    .child(
-                        label()
-                            .text(session.prompt.clone())
-                            .font_family(text_font(&session.prompt, lang))
-                            .font_size(12.5)
-                            .font_weight(FontWeight::MEDIUM)
-                            .color(p.text)
-                            .text_align(content_align(&session.prompt, lang))
-                            .width(Size::fill()),
-                    )
-                    .child(
-                        label()
-                            .text(session.summary.clone())
-                            .font_family(text_font(&session.summary, lang))
-                            .font_size(11.5)
-                            .color(p.muted)
-                            .text_align(content_align(&session.summary, lang))
-                            .width(Size::fill()),
-                    );
-                let planner_steps = session
-                    .lines
-                    .iter()
-                    .filter(|l| l.starts_with("STEP "))
-                    .count();
-                let tool_calls = session
-                    .lines
-                    .iter()
-                    .filter(|l| l.starts_with("TOOL "))
-                    .count();
-                entry = entry
-                    .child(
-                        label()
-                            .text(format!(
-                                "{:.2}s · {} {} · {} {}",
-                                session.elapsed_ms as f64 / 1000.0,
-                                tool_calls,
-                                tr(lang, "tools", "ابزار", "أداة", "工具"),
-                                planner_steps,
-                                tr(lang, "planner steps", "مرحلهٔ پلنر", "خطوة مخطط", "规划步骤"),
-                            ))
-                            .font_family(if rtl { ui_font(lang) } else { "Menlo" })
-                            .font_size(9.5)
-                            .color(p.faint)
-                            .text_align(align)
-                            .width(Size::fill()),
-                    )
-                    .child(thin_rule(p));
-                // Tool logs are mostly English/monospace; keep them left-to-right
-                // and readable even in an RTL interface.
-                for (line_idx, line) in session.lines.iter().enumerate() {
-                    entry = entry.child(
-                        label()
-                            .key(1000 + line_idx)
-                            .text(line.clone())
-                            .font_family("Menlo")
-                            .font_size(10.5)
-                            .color(p.muted)
-                            .text_align(TextAlign::Left)
-                            .width(Size::fill()),
-                    );
-                }
-                list = list.child(entry);
-            }
-            list
-        }
-    } else {
-        rect()
-    };
+        )
+        .child(
+            label()
+                .text(isolate_ltr(&data_path))
+                .font_family("Menlo")
+                .font_size(10.)
+                .line_height(15.0 / 10.)
+                .color(p.faint)
+                .text_align(align)
+                .max_lines(1)
+                .text_overflow(TextOverflow::Ellipsis)
+                .width(Size::fill()),
+        )
+        .into_element();
+    let clear_history = action_button(
+        tr(
+            lang,
+            "Clear history",
+            "پاک کردن تاریخچه",
+            "مسح السجل",
+            "清除历史",
+        ),
+        false,
+        p,
+        move |_| {
+            config_store::clear_history();
+            history_count.set(0);
+            let next = revision.read().wrapping_add(1);
+            revision.set(next);
+        },
+    )
+    .into_element();
+    let meta_row =
+        setting_block(p, !show_logs).child(split_row(rtl, 12., count_path, clear_history));
 
     let mut out = rect()
-        .spacing(14.)
+        .spacing(0.)
         .child(section_header(
             tr(
                 lang,
@@ -4149,39 +4389,305 @@ fn privacy_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             p,
             lang,
         ))
-        .child(card_el);
+        .child(save_row)
+        .child(logs_row)
+        .child(meta_row);
+
+    if !show_logs && !sessions.is_empty() {
+        let mut recent = rect().width(Size::fill()).vertical().spacing(0.);
+        for (i, session) in sessions.iter().take(4).enumerate() {
+            let prompt = summarize_prompt(&session.prompt);
+            let summary = session.summary.clone();
+            let mut item = rect()
+                .width(Size::fill())
+                .vertical()
+                .spacing(3.)
+                .padding(Gaps::new(10., 0., 10., 0.))
+                .child(
+                    label()
+                        .text(crate::i18n::format_date(session.at_epoch, lang))
+                        .font_family(ui_font(lang))
+                        .font_size(10.5)
+                        .line_height(16.0 / 10.5)
+                        .color(p.faint)
+                        .text_align(align)
+                        .width(Size::fill()),
+                )
+                .child(
+                    label()
+                        .text(soft_break_tokens(&content_copy(&prompt, lang)))
+                        .font_family(text_font(&prompt, lang))
+                        .font_size(12.)
+                        .line_height(19.0 / 12.)
+                        .font_weight(FontWeight::MEDIUM)
+                        .color(p.text)
+                        .text_align(content_align(&prompt, lang))
+                        .max_lines(2)
+                        .text_overflow(TextOverflow::Ellipsis)
+                        .width(Size::fill()),
+                )
+                .child(
+                    label()
+                        .text(soft_break_tokens(&content_copy(&summary, lang)))
+                        .font_family(text_font(&summary, lang))
+                        .font_size(11.5)
+                        .line_height(18.0 / 11.5)
+                        .color(p.muted)
+                        .text_align(content_align(&summary, lang))
+                        .max_lines(3)
+                        .text_overflow(TextOverflow::Ellipsis)
+                        .width(Size::fill()),
+                );
+            if i + 1 < sessions.len().min(4) {
+                item = item.border(
+                    Border::new()
+                        .fill(p.border)
+                        .width(BorderWidth {
+                            top: 0.,
+                            right: 0.,
+                            bottom: 1.,
+                            left: 0.,
+                        })
+                        .alignment(BorderAlignment::Inner),
+                );
+            }
+            recent = recent.child(item.key(i));
+        }
+        out = out.child(
+            rect()
+                .width(Size::fill())
+                .vertical()
+                .spacing(0.)
+                .padding(Gaps::new(14., 0., 4., 0.))
+                .child(
+                    label()
+                        .text(tr(
+                            lang,
+                            "Recent replies",
+                            "پاسخ‌های اخیر",
+                            "الردود الأخيرة",
+                            "最近回复",
+                        ))
+                        .font_family(ui_font(lang))
+                        .font_size(12.)
+                        .line_height(18.0 / 12.)
+                        .font_weight(FontWeight::SEMI_BOLD)
+                        .color(p.muted)
+                        .text_align(align)
+                        .width(Size::fill()),
+                )
+                .child(recent),
+        );
+    }
+
     if show_logs {
+        let logs_panel = if !save {
+            setting_block(p, false).child(card_note(
+                tr(
+                    lang,
+                    "Session history is off, so new requests are not logged. Turn on “Save local session history” to collect logs.",
+                    "تاریخچه خاموش است، پس درخواست‌های جدید لاگ نمی‌شوند. برای جمع‌آوری لاگ «ذخیرهٔ تاریخچهٔ محلی» را روشن کن.",
+                    "سجل الجلسات متوقف، لذا لا تُسجَّل الطلبات الجديدة. شغّل «حفظ سجل الجلسات المحلي» لجمع السجلات.",
+                    "会话历史已关闭，新请求不会记录日志。开启“保存本地会话历史”后才会收集日志。",
+                ),
+                p,
+                lang,
+            ))
+        } else if sessions.is_empty() {
+            setting_block(p, false).child(card_note(
+                tr(
+                    lang,
+                    "No saved requests yet. The next prompt will appear here with its full tool log.",
+                    "هنوز درخواست ذخیره‌شده‌ای نیست. درخواست بعدی با لاگ کامل ابزارها اینجا نمایش داده می‌شود.",
+                    "لا طلبات محفوظة بعد. سيظهر الطلب التالي هنا مع سجل الأدوات الكامل.",
+                    "还没有已保存的请求。下一次提示会连同完整工具日志显示在这里。",
+                ),
+                p,
+                lang,
+            ))
+        } else {
+            let mut list = rect()
+                .width(Size::fill())
+                .vertical()
+                .spacing(10.)
+                .padding(Gaps::new(14., 0., 4., 0.))
+                .child(
+                    label()
+                        .text(tr(
+                            lang,
+                            "Request logs",
+                            "لاگ درخواست‌ها",
+                            "سجلات الطلبات",
+                            "请求日志",
+                        ))
+                        .font_family(ui_font(lang))
+                        .font_size(13.)
+                        .line_height(20.0 / 13.)
+                        .font_weight(FontWeight::SEMI_BOLD)
+                        .color(p.text)
+                        .text_align(align)
+                        .width(Size::fill()),
+                );
+            for (idx, session) in sessions.iter().take(30).enumerate() {
+                let meta = session_meta(session, lang);
+                let summary = session.summary.clone();
+                let prompt = session.prompt.clone();
+                let mut entry = rect()
+                    .key(idx)
+                    .width(Size::fill())
+                    .background(p.surface)
+                    .border(
+                        Border::new()
+                            .fill(p.border)
+                            .width(1.)
+                            .alignment(BorderAlignment::Inner),
+                    )
+                    .corner_radius(10.)
+                    .padding(Gaps::new(12., 14., 12., 14.))
+                    .spacing(6.)
+                    .child(
+                        label()
+                            .text(crate::i18n::format_date(session.at_epoch, lang))
+                            .font_family(ui_font(lang))
+                            .font_size(10.5)
+                            .line_height(16.0 / 10.5)
+                            .color(p.faint)
+                            .text_align(align)
+                            .width(Size::fill()),
+                    )
+                    .child(
+                        label()
+                            .text(soft_break_tokens(&content_copy(&prompt, lang)))
+                            .font_family(text_font(&prompt, lang))
+                            .font_size(13.)
+                            .line_height(20.0 / 13.)
+                            .font_weight(FontWeight::MEDIUM)
+                            .color(p.text)
+                            .text_align(content_align(&prompt, lang))
+                            .width(Size::fill()),
+                    )
+                    .child(
+                        label()
+                            .text(soft_break_tokens(&content_copy(&summary, lang)))
+                            .font_family(text_font(&summary, lang))
+                            .font_size(12.)
+                            .line_height(19.0 / 12.)
+                            .color(p.muted)
+                            .text_align(content_align(&summary, lang))
+                            .max_lines(4)
+                            .text_overflow(TextOverflow::Ellipsis)
+                            .width(Size::fill()),
+                    )
+                    .child(
+                        label()
+                            .text(bidi_ui_text(&meta, lang))
+                            .font_family(ui_font(lang))
+                            .font_size(10.5)
+                            .line_height(16.0 / 10.5)
+                            .color(p.faint)
+                            .text_align(align)
+                            .width(Size::fill()),
+                    );
+                let max_lines = 120usize;
+                let mut log_box = rect()
+                    .width(Size::fill())
+                    .vertical()
+                    .spacing(4.)
+                    .padding(Gaps::new(10., 12., 10., 12.))
+                    .background(p.bg)
+                    .border(
+                        Border::new()
+                            .fill(p.border)
+                            .width(1.)
+                            .alignment(BorderAlignment::Inner),
+                    )
+                    .corner_radius(8.);
+                for (line_idx, line) in session.lines.iter().take(max_lines).enumerate() {
+                    log_box = log_box.child(
+                        rect()
+                            .key(1000 + line_idx)
+                            .width(Size::fill())
+                            .child(log_line_element(line.clone(), p, lang)),
+                    );
+                }
+                if session.lines.len() > max_lines {
+                    let n = isolate_ltr(&(session.lines.len() - max_lines).to_string());
+                    log_box = log_box.child(
+                        label()
+                            .text(bidi_ui_text(
+                                &crate::catalog::t("history.more_lines", lang).replace("{n}", &n),
+                                lang,
+                            ))
+                            .font_family(ui_font(lang))
+                            .font_size(10.5)
+                            .line_height(16.0 / 10.5)
+                            .color(p.faint)
+                            .text_align(align)
+                            .width(Size::fill()),
+                    );
+                }
+                entry = entry.child(log_box);
+                list = list.child(entry);
+            }
+            list
+        };
         out = out.child(logs_panel);
     }
+
+    let path_text = isolate_ltr(&format!("{data_path}/config.json"));
+    let secrets_line = format!(
+        "{} · {} · {}",
+        bidi_ui_text(
+            tr(
+                lang,
+                "Secrets: macOS Keychain service",
+                "کلیدها: سرویس Keychain مک",
+                "الأسرار: خدمة Keychain على macOS",
+                "密钥：macOS Keychain 服务",
+            ),
+            lang,
+        ),
+        isolate_ltr("xyz.altermode.alterc"),
+        bidi_ui_text(
+            tr(
+                lang,
+                "No telemetry, no cookies, no auto model downloads.",
+                "بدون تله‌متری، بدون کوکی، بدون دانلود خودکار مدل.",
+                "لا تتبّع ولا كوكيز ولا تنزيل تلقائي للنماذج.",
+                "无遥测、无 Cookie、不自动下载模型。",
+            ),
+            lang,
+        )
+    );
     out.child(
-        card(p)
+        setting_block(p, false)
             .child(card_title(
                 tr(lang, "Other data", "سایر داده‌ها", "بيانات أخرى", "其他数据"),
                 p,
                 lang,
             ))
-            .child(card_note(
-                &format!(
-                    "{} config.json · {} xyz.altermode.alterc · {}",
-                    data_path,
-                    tr(
-                        lang,
-                        "Secrets: macOS Keychain service",
-                        "کلیدها: سرویس Keychain مک",
-                        "الأسرار: خدمة Keychain على macOS",
-                        "密钥：macOS Keychain 服务",
-                    ),
-                    tr(
-                        lang,
-                        "No telemetry, no cookies, no auto model downloads.",
-                        "بدون تله‌متری، بدون کوکی، بدون دانلود خودکار مدل.",
-                        "لا تتبّع ولا كوكيز ولا تنزيل تلقائي للنماذج.",
-                        "无遥测、无 Cookie、不自动下载模型。",
-                    )
-                ),
-                p,
-                lang,
-            )),
+            .child(
+                label()
+                    .text(path_text)
+                    .font_family("Menlo")
+                    .font_size(10.5)
+                    .line_height(16.0 / 10.5)
+                    .color(p.muted)
+                    .text_align(align)
+                    .max_lines(1)
+                    .text_overflow(TextOverflow::Ellipsis)
+                    .width(Size::fill()),
+            )
+            .child(
+                label()
+                    .text(secrets_line)
+                    .font_family(ui_font(lang))
+                    .font_size(12.)
+                    .line_height(18.0 / 12.)
+                    .color(p.muted)
+                    .text_align(align)
+                    .width(Size::fill()),
+            ),
     )
 }
 
@@ -4251,7 +4757,7 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             .text_align(align)
             .width(Size::fill());
         let meta_label = label()
-            .text(meta)
+            .text(bidi_ui_text(&meta, lang))
             .font_family(ui_font(lang))
             .font_size(12.)
             .line_height(18.0 / 12.0)
@@ -4259,6 +4765,8 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             .text_align(align)
             .width(Size::fill());
         let content = rect()
+            .width(Size::fill())
+            .min_width(Size::px(0.))
             .spacing(2.)
             .child(title)
             .child(meta_label)
@@ -4417,21 +4925,38 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                 },
             ));
         }
-        let row = rect()
-            .width(Size::fill())
-            .padding(Gaps::new(12., 0., 12., 0.))
-            .border(Border::new().fill(p.border).width(BorderWidth {
-                top: 0.,
-                right: 0.,
-                bottom: 1.,
-                left: 0.,
-            }))
-            .child(split_row(
+        let row_body: Element = if actions.len() <= 1 {
+            split_row(
                 rtl,
                 12.,
                 content,
-                action_row(rtl, 6., actions).into_element(),
-            ));
+                button_group(rtl, 6., actions).into_element(),
+            )
+            .into_element()
+        } else {
+            rect()
+                .width(Size::fill())
+                .vertical()
+                .spacing(8.)
+                .child(content)
+                .child(action_row(rtl, 6., actions))
+                .into_element()
+        };
+        let row = rect()
+            .width(Size::fill())
+            .padding(Gaps::new(12., 0., 12., 0.))
+            .border(
+                Border::new()
+                    .fill(p.border)
+                    .width(BorderWidth {
+                        top: 0.,
+                        right: 0.,
+                        bottom: 1.,
+                        left: 0.,
+                    })
+                    .alignment(BorderAlignment::Inner),
+            )
+            .child(row_body);
         list = list.child(row);
         if edit_id.read().as_deref() == Some(wf.id.as_str()) {
             let save_id = wf.id.clone();
@@ -4663,6 +5188,8 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
             rtl,
             12.,
             rect()
+                .width(Size::fill())
+                .min_width(Size::px(0.))
                 .spacing(2.)
                 .child(
                     label()
@@ -4682,7 +5209,8 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                 )
                 .child(
                     label()
-                        .text(router_state)
+                        .text(bidi_ui_text(router_state, lang))
+                        .font_family(ui_font(lang))
                         .font_size(12.)
                         .line_height(18.0 / 12.0)
                         .color(p.muted)
@@ -4743,25 +5271,27 @@ fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                 .text_align(align)
                 .width(Size::fill()),
         )
-        .child(
+        .child(split_row(
+            rtl,
+            8.,
             rect()
-                .horizontal()
                 .width(Size::fill())
-                .spacing(6.)
-                .cross_align(Alignment::Center)
+                .min_width(Size::px(0.))
                 .child(settings_input(
                     import_path,
                     "~/Downloads/AlterC-recipe-learned-....json",
                     p,
                     lang,
                 ))
-                .child(action_button(
-                    tr(lang, "Import", "ورود", "استيراد", "导入"),
-                    false,
-                    p,
-                    import_click,
-                )),
-        );
+                .into_element(),
+            action_button(
+                tr(lang, "Import", "ورود", "استيراد", "导入"),
+                false,
+                p,
+                import_click,
+            )
+            .into_element(),
+        ));
     view = view.child(import_row);
     if let Some((ok, text)) = notice.read().clone() {
         view = view.child(
@@ -4860,15 +5390,22 @@ fn about_section(p: Palette, lang: Lang) -> Rect {
     let source = action_button(crate::catalog::t("about.source", lang), false, p, |_| {
         let _ = sidecars::open_url("https://github.com/AlterMode/alterc/tree/v1.0.0");
     });
-    for button in [website, release, changelog] {
-        row_one = row_one.child(button);
-    }
-    for button in [licenses, third_party, source] {
-        row_two = row_two.child(button);
-    }
     if rtl {
+        for button in [changelog, release, website] {
+            row_one = row_one.child(button);
+        }
+        for button in [source, third_party, licenses] {
+            row_two = row_two.child(button);
+        }
         row_one = row_one.main_align(Alignment::End);
         row_two = row_two.main_align(Alignment::End);
+    } else {
+        for button in [website, release, changelog] {
+            row_one = row_one.child(button);
+        }
+        for button in [licenses, third_party, source] {
+            row_two = row_two.child(button);
+        }
     }
     links = links.child(row_one).child(row_two);
 
@@ -4884,7 +5421,18 @@ fn about_section(p: Palette, lang: Lang) -> Rect {
             card(p)
                 .padding(Gaps::new(0., 0., 14., 0.))
                 .spacing(8.)
-                .child(settings_mark(64., p))
+                .child(
+                    rect()
+                        .width(Size::fill())
+                        .horizontal()
+                        .content(Content::Flex)
+                        .main_align(if rtl {
+                            Alignment::End
+                        } else {
+                            Alignment::Start
+                        })
+                        .child(settings_mark(64., p)),
+                )
                 .child(
                     label()
                         .text(format!("AlterC {}", env!("CARGO_PKG_VERSION")))

@@ -139,6 +139,28 @@ pub fn from_key_event(event: &KeyboardEventData) -> Option<HotkeyConfig> {
     })
 }
 
+/// Individual modifier/key caps in reading order (LTR even in RTL UIs).
+pub fn keycap_parts(config: &HotkeyConfig) -> Vec<String> {
+    if !config.is_set() {
+        return Vec::new();
+    }
+    let mut parts = Vec::new();
+    if config.modifiers & MOD_CTRL != 0 {
+        parts.push("⌃".to_owned());
+    }
+    if config.modifiers & MOD_ALT != 0 {
+        parts.push("⌥".to_owned());
+    }
+    if config.modifiers & MOD_SHIFT != 0 {
+        parts.push("⇧".to_owned());
+    }
+    if config.modifiers & MOD_CMD != 0 {
+        parts.push("⌘".to_owned());
+    }
+    parts.push(alterc_core::key_label(config.keycode).to_owned());
+    parts
+}
+
 /// Backend abstraction for the hotkey manager; production uses Carbon and
 /// tests use a recording mock to verify register/unregister/dedup behavior.
 pub trait HotkeyBackend {

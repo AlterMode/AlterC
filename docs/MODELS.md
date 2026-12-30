@@ -27,10 +27,19 @@ config. The only speech-to-text engine is TinyASR.
   shared pack such as `en-fa` is selected when both languages are requested.
 - TinyASR does not guess a language during recognition: each call takes the
   installed language set. `tinylid` (after Silero VAD) picks the spoken language
-  from the languages the user installed. If the detected language has no pack,
-  the worker returns a structured `unsupported_language` error and the UI shows
-  a clear message with an **Install TinyASR from Settings → Voice** action; it
-  never downloads or guesses automatically.
+  from the languages the user installed on every recording, with no sticky
+  language between utterances. If the detected language has no pack, the worker
+  returns a structured `unsupported_language` error and the UI shows a clear
+  message with an **Install TinyASR from Settings → Voice** action; it never
+  downloads or guesses automatically.
+- Consecutive recordings can switch language: speaking Persian and then English
+  a few minutes later re-runs detection on the second WAV. Verified on this M1
+  with the `en-fa` pack and the release worker: `say` English sample →
+  `language=en`, آوا/tiny-ava Persian sample resampled to 16 kHz →
+  `language=fa`, English again → `language=en` (274 / 294 / 221 ms worker
+  latency). The reproducible check is
+  `apps/alterc-desktop/scripts/asr_language_switch_smoke.sh`; results are in
+  `bench/tinyasr-bench.md`.
 - Weights are never inside `AlterC.app` or this repository. The Install action
   downloads from
   `https://huggingface.co/TelegramMessenger/TinyASR/resolve/<revision>/models/<file>`,

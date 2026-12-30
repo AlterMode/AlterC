@@ -21,8 +21,8 @@ use crate::catalog;
 use crate::config_store;
 use crate::hotkey;
 use crate::i18n::{
-    FEATURED_LANGUAGES, Lang, is_rtl, language_display, languages_display, resolve, text_font, tr,
-    ui_font,
+    FEATURED_LANGUAGES, Lang, bidi_ui_text, is_rtl, isolate_ltr, language_display,
+    languages_display, resolve, text_font, tr, ui_font,
 };
 use crate::icons;
 use crate::palette::{Palette, alpha, palette};
@@ -326,6 +326,101 @@ fn step_dots(step: u32, p: Palette, rtl: bool) -> Rect {
     row
 }
 
+fn icon_tile(icon: &'static [u8], p: Palette) -> Rect {
+    rect()
+        .width(Size::px(32.))
+        .height(Size::px(32.))
+        .corner_radius(9.)
+        .background(alpha(p.signal, 22))
+        .center()
+        .child(icons::icon(icon, 15., p.signal))
+}
+
+fn keycap(text: &str, p: Palette, active: bool) -> Rect {
+    let chars = text.chars().count();
+    let width = if chars <= 1 {
+        34.0
+    } else {
+        (chars as f32 * 8.4 + 18.0).max(34.0)
+    };
+    rect()
+        .width(Size::px(width))
+        .height(Size::px(34.))
+        .content(Content::Flex)
+        .center()
+        .background(if active {
+            alpha(p.signal, 18)
+        } else {
+            alpha(p.surface, 255)
+        })
+        .border(
+            Border::new()
+                .fill(if active {
+                    alpha(p.signal, 255)
+                } else {
+                    alpha(p.border, 255)
+                })
+                .width(BorderWidth {
+                    top: 1.,
+                    right: 1.,
+                    bottom: 2.,
+                    left: 1.,
+                })
+                .alignment(BorderAlignment::Inner),
+        )
+        .corner_radius(8.)
+        .child(
+            label()
+                .text(text.to_owned())
+                .font_family("Instrument Sans")
+                .font_size(14.)
+                .line_height(18.0 / 14.)
+                .font_weight(FontWeight::SEMI_BOLD)
+                .color(if active { p.signal } else { p.text }),
+        )
+}
+
+fn keycaps_row(combo: &HotkeyConfig, p: Palette, active: bool) -> Rect {
+    let mut row = rect()
+        .horizontal()
+        .content(Content::Flex)
+        .cross_align(Alignment::Center)
+        .spacing(5.);
+    // Shortcuts read left-to-right even in RTL interfaces.
+    for part in hotkey::keycap_parts(combo) {
+        row = row.child(keycap(&part, p, active));
+    }
+    row
+}
+
+fn onboarding_footer(rtl: bool, back: Option<Button>, actions: Vec<Button>) -> Rect {
+    let mut row = rect()
+        .horizontal()
+        .width(Size::fill())
+        .content(Content::Flex)
+        .cross_align(Alignment::Center)
+        .spacing(8.);
+    let spacer = rect().width(Size::flex(1.)).height(Size::px(1.));
+    if rtl {
+        for action in actions.into_iter().rev() {
+            row = row.child(action);
+        }
+        row = row.child(spacer);
+        if let Some(back) = back {
+            row = row.child(back);
+        }
+    } else {
+        if let Some(back) = back {
+            row = row.child(back);
+        }
+        row = row.child(spacer);
+        for action in actions {
+            row = row.child(action);
+        }
+    }
+    row
+}
+
 fn onboarding_app() -> impl IntoElement {
     use_init_theme(light_theme);
     let rx = config_store::subscribe();
@@ -377,36 +472,30 @@ fn onboarding_app() -> impl IntoElement {
         }
     };
 
-    let mut content = rect()
+    let brand = label()
+        .text("AlterC")
+        .font_family("Instrument Sans")
+        .font_size(15.)
+        .font_weight(FontWeight::SEMI_BOLD)
+        .color(p.text);
+    let mut header = rect()
+        .horizontal()
         .width(Size::fill())
-        .height(Size::fill())
-        .vertical()
-        .padding(Gaps::new(24., 28., 24., 28.))
-        .spacing(14.)
-        .child(
-            rect()
-                .horizontal()
-                .width(Size::fill())
-                .content(Content::Flex)
-                .main_align(Alignment::SpaceBetween)
-                .cross_align(Alignment::Center)
-                .child(
-                    label()
-                        .text("AlterC")
-                        .font_family("Instrument Sans")
-                        .font_size(14.)
-                        .font_weight(FontWeight::SEMI_BOLD)
-                        .color(p.text),
-                )
-                .child(step_dots(step, p, rtl)),
-        );
+        .content(Content::Flex)
+        .main_align(Alignment::SpaceBetween)
+        .cross_align(Alignment::Center);
+    if rtl {
+        header = header.child(step_dots(step, p, rtl)).child(brand);
+    } else {
+        header = header.child(brand).child(step_dots(step, p, rtl));
+    }
 
     let title_style = |text: &str| -> Label {
         label()
             .text(text.to_owned())
             .font_family(ui_font(lang))
-            .font_size(22.)
-            .line_height(30.0 / 22.0)
+            .font_size(24.)
+            .line_height(32.0 / 24.0)
             .font_weight(FontWeight::BOLD)
             .color(p.text)
             .text_align(align)
@@ -414,7 +503,7 @@ fn onboarding_app() -> impl IntoElement {
     };
     let body_style = |text: &str| -> Label {
         label()
-            .text(text.to_owned())
+            .text(bidi_ui_text(text, lang))
             .font_family(ui_font(lang))
             .font_size(13.)
             .line_height(20.0 / 13.0)
@@ -423,12 +512,25 @@ fn onboarding_app() -> impl IntoElement {
             .width(Size::fill())
     };
 
+    let mut body = rect().width(Size::fill()).spacing(14.);
+    let mut back_button: Option<Button> = None;
+    let mut actions: Vec<Button> = Vec::new();
+
     match step {
         0 => {
             let mark_rect = rect()
-                .width(Size::px(72.))
-                .height(Size::px(72.))
+                .width(Size::px(76.))
+                .height(Size::px(76.))
+                .content(Content::Flex)
                 .center()
+                .background(p.surface)
+                .border(
+                    Border::new()
+                        .fill(p.border)
+                        .width(1.)
+                        .alignment(BorderAlignment::Inner),
+                )
+                .corner_radius(20.)
                 .child(crate::mark::mark(
                     crate::mark::MarkView::static_at(64., crate::mark::ANGLE_REST),
                     crate::palette::Palette {
@@ -444,28 +546,60 @@ fn onboarding_app() -> impl IntoElement {
                 (icons::CROP, catalog::t("onboarding.cap_actions", lang)),
                 (icons::KEY, catalog::t("onboarding.cap_byok", lang)),
             ];
-            let mut cap_list = rect().width(Size::fill()).spacing(8.);
-            for (icon, text) in caps {
+            let mut cap_card = rect()
+                .width(Size::fill())
+                .vertical()
+                .padding(Gaps::new(12., 14., 12., 14.))
+                .spacing(0.)
+                .background(p.surface)
+                .border(
+                    Border::new()
+                        .fill(p.border)
+                        .width(1.)
+                        .alignment(BorderAlignment::Inner),
+                )
+                .corner_radius(12.);
+            for (index, (icon, text)) in caps.into_iter().enumerate() {
+                if index > 0 {
+                    cap_card = cap_card.child(
+                        rect()
+                            .width(Size::fill())
+                            .height(Size::px(1.))
+                            .background(p.border),
+                    );
+                }
+                let text_block = rect().width(Size::flex(1.)).child(
+                    label()
+                        .text(bidi_ui_text(text, lang))
+                        .font_family(ui_font(lang))
+                        .font_size(13.)
+                        .line_height(20.0 / 13.0)
+                        .font_weight(FontWeight::MEDIUM)
+                        .color(p.text)
+                        .text_align(align)
+                        .width(Size::fill()),
+                );
                 let mut row = rect()
                     .horizontal()
                     .width(Size::fill())
-                    .spacing(10.)
+                    .content(Content::Flex)
                     .cross_align(Alignment::Center)
-                    .child(icons::icon(icon, 16., p.signal));
+                    .spacing(12.)
+                    .padding(Gaps::new(9., 0., 9., 0.));
                 if rtl {
-                    row = row.child(rect().width(Size::flex(1.)).child(body_style(text)));
+                    row = row.child(text_block).child(icon_tile(icon, p));
                 } else {
-                    row = row.child(rect().width(Size::flex(1.)).child(body_style(text)));
+                    row = row.child(icon_tile(icon, p)).child(text_block);
                 }
-                cap_list = cap_list.child(row);
+                cap_card = cap_card.child(row);
             }
-            content = content
+            body = body
                 .child(rect().width(Size::fill()).center().child(mark_rect))
                 .child(title_style("AlterC"))
                 .child(body_style(catalog::t("onboarding.welcome_body", lang)))
-                .child(cap_list);
+                .child(cap_card);
             let mut continue_state = step_state;
-            let primary = onb_button(
+            actions.push(onb_button(
                 catalog::t("onboarding.continue", lang),
                 true,
                 true,
@@ -475,14 +609,7 @@ fn onboarding_app() -> impl IntoElement {
                     config_store::update(|cfg| cfg.onboarding.step = next);
                     continue_state.set(next);
                 },
-            );
-            content = content.child(
-                rect()
-                    .horizontal()
-                    .width(Size::fill())
-                    .main_align(if rtl { Alignment::End } else { Alignment::End })
-                    .child(primary),
-            );
+            ));
         }
         1 => {
             let selected = config.onboarding.languages.clone();
@@ -490,17 +617,18 @@ fn onboarding_app() -> impl IntoElement {
                 let refs: Vec<&str> = selected.iter().map(String::as_str).collect();
                 select_packs(&manifest, &refs)
             };
-            let mut chips: Vec<Element> = Vec::new();
+            let mut chip_buttons: Vec<Element> = Vec::new();
             for code in FEATURED_LANGUAGES {
                 let is_selected = selected.iter().any(|c| c == code);
                 let pack_size = select_packs(&manifest, &[code]).total_size;
                 let label = format!(
-                    "{} · {} MB",
+                    "{}{} · {}",
+                    if is_selected { "✓ " } else { "" },
                     language_display(code),
-                    progress_ui::mb(pack_size)
+                    isolate_ltr(&format!("{} MB", progress_ui::mb(pack_size)))
                 );
                 let code_owned = (*code).to_owned();
-                chips.push(
+                chip_buttons.push(
                     onb_button(&label, false, true, p, move |_| {
                         let code = code_owned.clone();
                         config_store::update(move |cfg| {
@@ -509,45 +637,36 @@ fn onboarding_app() -> impl IntoElement {
                         });
                     })
                     .background(if is_selected {
-                        alpha(p.signal, 36)
+                        alpha(p.signal, 24)
                     } else {
-                        alpha(p.bg, 0)
+                        alpha(p.surface, 255)
                     })
                     .border_fill(if is_selected { p.signal } else { p.border })
+                    .width(Size::flex(1.))
                     .into_element(),
                 );
             }
-            if rtl {
-                chips.reverse();
-            }
-            let mut chip_grid = rect().width(Size::fill()).spacing(6.);
-            for chunk in chips.chunks(3) {
+            let mut chip_grid = rect().width(Size::fill()).vertical().spacing(6.);
+            for chunk in chip_buttons.chunks(3) {
                 let mut row = rect()
                     .horizontal()
                     .width(Size::fill())
-                    .spacing(6.)
-                    .content(Content::Flex);
-                for chip in chunk {
-                    row = row.child(chip.clone());
+                    .content(Content::Flex)
+                    .spacing(6.);
+                if rtl {
+                    for chip in chunk.iter().rev() {
+                        row = row.child(chip.clone());
+                    }
+                } else {
+                    for chip in chunk {
+                        row = row.child(chip.clone());
+                    }
+                }
+                for _ in chunk.len()..3 {
+                    row = row.child(rect().width(Size::flex(1.)));
                 }
                 chip_grid = chip_grid.child(row);
             }
-            let pack_breakdown = selection
-                .packs
-                .iter()
-                .map(|pack| {
-                    format!(
-                        "{} ({})",
-                        pack.id,
-                        pack.languages
-                            .iter()
-                            .map(|code| language_display(code))
-                            .collect::<Vec<_>>()
-                            .join(" · ")
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join(" + ");
             let summary = if selection.packs.is_empty() {
                 tr(
                     lang,
@@ -570,81 +689,92 @@ fn onboarding_app() -> impl IntoElement {
                     selection.uncovered.join(", ")
                 )
             } else {
-                format!(
-                    "{} · {}",
-                    pack_breakdown,
-                    catalog::t("onboarding.bundle_summary", lang)
-                        .replace("{kit}", &progress_ui::mb(manifest.kit.size))
-                        .replace("{packs}", &progress_ui::mb(selection.total_size))
-                        .replace("{total}", &progress_ui::mb(selection.download_size))
-                )
+                let amount = |bytes: u64| isolate_ltr(&format!("{} MB", progress_ui::mb(bytes)));
+                catalog::t("onboarding.bundle_summary", lang)
+                    .replace("{kit}", &amount(manifest.kit.size))
+                    .replace("{packs}", &amount(selection.total_size))
+                    .replace("{total}", &amount(selection.download_size))
             };
             let installed = config.onboarding.voice_installed();
             let skipped = config.onboarding.voice_skipped();
             let installing = voice_models::is_installing() || progress.is_active();
             let failed = progress.phase == TinyAsrPhase::Failed;
 
-            content = content
+            body = body
                 .child(title_style(catalog::t("onboarding.voice", lang)))
                 .child(body_style(catalog::t("onboarding.voice_body", lang)))
                 .child(chip_grid)
                 .child(
-                    label()
-                        .text(summary.clone())
-                        .font_family(ui_font(lang))
-                        .font_size(12.)
-                        .line_height(18.0 / 12.0)
-                        .color(p.text)
-                        .text_align(align)
-                        .width(Size::fill()),
+                    rect()
+                        .width(Size::fill())
+                        .padding(Gaps::new(10., 14., 10., 14.))
+                        .background(p.surface_2)
+                        .corner_radius(10.)
+                        .child(
+                            label()
+                                .text(summary.clone())
+                                .font_family(ui_font(lang))
+                                .font_size(12.)
+                                .line_height(19.0 / 12.0)
+                                .color(p.text)
+                                .text_align(align)
+                                .width(Size::fill()),
+                        ),
                 );
 
             if installing || progress.phase != TinyAsrPhase::Idle || failed {
                 if progress.phase != TinyAsrPhase::Installed || installing {
-                    content = content.child(
+                    body = body.child(
                         rect()
                             .width(Size::fill())
-                            .padding(Gaps::new(10., 12., 10., 12.))
+                            .padding(Gaps::new(12., 14., 12., 14.))
                             .background(p.surface_2)
-                            .corner_radius(8.)
-                            .child(progress_ui::progress_view(&progress, p, lang, 480., rtl)),
+                            .corner_radius(10.)
+                            .child(progress_ui::progress_view(&progress, p, lang, 472., rtl)),
                     );
                 }
             }
             if installed {
                 let ready = languages_display(&voice_models::installed_languages());
-                content = content.child(
-                    label()
-                        .text(
-                            catalog::t("onboarding.voice_installed", lang)
-                                .replace("{languages}", &ready),
-                        )
-                        .font_family(ui_font(lang))
-                        .font_size(12.5)
-                        .font_weight(FontWeight::MEDIUM)
-                        .color(p.signal)
-                        .text_align(align)
-                        .width(Size::fill()),
+                body = body.child(
+                    rect()
+                        .width(Size::fill())
+                        .padding(Gaps::new(10., 14., 10., 14.))
+                        .background(alpha(p.signal, 20))
+                        .corner_radius(10.)
+                        .child(
+                            label()
+                                .text(bidi_ui_text(
+                                    &catalog::t("onboarding.voice_installed", lang)
+                                        .replace("{languages}", &ready),
+                                    lang,
+                                ))
+                                .font_family(ui_font(lang))
+                                .font_size(12.5)
+                                .font_weight(FontWeight::MEDIUM)
+                                .color(p.signal)
+                                .text_align(align)
+                                .width(Size::fill()),
+                        ),
                 );
             } else if skipped {
-                content = content.child(
+                body = body.child(
                     label()
-                        .text(catalog::t("onboarding.voice_not_installed", lang).to_owned())
+                        .text(bidi_ui_text(
+                            catalog::t("onboarding.voice_not_installed", lang),
+                            lang,
+                        ))
                         .font_family(ui_font(lang))
                         .font_size(12.5)
+                        .line_height(18.0 / 12.5)
                         .color(p.muted)
                         .text_align(align)
                         .width(Size::fill()),
                 );
             }
-            if let Some((ok, msg)) = None::<(bool, String)> {
-                let _ = (ok, msg);
-            }
 
             let mut back_state = step_state;
-            let mut next_state = step_state;
-            let mut buttons: Vec<Button> = Vec::new();
-            buttons.push(onb_button(
+            back_button = Some(onb_button(
                 catalog::t("onboarding.back", lang),
                 false,
                 !installing,
@@ -659,7 +789,8 @@ fn onboarding_app() -> impl IntoElement {
                 },
             ));
             if installed || skipped {
-                buttons.push(onb_button(
+                let mut next_state = step_state;
+                actions.push(onb_button(
                     catalog::t("onboarding.next", lang),
                     true,
                     true,
@@ -671,7 +802,7 @@ fn onboarding_app() -> impl IntoElement {
                     },
                 ));
             } else if installing {
-                buttons.push(onb_button(
+                actions.push(onb_button(
                     catalog::t("action.cancel", lang),
                     false,
                     true,
@@ -680,7 +811,7 @@ fn onboarding_app() -> impl IntoElement {
                 ));
             } else {
                 let mut skip_state = step_state;
-                buttons.push(onb_button(
+                actions.push(onb_button(
                     catalog::t("onboarding.skip", lang),
                     false,
                     true,
@@ -691,9 +822,8 @@ fn onboarding_app() -> impl IntoElement {
                     },
                 ));
                 let langs: Vec<String> = selected.clone();
-                let mut download_state = step_state;
                 let can_download = !selection.packs.is_empty() && selection.uncovered.is_empty();
-                buttons.push(onb_button(
+                actions.push(onb_button(
                     if failed {
                         catalog::t("action.retry", lang)
                     } else {
@@ -707,7 +837,6 @@ fn onboarding_app() -> impl IntoElement {
                             return;
                         }
                         let langs = langs.clone();
-                        let mut download_state = download_state;
                         spawn_in_window(async move {
                             let refs: Vec<&str> = langs.iter().map(String::as_str).collect();
                             match voice_models::install_languages(&refs).await {
@@ -717,181 +846,293 @@ fn onboarding_app() -> impl IntoElement {
                                         cfg.onboarding.languages = langs.clone();
                                         cfg.voice.tinyasr_languages = langs.clone();
                                     });
-                                    let _ = download_state.read();
                                 }
                                 Err(_) => {}
                             }
                         });
-                        let _ = download_state;
                     },
                 ));
             }
-            let mut row = rect()
-                .horizontal()
-                .width(Size::fill())
-                .content(Content::Flex)
-                .spacing(8.)
-                .main_align(if rtl {
-                    Alignment::End
-                } else {
-                    Alignment::Start
-                });
-            if rtl {
-                for button in buttons.into_iter().rev() {
-                    row = row.child(button);
-                }
-            } else {
-                for button in buttons {
-                    row = row.child(button);
-                }
-            }
-            content = content.child(row);
         }
         2 => {
             let current = config.hotkey.clone();
             let option_c = HotkeyConfig::option_c();
             let ctrl_opt_c = HotkeyConfig::control_option_c();
-            let mut chips_row = rect()
+            let is_recording = *recording.read();
+            let option_c_for_card = option_c.clone();
+            let ctrl_opt_c_for_card = ctrl_opt_c.clone();
+
+            let suggestion_card = |combo: HotkeyConfig,
+                                   title: &'static str,
+                                   badge: Option<&'static str>,
+                                   selected: bool| {
+                let mut top = rect()
+                    .horizontal()
+                    .width(Size::fill())
+                    .content(Content::Flex)
+                    .main_align(Alignment::SpaceBetween)
+                    .cross_align(Alignment::Center);
+                let check = rect()
+                    .width(Size::px(16.))
+                    .height(Size::px(16.))
+                    .center()
+                    .maybe(selected, |el| {
+                        el.child(icons::icon(icons::CHECK, 13., p.signal))
+                    });
+                if rtl {
+                    top = top.child(check).child(keycaps_row(&combo, p, selected));
+                } else {
+                    top = top.child(keycaps_row(&combo, p, selected)).child(check);
+                }
+                let title_label = label()
+                    .text(title.to_owned())
+                    .font_family("Instrument Sans")
+                    .font_size(13.)
+                    .line_height(18.0 / 13.)
+                    .font_weight(FontWeight::SEMI_BOLD)
+                    .color(p.text)
+                    .text_align(align)
+                    .width(Size::flex(1.))
+                    .into_element();
+                let badge_el = badge.map(|text| {
+                    rect()
+                        .padding(Gaps::new(2., 6., 2., 6.))
+                        .background(alpha(p.signal, 18))
+                        .corner_radius(5.)
+                        .child(
+                            label()
+                                .text(text.to_owned())
+                                .font_family(ui_font(lang))
+                                .font_size(10.)
+                                .line_height(14.0 / 10.)
+                                .font_weight(FontWeight::MEDIUM)
+                                .color(p.signal),
+                        )
+                        .into_element()
+                });
+                let mut title_row = rect()
+                    .horizontal()
+                    .width(Size::fill())
+                    .content(Content::Flex)
+                    .cross_align(Alignment::Center)
+                    .spacing(6.);
+                if rtl {
+                    if let Some(badge_el) = badge_el {
+                        title_row = title_row.child(badge_el);
+                    }
+                    title_row = title_row.child(title_label);
+                } else {
+                    title_row = title_row.child(title_label);
+                    if let Some(badge_el) = badge_el {
+                        title_row = title_row.child(badge_el);
+                    }
+                }
+                let combo_for_press = combo.clone();
+                Button::new()
+                    .flat()
+                    .width(Size::flex(1.))
+                    .height(Size::px(94.))
+                    .background(if selected {
+                        alpha(p.signal, 14)
+                    } else {
+                        alpha(p.surface, 255)
+                    })
+                    .hover_background(if selected {
+                        alpha(p.signal, 20)
+                    } else {
+                        alpha(p.surface, 255)
+                    })
+                    .border_fill(if selected { p.signal } else { p.border })
+                    .corner_radius(12.)
+                    .padding(Gaps::new(12., 14., 12., 14.))
+                    .on_press(move |_| {
+                        let combo = combo_for_press.clone();
+                        config_store::update(move |cfg| save_shortcut(cfg, combo.clone()));
+                        recording.set(false);
+                        hotkey_msg.set(None);
+                    })
+                    .child(
+                        rect()
+                            .width(Size::fill())
+                            .vertical()
+                            .spacing(10.)
+                            .child(top)
+                            .child(title_row),
+                    )
+                    .into_element()
+            };
+            let option_selected = current.is_set() && current == option_c_for_card;
+            let ctrl_selected = current.is_set() && current == ctrl_opt_c_for_card;
+            let option_card =
+                suggestion_card(option_c.clone(), "Option + C", None, option_selected);
+            let ctrl_card = suggestion_card(
+                ctrl_opt_c.clone(),
+                "Control + Option + C",
+                Some(catalog::t("onboarding.shortcut_safe", lang)),
+                ctrl_selected,
+            );
+            let mut cards_row = rect()
                 .horizontal()
                 .width(Size::fill())
                 .content(Content::Flex)
-                .spacing(8.)
-                .cross_align(Alignment::Center);
-            let mut option_btn = onb_button("⌥C · Option+C", false, true, p, {
-                let combo = option_c.clone();
-                move |_| {
-                    let combo = combo.clone();
-                    config_store::update(move |cfg| save_shortcut(cfg, combo.clone()));
-                    recording.set(false);
-                    hotkey_msg.set(None);
-                }
-            })
-            .border_fill(if current == option_c {
-                p.signal
-            } else {
-                p.border
-            });
-            let mut safe_btn = onb_button("⌃⌥C · Control+Option+C", false, true, p, {
-                let combo = ctrl_opt_c.clone();
-                move |_| {
-                    let combo = combo.clone();
-                    config_store::update(move |cfg| save_shortcut(cfg, combo.clone()));
-                    recording.set(false);
-                    hotkey_msg.set(None);
-                }
-            })
-            .border_fill(if current == ctrl_opt_c {
-                p.signal
-            } else {
-                p.border
-            });
-            let badge = label()
-                .text(catalog::t("onboarding.shortcut_safe", lang).to_owned())
-                .font_size(11.)
-                .color(p.signal);
+                .spacing(10.);
             if rtl {
-                chips_row = chips_row.child(safe_btn).child(badge).child(option_btn);
+                cards_row = cards_row.child(ctrl_card).child(option_card);
             } else {
-                chips_row = chips_row.child(option_btn.clone()).child(badge.clone());
-                chips_row = chips_row.child(safe_btn.clone());
+                cards_row = cards_row.child(option_card).child(ctrl_card);
             }
-            let current_text = if *recording.read() {
-                catalog::t("general.recording_shortcut", lang).to_owned()
-            } else if config.onboarding.shortcut_skipped {
-                catalog::t("onboarding.shortcut_skipped", lang).to_owned()
-            } else if config.hotkey.is_set() {
-                catalog::t("onboarding.shortcut_current", lang)
-                    .replace("{shortcut}", &config.hotkey.display())
-            } else {
-                catalog::t("onboarding.shortcut_none", lang).to_owned()
-            };
-            let mut record_toggle = recording;
-            let record_button = onb_button(
-                catalog::t("general.record_shortcut", lang),
-                false,
-                true,
-                p,
-                move |_| {
-                    record_toggle.set(true);
-                    hotkey_msg.set(None);
-                },
-            );
-            content = content
-                .child(title_style(catalog::t("onboarding.shortcut", lang)))
-                .child(body_style(catalog::t("onboarding.shortcut_body", lang)))
-                .child(chips_row)
+
+            let has_shortcut = config.hotkey.is_set() && !config.onboarding.shortcut_skipped;
+            let tile = rect()
+                .width(Size::px(32.))
+                .height(Size::px(32.))
+                .corner_radius(9.)
+                .center()
+                .background(alpha(p.signal, if is_recording { 26 } else { 18 }))
+                .child(icons::icon(
+                    icons::KEY,
+                    15.,
+                    if is_recording { p.signal } else { p.muted },
+                ));
+            let text_block = rect()
+                .width(Size::flex(1.))
+                .min_width(Size::px(0.))
+                .vertical()
+                .spacing(3.)
                 .child(
                     label()
-                        .text(format!(
-                            "⌥C: {}",
-                            catalog::t("onboarding.shortcut_warning", lang)
+                        .text(if is_recording {
+                            catalog::t("general.recording_shortcut", lang).to_owned()
+                        } else {
+                            catalog::t("onboarding.custom_shortcut", lang).to_owned()
+                        })
+                        .font_family(ui_font(lang))
+                        .font_size(if is_recording { 14. } else { 12.5 })
+                        .line_height(20.0 / 14.)
+                        .font_weight(FontWeight::SEMI_BOLD)
+                        .color(if is_recording { p.signal } else { p.text })
+                        .text_align(align)
+                        .width(Size::fill()),
+                )
+                .child(
+                    label()
+                        .text(if is_recording {
+                            bidi_ui_text(catalog::t("onboarding.recording_hint", lang), lang)
+                        } else if config.onboarding.shortcut_skipped {
+                            catalog::t("onboarding.shortcut_skipped", lang).to_owned()
+                        } else {
+                            catalog::t("onboarding.custom_shortcut_hint", lang).to_owned()
+                        })
+                        .font_family(ui_font(lang))
+                        .font_size(11.5)
+                        .line_height(17.0 / 11.5)
+                        .color(p.muted)
+                        .text_align(align)
+                        .width(Size::fill()),
+                );
+            let mut field_row = rect()
+                .horizontal()
+                .width(Size::fill())
+                .content(Content::Flex)
+                .cross_align(Alignment::Center)
+                .spacing(12.);
+            if rtl {
+                if has_shortcut && !is_recording {
+                    field_row = field_row.child(keycaps_row(&config.hotkey, p, true));
+                }
+                field_row = field_row.child(text_block).child(tile);
+            } else {
+                field_row = field_row.child(tile).child(text_block);
+                if has_shortcut && !is_recording {
+                    field_row = field_row.child(keycaps_row(&config.hotkey, p, true));
+                }
+            }
+            let mut record_toggle = recording;
+            let field = Button::new()
+                .flat()
+                .width(Size::fill())
+                .height(Size::px(84.))
+                .background(if is_recording {
+                    alpha(p.signal, 10)
+                } else {
+                    alpha(p.surface, 255)
+                })
+                .hover_background(if is_recording {
+                    alpha(p.signal, 10)
+                } else {
+                    alpha(p.signal, 8)
+                })
+                .border_fill(if is_recording { p.signal } else { p.border })
+                .corner_radius(12.)
+                .padding(Gaps::new(12., 14., 12., 14.))
+                .on_press(move |_| {
+                    let next = !*record_toggle.read();
+                    record_toggle.set(next);
+                    hotkey_msg.set(None);
+                })
+                .child(field_row);
+
+            body = body
+                .child(title_style(catalog::t("onboarding.shortcut", lang)))
+                .child(body_style(catalog::t("onboarding.shortcut_body", lang)))
+                .child(cards_row)
+                .child(
+                    label()
+                        .text(bidi_ui_text(
+                            catalog::t("onboarding.shortcut_warning", lang),
+                            lang,
                         ))
                         .font_family(ui_font(lang))
                         .font_size(11.5)
+                        .line_height(17.0 / 11.5)
                         .color(p.muted)
                         .text_align(align)
                         .width(Size::fill()),
                 )
-                .child(
-                    rect()
-                        .horizontal()
-                        .width(Size::fill())
-                        .content(Content::Flex)
-                        .cross_align(Alignment::Center)
-                        .spacing(10.)
-                        .child(
-                            label()
-                                .text(current_text)
-                                .font_family(if rtl { ui_font(lang) } else { "Menlo" })
-                                .font_size(13.)
-                                .color(p.text)
-                                .width(Size::flex(1.)),
-                        )
-                        .child(record_button),
-                )
-                .child(
+                .child(field);
+            if let Some(msg) = hotkey_msg.read().clone() {
+                body = body.child(
                     label()
-                        .text(dithered_shortcut_status(
-                            recording,
-                            hotkey_msg.read().clone(),
-                        ))
+                        .text(bidi_ui_text(&msg, lang))
                         .font_family(ui_font(lang))
                         .font_size(11.5)
-                        .color(if hotkey_msg.read().is_some() {
-                            p.signal
-                        } else {
-                            p.muted
-                        })
+                        .line_height(17.0 / 11.5)
+                        .color(p.signal)
                         .text_align(align)
                         .width(Size::fill()),
                 );
+            }
+
             let mut back_state = step_state;
-            let mut next_state = step_state;
-            let mut skip_state = step_state;
-            let can_next = config.hotkey.is_set() || config.onboarding.shortcut_skipped;
-            let mut buttons: Vec<Button> = Vec::new();
-            buttons.push(onb_button(
+            back_button = Some(onb_button(
                 catalog::t("onboarding.back", lang),
                 false,
-                !*recording.read(),
+                !is_recording,
                 p,
                 move |_| {
+                    if *recording.read() {
+                        recording.set(false);
+                        return;
+                    }
                     let back = back_step(2);
                     config_store::update(|cfg| cfg.onboarding.step = back);
                     back_state.set(back);
                 },
             ));
-            buttons.push(onb_button(
+            let mut skip_state = step_state;
+            actions.push(onb_button(
                 catalog::t("onboarding.skip", lang),
                 false,
-                !*recording.read(),
+                !is_recording,
                 p,
                 move |_| {
                     config_store::update(|cfg| skip_shortcut(cfg));
                     skip_state.set(3);
                 },
             ));
-            buttons.push(onb_button(
+            let mut next_state = step_state;
+            let can_next = config.hotkey.is_set() || config.onboarding.shortcut_skipped;
+            actions.push(onb_button(
                 catalog::t("onboarding.next", lang),
                 true,
                 can_next,
@@ -904,21 +1145,6 @@ fn onboarding_app() -> impl IntoElement {
                     next_state.set(next);
                 },
             ));
-            let mut row = rect()
-                .horizontal()
-                .width(Size::fill())
-                .content(Content::Flex)
-                .spacing(8.);
-            if rtl {
-                for button in buttons.into_iter().rev() {
-                    row = row.child(button);
-                }
-            } else {
-                for button in buttons {
-                    row = row.child(button);
-                }
-            }
-            content = content.child(row);
         }
         _ => {
             let voice_line = if config.onboarding.voice_installed() {
@@ -931,57 +1157,97 @@ fn onboarding_app() -> impl IntoElement {
             } else {
                 catalog::t("onboarding.voice_not_installed", lang).to_owned()
             };
-            let shortcut_line = if config.hotkey.is_set() {
-                catalog::t("onboarding.shortcut_line", lang)
-                    .replace("{shortcut}", &config.hotkey.display())
+            let shortcut_set = config.hotkey.is_set();
+            let shortcut_label = if shortcut_set {
+                catalog::t("general.shortcut", lang).to_owned()
             } else {
                 catalog::t("onboarding.shortcut_line_skipped", lang).to_owned()
             };
-            let mut summary = rect()
+            let mut shortcut_row = rect()
+                .horizontal()
                 .width(Size::fill())
-                .spacing(8.)
-                .padding(Gaps::new(12., 14., 12., 14.))
-                .background(p.surface_2)
-                .corner_radius(8.)
+                .content(Content::Flex)
+                .main_align(Alignment::SpaceBetween)
+                .cross_align(Alignment::Center)
+                .spacing(10.);
+            let shortcut_text = label()
+                .text(shortcut_label)
+                .font_family(ui_font(lang))
+                .font_size(13.)
+                .line_height(20.0 / 13.)
+                .color(p.text)
+                .text_align(align)
+                .width(Size::fill());
+            if shortcut_set && rtl {
+                shortcut_row = shortcut_row.child(keycaps_row(&config.hotkey, p, true));
+                shortcut_row =
+                    shortcut_row.child(rect().width(Size::flex(1.)).child(shortcut_text));
+            } else if shortcut_set {
+                shortcut_row =
+                    shortcut_row.child(rect().width(Size::flex(1.)).child(shortcut_text));
+                shortcut_row = shortcut_row.child(keycaps_row(&config.hotkey, p, true));
+            } else {
+                shortcut_row = shortcut_row.child(shortcut_text);
+            }
+            let summary = rect()
+                .width(Size::fill())
+                .vertical()
+                .spacing(0.)
+                .padding(Gaps::new(4., 14., 4., 14.))
+                .background(p.surface)
+                .border(
+                    Border::new()
+                        .fill(p.border)
+                        .width(1.)
+                        .alignment(BorderAlignment::Inner),
+                )
+                .corner_radius(12.)
                 .child(
-                    label()
-                        .text(voice_line)
-                        .font_family(ui_font(lang))
-                        .font_size(13.)
-                        .color(p.text)
-                        .text_align(align)
-                        .width(Size::fill()),
+                    rect()
+                        .width(Size::fill())
+                        .padding(Gaps::new(11., 0., 11., 0.))
+                        .child(
+                            label()
+                                .text(bidi_ui_text(&voice_line, lang))
+                                .font_family(ui_font(lang))
+                                .font_size(13.)
+                                .line_height(20.0 / 13.0)
+                                .color(p.text)
+                                .text_align(align)
+                                .width(Size::fill()),
+                        ),
                 )
                 .child(
+                    rect()
+                        .width(Size::fill())
+                        .height(Size::px(1.))
+                        .background(p.border),
+                )
+                .child(
+                    rect()
+                        .width(Size::fill())
+                        .padding(Gaps::new(11., 0., 11., 0.))
+                        .child(shortcut_row),
+                );
+            body = body
+                .child(title_style(catalog::t("onboarding.done", lang)))
+                .child(body_style(catalog::t("onboarding.done_body", lang)))
+                .child(summary)
+                .child(
                     label()
-                        .text(shortcut_line)
+                        .text(bidi_ui_text(
+                            catalog::t("onboarding.permissions_hint", lang),
+                            lang,
+                        ))
                         .font_family(ui_font(lang))
-                        .font_size(13.)
-                        .color(p.text)
+                        .font_size(11.5)
+                        .line_height(17.0 / 11.5)
+                        .color(p.muted)
                         .text_align(align)
                         .width(Size::fill()),
                 );
             let mut back_state = step_state;
-            let open_button = onb_button(
-                catalog::t("onboarding.open_alterc", lang),
-                true,
-                true,
-                p,
-                move |_| {
-                    config_store::update(finish_onboarding);
-                    notify_welcome();
-                    let cfg = config_store::snapshot();
-                    let _ = cfg;
-                    if let Some(owner) = *OWNER_WINDOW.lock().unwrap() {
-                        Platform::get().with_window(owner, |window| {
-                            window.set_visible(true);
-                            window.focus_window();
-                        });
-                    }
-                    Platform::get().close_window(Platform::window_id());
-                },
-            );
-            let back_button = onb_button(
+            back_button = Some(onb_button(
                 catalog::t("onboarding.back", lang),
                 false,
                 true,
@@ -991,40 +1257,33 @@ fn onboarding_app() -> impl IntoElement {
                     config_store::update(|cfg| cfg.onboarding.step = back);
                     back_state.set(back);
                 },
-            );
-            content = content
-                .child(title_style(catalog::t("onboarding.done", lang)))
-                .child(body_style(catalog::t("onboarding.done_body", lang)))
-                .child(summary)
-                .child(
-                    label()
-                        .text(catalog::t("onboarding.permissions_hint", lang).to_owned())
-                        .font_family(ui_font(lang))
-                        .font_size(11.5)
-                        .color(p.muted)
-                        .text_align(align)
-                        .width(Size::fill()),
-                );
-            let mut row = rect()
-                .horizontal()
-                .width(Size::fill())
-                .content(Content::Flex)
-                .spacing(8.)
-                .main_align(Alignment::End);
-            if rtl {
-                row = row.child(open_button).child(back_button);
-            } else {
-                row = row.child(back_button).child(open_button);
-            }
-            content = content.child(row);
+            ));
+            actions.push(onb_button(
+                catalog::t("onboarding.open_alterc", lang),
+                true,
+                true,
+                p,
+                move |_| {
+                    config_store::update(finish_onboarding);
+                    notify_welcome();
+                    if let Some(owner) = *OWNER_WINDOW.lock().unwrap() {
+                        Platform::get().with_window(owner, |window| {
+                            window.set_visible(true);
+                            window.focus_window();
+                        });
+                    }
+                    Platform::get().close_window(Platform::window_id());
+                },
+            ));
         }
     }
 
     let scroll = ScrollView::new()
         .width(Size::fill())
-        .height(Size::fill())
-        .show_scrollbar(true)
-        .child(content);
+        .height(Size::flex(1.))
+        .show_scrollbar(false)
+        .child(body);
+    let footer = onboarding_footer(rtl, back_button, actions);
     rect()
         .expanded()
         .background(p.bg)
@@ -1033,18 +1292,12 @@ fn onboarding_app() -> impl IntoElement {
         .color(p.text)
         .vertical()
         .content(Content::Flex)
+        .padding(Gaps::new(24., 28., 24., 28.))
+        .spacing(14.)
+        .child(header)
         .child(scroll)
+        .child(footer)
         .on_global_key_down(root_key_down)
-}
-
-fn dithered_shortcut_status(recording: State<bool>, message: Option<String>) -> String {
-    if let Some(message) = message {
-        return message;
-    }
-    if *recording.read() {
-        return String::new();
-    }
-    String::new()
 }
 
 #[cfg(test)]

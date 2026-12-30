@@ -635,6 +635,37 @@ mod tests {
     }
 
     #[test]
+    fn consecutive_recordings_switch_language_without_sticky_state() {
+        let manifest = manifest();
+        let en_fa = manifest.pack("en-fa").unwrap().clone();
+        // Same recording session concept: Persian first, then English a few
+        // minutes later, then Persian again. Each recording re-runs tinylid
+        // and decision with no persisted language from the previous call.
+        let fa_first =
+            decide_language(&[en_fa.clone()], Some(("fa", 0.91)), Some(("fa", 0.93))).unwrap();
+        assert_eq!(fa_first.0, "fa");
+        assert_eq!(fa_first.1.id, "en-fa");
+
+        let en_later =
+            decide_language(&[en_fa.clone()], Some(("en", 0.86)), Some(("en", 0.88))).unwrap();
+        assert_eq!(en_later.0, "en");
+        assert_eq!(en_later.1.id, "en-fa");
+
+        let fa_again =
+            decide_language(&[en_fa.clone()], Some(("fa", 0.90)), Some(("fa", 0.91))).unwrap();
+        assert_eq!(fa_again.0, "fa");
+
+        // If only the Persian pack is installed and the speaker later switches
+        // to English, the worker refuses to force Persian: it reports which
+        // language was detected and which packs are installed.
+        let fa_only = manifest.pack("fa").unwrap().clone();
+        let err = decide_language(&[fa_only], Some(("en", 0.89)), Some(("en", 0.92))).unwrap_err();
+        assert_eq!(err.code, CODE_UNSUPPORTED_LANGUAGE);
+        assert_eq!(err.language.as_deref(), Some("en"));
+        assert_eq!(err.installed_languages, vec!["fa".to_owned()]);
+    }
+
+    #[test]
     fn missing_kit_returns_structured_one_line_json() {
         let dir = std::env::temp_dir().join(format!(
             "alterc-worker-test-{}-{}",
