@@ -2,9 +2,11 @@
 //! by MCP. Bench runs never touch the user's config, history or recipes
 //! directory: reports go to a temp directory and are removed by the caller.
 
+use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::process::Stdio;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use alterc_core::{
@@ -928,6 +930,237 @@ pub fn run_bench_preopen(args: &[String]) -> i32 {
     0
 }
 
+/// Tool list for the live-provider learned-recipe replay bench. There is no
+/// `workflow_ir` here, so the model uses `open_settings` directly and the
+/// successful trace is normalizable by `learned_workflow_from_trace`.
+fn learn_replay_tools() -> Vec<alterc_llm::ToolSpec> {
+    crate::agent::tool_specs()
+        .into_iter()
+        .filter(|tool| matches!(tool.name.as_str(), "open_settings" | "list_recipes"))
+        .collect()
+}
+
+#[derive(Default)]
+struct ReplayCollector {
+    pending: Vec<(String, BTreeMap<String, serde_json::Value>)>,
+    steps: Vec<alterc_core::TraceStep>,
+    finished: Option<String>,
+    failure: Option<String>,
+}
+
+impl ReplayCollector {
+    fn observe(&mut self, event: &crate::agent::AgentEvent) {
+        match event {
+            crate::agent::AgentEvent::ToolStarted { name, args } => {
+                let parsed = serde_json::from_str::<serde_json::Value>(args)
+                    .ok()
+                    .and_then(|value| value.as_object().cloned())
+                    .map(|map| map.into_iter().collect())
+                    .unwrap_or_default();
+                self.pending.push((name.clone(), parsed));
+            }
+            crate::agent::AgentEvent::ToolFinished { name, ok, .. } => {
+                let args = self
+                    .pending
+                    .iter()
+                    .rposition(|(pending_name, _)| pending_name == name)
+                    .map(|index| self.pending.remove(index).1)
+                    .unwrap_or_default();
+                if *ok {
+                    self.steps.push(alterc_core::TraceStep {
+                        uses: name.clone(),
+                        args,
+                    });
+                }
+            }
+            crate::agent::AgentEvent::Finished(summary) => {
+                self.finished = Some(summary.clone());
+            }
+            crate::agent::AgentEvent::Failed(error) => {
+                self.failure = Some(error.clone());
+            }
+            crate::agent::AgentEvent::Stopped => {
+                self.failure = Some("stopped".to_owned());
+            }
+            _ => {}
+        }
+    }
+
+    fn success_summary(&self) -> Option<&str> {
+        if self.failure.is_none() {
+            self.finished.as_deref()
+        } else {
+            None
+        }
+    }
+
+    fn clone_data(&self) -> ReplayCollector {
+        ReplayCollector {
+            pending: self.pending.clone(),
+            steps: self.steps.clone(),
+            finished: self.finished.clone(),
+            failure: self.failure.clone(),
+        }
+    }
+}
+
+async fn bench_learn_replay_report(prompt: &str) -> Result<String, String> {
+    let config = crate::config_store::load_config();
+    let Some(target) = config.planner_target() else {
+        return Err("no active planner configured with a selected key".to_owned());
+    };
+    let api_key = if target.provider.local {
+        String::new()
+    } else {
+        let key = target
+            .key
+            .as_ref()
+            .ok_or("no active key selected".to_owned())?;
+        crate::config_store::keychain_get_for(&target.provider.id, &key.id)?
+            .ok_or("active provider key not found in Keychain".to_owned())?
+    };
+    let runtime = crate::agent::ProviderRuntime {
+        provider: alterc_core::ProviderConfig {
+            id: target.provider.id.clone(),
+            label: target.provider.label.clone(),
+            protocol: target.provider.protocol,
+            base_url: target.base_url.clone(),
+            model: target.model.clone(),
+            keys: Vec::new(),
+            local: target.provider.local,
+        },
+        api_key,
+    };
+    let collector = Arc::new(Mutex::new(ReplayCollector::default()));
+    let sink = collector.clone();
+    crate::agent::run_task_with_tools(
+        &runtime,
+        prompt,
+        None,
+        Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        move |event| {
+            if let Ok(mut state) = sink.lock() {
+                state.observe(&event);
+            }
+        },
+        Some(learn_replay_tools()),
+    )
+    .await;
+    let captured = collector
+        .lock()
+        .map_err(|_| "collector lock poisoned".to_owned())?
+        .clone_data();
+    let Some(summary) = captured.success_summary() else {
+        return Err(format!(
+            "provider task did not finish successfully: {:?} / finished={:?} / tools={:?}",
+            captured.failure,
+            captured.finished,
+            captured
+                .steps
+                .iter()
+                .map(|s| s.uses.as_str())
+                .collect::<Vec<_>>()
+        ));
+    };
+    let trace_names: Vec<&str> = captured.steps.iter().map(|s| s.uses.as_str()).collect();
+    let Some(workflow) = crate::orchestrator::learned_workflow_from_trace(
+        prompt,
+        captured.steps.clone(),
+        summary,
+        901,
+    )?
+    else {
+        return Err(format!(
+            "live provider trace was not learnable (tools={trace_names:?})"
+        ));
+    };
+    let learned_summary = format!(
+        "learned: id={} source={:?} enabled={} requires_confirmation={} status={:?} tools={:?} verify={:?}",
+        workflow.id,
+        workflow.source,
+        workflow.enabled,
+        workflow.policy.requires_confirmation,
+        workflow.status,
+        workflow
+            .steps
+            .iter()
+            .map(|s| s.uses.as_str())
+            .collect::<Vec<_>>(),
+        workflow.verify
+    );
+    let authorized = workflow.authorize_once();
+    authorized
+        .validate()
+        .map_err(|errors| format!("authorized learned workflow invalid: {}", errors.join("; ")))?;
+    let (outcome, _events) =
+        crate::orchestrator::run_local(&authorized, &BTreeMap::new(), "en", alterc_core::Tier::T2);
+    let replay = format!(
+        "replay: status={:?} duration_ms={} report={} evidence={:?}",
+        outcome.status,
+        outcome.duration_ms,
+        outcome.report,
+        outcome
+            .evidence
+            .iter()
+            .map(|e| format!("{}={} {}", e.check, e.ok, e.detail))
+            .collect::<Vec<_>>()
+    );
+    if !outcome.is_success() {
+        return Err(format!(
+            "{learned_summary}\n{replay}\nlive trace tools={trace_names:?}"
+        ));
+    }
+    Ok(format!(
+        "provider: {} model={} protocol={:?}\n  prompt: {prompt}\n  trace tools: {trace_names:?}\n  {learned_summary}\n  {replay}\n  provider final summary: {summary}\n\nNotes: the learned recipe was never written to the registry or disk; replay used an in-memory authorize_once() copy through the real Mac backend (Settings pane open + app_running verify).",
+        target.provider.id, target.model, target.provider.protocol
+    ))
+}
+
+pub fn run_bench_learn_replay(args: &[String]) -> i32 {
+    let prompt = args
+        .iter()
+        .position(|arg| arg == "--prompt")
+        .and_then(|index| args.get(index + 1))
+        .map(String::as_str)
+        .unwrap_or("Open the Appearance pane in System Settings.")
+        .to_owned();
+    let runtime = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(err) => {
+            eprintln!("could not start tokio runtime: {err}");
+            return 1;
+        }
+    };
+    let started = Instant::now();
+    let (body, failed) = match runtime.block_on(bench_learn_replay_report(&prompt)) {
+        Ok(report) => (
+            format!(
+                "live-provider learned-recipe replay\nmode: --bench-learn-replay\nelapsed_ms: {}\n\n{report}\n",
+                started.elapsed().as_millis()
+            ),
+            false,
+        ),
+        Err(err) => (
+            format!(
+                "live-provider learned-recipe replay\nmode: --bench-learn-replay\nelapsed_ms: {}\nstatus: failed\n\n{err}\n",
+                started.elapsed().as_millis()
+            ),
+            true,
+        ),
+    };
+    print!("{body}");
+    let report_path = std::env::temp_dir().join(format!(
+        "alterc-learn-replay-bench-{}.txt",
+        std::process::id()
+    ));
+    let _ = std::fs::write(&report_path, &body);
+    eprintln!("learn replay report (temp only): {}", report_path.display());
+    if failed { 1 } else { 0 }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1040,5 +1273,47 @@ mod tests {
         assert!(row.ttft_ms.is_some());
         assert!(row.elapsed_ms.is_some());
         assert!(row.tool_bytes > 0 && row.request_bytes > row.tool_bytes);
+    }
+
+    #[test]
+    fn learn_replay_collector_builds_trace_and_tool_list_is_filtered() {
+        let tools = learn_replay_tools();
+        let names: Vec<&str> = tools.iter().map(|t| t.name.as_str()).collect();
+        assert_eq!(names, vec!["open_settings", "list_recipes"]);
+        let mut collector = ReplayCollector::default();
+        collector.observe(&crate::agent::AgentEvent::ToolStarted {
+            name: "open_settings".into(),
+            args: r#"{"pane":"appearance"}"#.into(),
+        });
+        collector.observe(&crate::agent::AgentEvent::ToolFinished {
+            name: "open_settings".into(),
+            ok: true,
+            result: "Opened System Settings pane: appearance.".into(),
+        });
+        collector.observe(&crate::agent::AgentEvent::Finished("Done.".into()));
+        assert_eq!(collector.steps.len(), 1);
+        assert_eq!(collector.steps[0].uses, "open_settings");
+        assert_eq!(
+            collector.steps[0]
+                .args
+                .get("pane")
+                .and_then(serde_json::Value::as_str),
+            Some("appearance")
+        );
+        assert_eq!(collector.success_summary(), Some("Done."));
+        // A failed tool call is not collected as a successful trace step.
+        let mut failed = ReplayCollector::default();
+        failed.observe(&crate::agent::AgentEvent::ToolStarted {
+            name: "open_settings".into(),
+            args: "{}".into(),
+        });
+        failed.observe(&crate::agent::AgentEvent::ToolFinished {
+            name: "open_settings".into(),
+            ok: false,
+            result: "denied".into(),
+        });
+        failed.observe(&crate::agent::AgentEvent::Failed("stop".into()));
+        assert!(failed.steps.is_empty());
+        assert!(failed.success_summary().is_none());
     }
 }

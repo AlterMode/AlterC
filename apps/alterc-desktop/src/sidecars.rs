@@ -397,6 +397,12 @@ pub fn open_settings_pane(pane: &str) -> Result<(), String> {
         "privacy_automation" | "automation" => {
             open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")
         }
+        "privacy_analytics" | "analytics" => {
+            open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_Analytics")
+        }
+        "privacy_advertising" | "advertising" => {
+            open_url("x-apple.systempreferences:com.apple.preference.security?Privacy_Advertising")
+        }
         // Additional ExtensionKit panes.
         "battery" | "power" => {
             open_url("x-apple.systempreferences:com.apple.Battery-Settings.extension")

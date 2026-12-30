@@ -491,7 +491,19 @@ pub async fn run_task<F: FnMut(AgentEvent)>(
     prompt: &str,
     context: Option<&str>,
     cancel: Arc<AtomicBool>,
+    emit: F,
+) {
+    run_task_with_tools(runtime, prompt, context, cancel, emit, None).await;
+}
+
+/// Same loop with an optional fixed tool list (bench replay and tests).
+pub(crate) async fn run_task_with_tools<F: FnMut(AgentEvent)>(
+    runtime: &ProviderRuntime,
+    prompt: &str,
+    context: Option<&str>,
+    cancel: Arc<AtomicBool>,
     mut emit: F,
+    tools_override: Option<Vec<ToolSpec>>,
 ) {
     let session_id = format!(
         "alterc-{}",
@@ -509,7 +521,7 @@ pub async fn run_task<F: FnMut(AgentEvent)>(
     let mut turns = vec![Turn::User(user_text)];
     // The subset is fixed from the initial prompt/context so the system+tools
     // prefix stays identical across steps and can be prompt-cached.
-    let tools = tool_specs_for_prompt(prompt, context);
+    let tools = tools_override.unwrap_or_else(|| tool_specs_for_prompt(prompt, context));
     let mut repairs_used: u8 = 0;
     // T2 only (T0/T1 already ran); a clear "open <installed app> and ..."
     // request pre-launches the app in the background without stealing focus.
