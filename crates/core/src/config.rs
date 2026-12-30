@@ -190,100 +190,97 @@ pub struct ProviderConfig {
     pub local: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum VoiceEngine {
-    Auto,
-    Apple,
-    Cloud,
-    Local,
-}
-
-impl Default for VoiceEngine {
-    fn default() -> Self {
-        Self::Auto
-    }
-}
-
-impl VoiceEngine {
-    pub const ALL: [VoiceEngine; 4] = [
-        VoiceEngine::Auto,
-        VoiceEngine::Apple,
-        VoiceEngine::Cloud,
-        VoiceEngine::Local,
-    ];
-
-    pub const fn label(self) -> &'static str {
-        match self {
-            VoiceEngine::Auto => "Auto",
-            VoiceEngine::Apple => "Apple Speech",
-            VoiceEngine::Cloud => "Cloud transcription",
-            VoiceEngine::Local => "Local · Nemotron Farsi",
-        }
-    }
-}
-
-fn default_local_asr_url() -> String {
-    "http://127.0.0.1:8765/transcribe".to_owned()
-}
-
-fn default_local_tts_url() -> String {
-    "http://127.0.0.1:8766/speak".to_owned()
-}
-
+/// Voice settings after 1.0.0. Speech recognition is TinyASR-only; the old
+/// engine/input_model/cloud fields are migrated away in [`migrate_legacy_config`]
+/// and never written back.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VoiceConfig {
-    /// Selected speech-to-text model id: `auto`, `apple`, `cloud`, or an id from
-    /// the local model catalog (for example `shenava-koochik`, `whisper-small`,
-    /// `nemotron-farsi`). Empty in older configs; `effective_input_model` maps
-    /// the legacy `engine` field for those.
-    pub input_model: String,
-    /// Selected text-to-speech model (`tiny-ava`), or empty when read-aloud is off.
+    /// Languages the user chose to recognize (TinyASR codes such as `fa`, `en`,
+    /// `ar`, `zh`). Auto language detection runs across the installed packs;
+    /// this list drives the onboarding/resolver suggestions.
+    pub tinyasr_languages: Vec<String>,
+    /// Selected text-to-speech voice id (`tiny-ava`), or empty when cleared.
     pub tts_model: String,
-    /// `auto`, `fa-IR`, or `en-US`.
-    pub language: String,
-    pub engine: VoiceEngine,
-    /// Model name sent to an OpenAI-compatible `/audio/transcriptions` endpoint.
-    pub cloud_model: String,
-    /// Provider id used for cloud transcription (independent from the planner).
-    pub cloud_provider: String,
-    /// Local HTTP endpoint for the optional Mehdi Allahyari / Nemotron Farsi ASR server.
-    pub local_asr_url: String,
-    /// Speak completed replies through the optional tiny-ava local TTS server.
+    /// Optional "Read final report aloud" switch (off by default).
     pub speak_replies: bool,
-    /// Local HTTP endpoint for the tiny-ava TTS server.
-    pub local_tts_url: String,
-}
-
-impl VoiceConfig {
-    pub fn effective_input_model(&self) -> String {
-        if !self.input_model.trim().is_empty() {
-            return self.input_model.trim().to_owned();
-        }
-        match self.engine {
-            VoiceEngine::Auto => "auto",
-            VoiceEngine::Apple => "apple",
-            VoiceEngine::Cloud => "cloud",
-            VoiceEngine::Local => "nemotron-farsi",
-        }
-        .to_owned()
-    }
 }
 
 impl Default for VoiceConfig {
     fn default() -> Self {
         Self {
-            input_model: String::new(),
-            tts_model: String::new(),
-            language: "auto".to_owned(),
-            engine: VoiceEngine::Auto,
-            cloud_model: "whisper-1".to_owned(),
-            cloud_provider: "openai".to_owned(),
-            local_asr_url: default_local_asr_url(),
+            tinyasr_languages: vec!["en".to_owned()],
+            tts_model: "tiny-ava".to_owned(),
             speak_replies: false,
-            local_tts_url: default_local_tts_url(),
         }
+    }
+}
+
+/// Migrate a raw `config.json` from the 0.2.x voice schema without resetting
+/// any other field. Removes the legacy ASR engine keys and maps an explicit
+/// spoken-language choice (`fa-IR`, `en-US`, `ar-SA`, `zh-CN`) into
+/// `voice.tinyasr_languages`. Returns the rewritten JSON and whether anything
+/// changed.
+pub fn migrate_legacy_config(raw: &str) -> (String, bool) {
+    let Ok(mut value) = serde_json::from_str::<serde_json::Value>(raw) else {
+        return (raw.to_owned(), false);
+    };
+    let legacy_language = value
+        .pointer("/voice/language")
+        .and_then(|lang| lang.as_str())
+        .map(str::to_owned);
+    let mut changed = false;
+    if let Some(voice) = value.get_mut("voice").and_then(|v| v.as_object_mut()) {
+        for legacy in [
+            "input_model",
+            "language",
+            "engine",
+            "cloud_model",
+            "cloud_provider",
+            "local_asr_url",
+            "local_tts_url",
+        ] {
+            if voice.remove(legacy).is_some() {
+                changed = true;
+            }
+        }
+        if !voice.contains_key("tinyasr_languages") {
+            let mapped: Vec<String> = match legacy_language.as_deref() {
+                Some("fa-IR") | Some("fa") => vec!["fa".to_owned()],
+                Some("en-US") | Some("en") => vec!["en".to_owned()],
+                Some("ar-SA") | Some("ar") => vec!["ar".to_owned()],
+                Some("zh-CN") | Some("zh") => vec!["zh".to_owned()],
+                _ => Vec::new(),
+            };
+            if !mapped.is_empty() {
+                voice.insert(
+                    "tinyasr_languages".to_owned(),
+                    serde_json::Value::Array(
+                        mapped.into_iter().map(serde_json::Value::String).collect(),
+                    ),
+                );
+                changed = true;
+            }
+        }
+        if !voice.contains_key("tts_model") {
+            voice.insert(
+                "tts_model".to_owned(),
+                serde_json::Value::String("tiny-ava".to_owned()),
+            );
+            changed = true;
+        }
+        if !voice.contains_key("speak_replies") {
+            voice.insert("speak_replies".to_owned(), serde_json::Value::Bool(false));
+            changed = true;
+        }
+    }
+    if changed {
+        (
+            serde_json::to_string_pretty(&value).unwrap_or_else(|_| raw.to_owned()),
+            true,
+        )
+    } else {
+        (raw.to_owned(), false)
     }
 }
 
@@ -531,7 +528,9 @@ mod tests {
         assert!(cfg.active_provider().is_some());
         assert_eq!(cfg.language, UiLanguage::Auto);
         assert_eq!(cfg.mini.corner, MiniCorner::TopRight);
-        assert_eq!(cfg.voice.engine, VoiceEngine::Auto);
+        assert_eq!(cfg.voice.tinyasr_languages, vec!["en".to_owned()]);
+        assert_eq!(cfg.voice.tts_model, "tiny-ava");
+        assert!(!cfg.voice.speak_replies);
         assert!(!cfg.ollama_enabled);
         assert!(!cfg.privacy.show_logs);
     }
@@ -550,10 +549,7 @@ mod tests {
         assert_eq!(partial.mini.corner, MiniCorner::TopRight);
         assert_eq!(partial.providers.len(), 7);
         assert!(!partial.mcp.enabled);
-        assert_eq!(
-            partial.voice.local_asr_url,
-            "http://127.0.0.1:8765/transcribe"
-        );
+        assert_eq!(partial.voice.tinyasr_languages, vec!["en".to_owned()]);
     }
 
     #[test]
@@ -622,8 +618,14 @@ mod tests {
             "privacy": {"save_history": true},
             "launch_at_login": false
         }"#;
-        let cfg: AppConfig = serde_json::from_str(json).unwrap();
+        let (migrated, changed) = migrate_legacy_config(json);
+        assert!(changed);
+        assert!(!migrated.contains("input_model"));
+        assert!(!migrated.contains("\"engine\""));
+        assert!(!migrated.contains("cloud_provider"));
+        let cfg: AppConfig = serde_json::from_str(&migrated).unwrap();
         assert_eq!(cfg.language, UiLanguage::Persian);
+        assert_eq!(cfg.voice.tinyasr_languages, vec!["fa".to_owned()]);
         assert_eq!(cfg.active_provider, "commandcode");
         assert_eq!(cfg.active_key, "legacy");
         assert!(cfg.privacy.save_history);
@@ -633,5 +635,63 @@ mod tests {
             !cfg.planner_target().is_none(),
             "active key from old config stays usable"
         );
+        let saved = serde_json::to_string(&cfg).unwrap();
+        assert!(!saved.contains("input_model"));
+        assert!(!saved.contains("engine"));
+        assert!(!saved.contains("cloud_provider"));
+        assert!(!saved.contains("local_asr_url"));
+    }
+
+    #[test]
+    fn legacy_cloud_and_apple_voice_configs_migrate_without_reset() {
+        for (legacy, expected) in [
+            (
+                r#"{"input_model":"whisper-small","engine":"cloud","language":"en-US","cloud_provider":"openai","cloud_model":"whisper-1"}"#,
+                "en",
+            ),
+            (
+                r#"{"input_model":"apple","engine":"apple","language":"fa-IR"}"#,
+                "fa",
+            ),
+            (
+                r#"{"input_model":"nemotron-farsi","engine":"local","language":"ar-SA"}"#,
+                "ar",
+            ),
+            (
+                r#"{"input_model":"shenava-koochik","engine":"auto","language":"zh-CN"}"#,
+                "zh",
+            ),
+        ] {
+            let raw = format!(
+                r#"{{"theme":"dark","language":"persian","active_provider":"commandcode","ollama_enabled":true,"voice":{legacy}}}"#
+            );
+            let (migrated, changed) = migrate_legacy_config(&raw);
+            assert!(changed);
+            let cfg: AppConfig = serde_json::from_str(&migrated).unwrap();
+            assert_eq!(cfg.theme, ThemeMode::Dark);
+            assert_eq!(cfg.language, UiLanguage::Persian);
+            assert_eq!(cfg.active_provider, "commandcode");
+            assert!(cfg.ollama_enabled);
+            assert_eq!(cfg.voice.tinyasr_languages, vec![expected.to_owned()]);
+            assert!(!migrated.contains("whisper"));
+            assert!(!migrated.contains("apple"));
+            assert!(!migrated.contains("nemotron"));
+            assert!(!migrated.contains("shenava"));
+        }
+    }
+
+    #[test]
+    fn new_voice_config_roundtrips_without_legacy_keys() {
+        let mut cfg = AppConfig::default();
+        cfg.voice.tinyasr_languages = vec!["fa".to_owned(), "en".to_owned()];
+        cfg.voice.speak_replies = true;
+        let json = serde_json::to_string(&cfg).unwrap();
+        let back: AppConfig = serde_json::from_str(&json).unwrap();
+        assert_eq!(cfg, back);
+        assert!(!json.contains("input_model"));
+        assert!(!json.contains("cloud"));
+        let (unchanged, changed) = migrate_legacy_config(&json);
+        assert!(!changed);
+        assert_eq!(unchanged, json);
     }
 }

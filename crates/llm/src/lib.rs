@@ -1027,93 +1027,6 @@ pub async fn complete_streaming(
     }
 }
 
-pub fn audio_endpoint(base_url: &str) -> Result<String, String> {
-    let base = base_url.trim().trim_end_matches('/');
-    if base.is_empty() {
-        return Err("Base URL is empty. Add one in Settings → Models & Providers.".to_owned());
-    }
-    if !(base.starts_with("http://") || base.starts_with("https://")) {
-        return Err("Base URL must start with http:// or https://.".to_owned());
-    }
-    if base.ends_with("/audio/transcriptions") {
-        Ok(base.to_owned())
-    } else if base.ends_with("/v1") {
-        Ok(format!("{base}/audio/transcriptions"))
-    } else {
-        Ok(format!("{base}/v1/audio/transcriptions"))
-    }
-}
-
-pub async fn transcribe_audio(
-    provider_id: &str,
-    base_url: &str,
-    api_key: &str,
-    model: &str,
-    session_id: &str,
-    wav_path: &str,
-) -> Result<String, String> {
-    if model.trim().is_empty() {
-        return Err("Transcription model is empty. Add one in Settings → Voice.".to_owned());
-    }
-    let url = audio_endpoint(base_url)?;
-    let bytes = tokio::fs::read(wav_path)
-        .await
-        .map_err(|err| format!("Could not read recording {wav_path}: {err}"))?;
-    let mut headers = HeaderMap::new();
-    headers.insert(
-        reqwest::header::AUTHORIZATION,
-        HeaderValue::from_str(&format!("Bearer {}", api_key.trim()))
-            .map_err(|_| "API key contains invalid header characters.".to_owned())?,
-    );
-    if provider_id == "commandcode" {
-        headers.insert(
-            HeaderName::from_static("commandcode-session-id"),
-            HeaderValue::from_str(session_id)
-                .map_err(|_| "Invalid session id header.".to_owned())?,
-        );
-    }
-    let part = reqwest::multipart::Part::bytes(bytes)
-        .file_name("alterc-voice.wav")
-        .mime_str("audio/wav")
-        .map_err(|err| format!("Multipart error: {err}"))?;
-    let form = reqwest::multipart::Form::new()
-        .text("model", model.trim().to_owned())
-        .part("file", part);
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(120))
-        .build()
-        .map_err(|err| format!("Could not create HTTP client: {err}"))?;
-    let response = client
-        .post(&url)
-        .headers(headers)
-        .multipart(form)
-        .send()
-        .await
-        .map_err(|err| format!("Network error calling {url}: {err}"))?;
-    let status = response.status();
-    let raw = response.text().await.unwrap_or_default();
-    if !status.is_success() {
-        return Err(format!(
-            "Transcription endpoint returned HTTP {}: {}",
-            status.as_u16(),
-            truncate(&raw, 500)
-        ));
-    }
-    let value: Value = serde_json::from_str(&raw).map_err(|err| {
-        format!(
-            "Transcription endpoint returned invalid JSON ({err}): {}",
-            truncate(&raw, 300)
-        )
-    })?;
-    let text = value.get("text").and_then(Value::as_str).ok_or_else(|| {
-        format!(
-            "Transcription response has no text: {}",
-            truncate(&raw, 300)
-        )
-    })?;
-    Ok(text.trim().to_owned())
-}
-
 /// List locally installed Ollama models. `base_url` is the OpenAI-compatible
 /// URL AlterC uses for chat (default `http://127.0.0.1:11434/v1`); Ollama's
 /// tag endpoint lives one level up at `/api/tags`.
@@ -1230,14 +1143,6 @@ mod tests {
             "https://api.commandcode.ai/provider/v1/messages"
         );
         assert!(endpoint(Protocol::OpenAi, "ftp://bad").is_err());
-        assert_eq!(
-            audio_endpoint("https://api.openai.com/v1").unwrap(),
-            "https://api.openai.com/v1/audio/transcriptions"
-        );
-        assert_eq!(
-            audio_endpoint("https://opencode.ai/inference/openai/v1").unwrap(),
-            "https://opencode.ai/inference/openai/v1/audio/transcriptions"
-        );
     }
 
     #[test]

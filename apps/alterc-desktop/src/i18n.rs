@@ -411,6 +411,116 @@ pub fn placeholder_lang(text: &str) -> Lang {
     }
 }
 
+/// Native display name for a TinyASR language code (its own script, per the
+/// token spec). Unknown codes fall back to their uppercased code.
+pub fn language_native_name(code: &str) -> &'static str {
+    let base = code
+        .trim()
+        .split(['-', '_'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    match base.as_str() {
+        "af" => "Afrikaans",
+        "am" => "አማርኛ",
+        "ar" => "العربية",
+        "as" => "অসমীয়া",
+        "az" => "Azərbaycanca",
+        "ba" => "Башҡортса",
+        "be" => "Беларуская",
+        "bg" => "Български",
+        "bn" => "বাংলা",
+        "bs" => "Bosanski",
+        "cs" => "Čeština",
+        "da" => "Dansk",
+        "de" => "Deutsch",
+        "el" => "Ελληνικά",
+        "en" => "English",
+        "es" => "Español",
+        "et" => "Eesti",
+        "fa" => "فارسی",
+        "fi" => "Suomi",
+        "fr" => "Français",
+        "gu" => "ગુજરાતી",
+        "he" => "עברית",
+        "hi" => "हिन्दी",
+        "hr" => "Hrvatski",
+        "hu" => "Magyar",
+        "hy" => "Հայերեն",
+        "id" => "Bahasa Indonesia",
+        "is" => "Íslenska",
+        "it" => "Italiano",
+        "ja" => "日本語",
+        "ka" => "ქართული",
+        "kk" => "Қазақша",
+        "km" => "ខ្មែរ",
+        "kn" => "ಕನ್ನಡ",
+        "ko" => "한국어",
+        "ku" => "Kurdî",
+        "ky" => "Кыргызча",
+        "lo" => "ລາວ",
+        "lt" => "Lietuvių",
+        "lv" => "Latviešu",
+        "mk" => "Македонски",
+        "ml" => "മലയാളം",
+        "mn" => "Монгол",
+        "mr" => "मराठी",
+        "ms" => "Bahasa Melayu",
+        "my" => "မြန်မာ",
+        "nl" => "Nederlands",
+        "no" => "Norsk",
+        "or" => "ଓଡ଼ିଆ",
+        "pa" => "ਪੰਜਾਬੀ",
+        "pl" => "Polski",
+        "pt" => "Português",
+        "ro" => "Română",
+        "ru" => "Русский",
+        "si" => "සිංහල",
+        "sk" => "Slovenčina",
+        "sl" => "Slovenščina",
+        "sq" => "Shqip",
+        "sr" => "Српски",
+        "sv" => "Svenska",
+        "ta" => "தமிழ்",
+        "te" => "తెలుగు",
+        "tg" => "Тоҷикӣ",
+        "th" => "ไทย",
+        "tk" => "Türkmençe",
+        "tr" => "Türkçe",
+        "tt" => "Татар",
+        "uk" => "Українська",
+        "ur" => "اردو",
+        "uz" => "Oʻzbekcha",
+        "vi" => "Tiếng Việt",
+        "yue" => "粵語",
+        "zh" => "中文",
+        _ => "",
+    }
+}
+
+pub fn language_display(code: &str) -> String {
+    let name = language_native_name(code);
+    if name.is_empty() {
+        code.to_ascii_uppercase()
+    } else {
+        name.to_owned()
+    }
+}
+
+pub fn languages_display(codes: &[String]) -> String {
+    codes
+        .iter()
+        .map(|code| language_display(code))
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+/// Languages offered as first-class chips in onboarding/Settings; all other
+/// manifest languages remain available from the pack table and resolver.
+pub const FEATURED_LANGUAGES: &[&str] = &[
+    "fa", "en", "ar", "zh", "fr", "de", "es", "ru", "tr", "hi", "ur", "ja", "ko",
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;

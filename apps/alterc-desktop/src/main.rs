@@ -13,9 +13,11 @@ mod motion;
 mod native;
 mod orchestrator;
 mod palette;
+mod progress_ui;
 mod router;
 mod settings;
 mod sidecars;
+mod tinyasr_worker;
 mod voice_models;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -61,6 +63,16 @@ fn main() {
     if let Some(index) = args.iter().position(|arg| arg == "--t0") {
         let prompt = args.get(index + 1).cloned().unwrap_or_default();
         std::process::exit(bench::run_t0(&prompt));
+    }
+    if let Some(index) = args.iter().position(|arg| arg == "--tinyasr-worker") {
+        let wav = args.get(index + 1).cloned().unwrap_or_default();
+        let models_dir = args
+            .iter()
+            .position(|arg| arg == "--models-dir")
+            .and_then(|i| args.get(i + 1))
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(tinyasr_worker::default_models_dir);
+        std::process::exit(tinyasr_worker::run_cli(&wav, &models_dir));
     }
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -302,6 +314,8 @@ struct Handles {
     running: State<bool>,
     cancel: State<Arc<AtomicBool>>,
     notice: State<Option<Notice>>,
+    /// Exact notice text that should offer a Settings → Voice action button.
+    voice_hint: State<Option<String>>,
     pending_confirmation: State<Option<PendingConfirmation>>,
     context: State<Option<String>>,
     recording: State<bool>,
@@ -1215,6 +1229,7 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
     let mut final_peek_ready = handles.final_peek_ready;
     let mut kick_state = handles.kick;
     let tts_model = config.voice.tts_model.trim().to_owned();
+    let speak_replies = config.voice.speak_replies;
     let prompt_for_task = prompt.clone();
     let task_started = now;
     let trace_capture = Arc::new(Mutex::new(TraceCapture::default()));
@@ -1355,9 +1370,10 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     final_peek_ready.set(false);
                     notice_state.set(None);
                     kick_state.read().notify_one();
-                    if !tts_model.is_empty()
+                    if speak_replies
+                        && !tts_model.is_empty()
                         && voice_models::is_tts(&tts_model)
-                        && voice_models::is_installed(&tts_model)
+                        && voice_models::is_tts_installed(&tts_model)
                     {
                         let model_id = tts_model.clone();
                         let speech = summary.clone();
@@ -1976,30 +1992,11 @@ fn start_pointer_pick(mut handles: Handles, lang: Lang) {
 
 static VOICE_PID: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
 
-fn voice_settings(
-    config: &alterc_core::AppConfig,
-) -> (String, alterc_core::ProviderConfig, String) {
-    let provider = config
-        .provider(&config.voice.cloud_provider)
-        .cloned()
-        .or_else(|| config.active_provider().cloned())
-        .unwrap_or_else(|| alterc_core::default_providers()[0].clone());
-    let model = config.voice.cloud_model.trim().to_owned();
-    (config.voice.language.clone(), provider, model)
+fn voice_notice(_lang: Lang, text: String) -> Notice {
+    Notice { ok: false, text }
 }
 
-/// Account holding the key for cloud transcription: the active key if the
-/// transcription provider is also the planner, otherwise its first key, else
-/// the legacy single-key account.
-fn voice_key_account(config: &alterc_core::AppConfig, provider_id: &str) -> String {
-    if let Some((_, key)) = config.key_entry(provider_id, None) {
-        config_store::keychain_account(provider_id, &key.id)
-    } else {
-        provider_id.to_owned()
-    }
-}
-
-fn start_voice(mut handles: Handles, config: alterc_core::AppConfig, lang: Lang) {
+fn start_voice(mut handles: Handles, _config: alterc_core::AppConfig, lang: Lang) {
     if *handles.recording.read() {
         cancel_voice(handles);
         return;
@@ -2008,268 +2005,35 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig, lang: Lang)
         return;
     }
     let Some(bin) = sidecars::sidecar_path("alterc-system") else {
-        handles.notice.set(Some(Notice {
-            ok: false,
-            text: "Voice helper is missing from this build.".to_owned(),
-        }));
+        handles.notice.set(Some(voice_notice(
+            lang,
+            tr(
+                lang,
+                "Voice helper is missing from this build.",
+                "هلپر صدا در این بیلد نیست.",
+                "أداة الصوت غير موجودة في هذا الإصدار.",
+                "此构建缺少语音辅助程序。",
+            )
+            .to_owned(),
+        )));
+        handles.voice_hint.set(None);
         return;
     };
-
-    let status = sidecars::system_status().ok();
-    let apple_fa = status
-        .as_ref()
-        .and_then(|v| v.get("apple_fa"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    let apple_en = status
-        .as_ref()
-        .and_then(|v| v.get("apple_en"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    let language = config.voice.language.clone();
-    let selected_model = config.voice.effective_input_model();
-
-    let apple_locale: Option<&str> = match language.as_str() {
-        "fa-IR" => apple_fa.then_some("fa-IR"),
-        "en-US" => apple_en.then_some("en-US"),
-        "auto" => {
-            if apple_en {
-                Some("en-US")
-            } else if apple_fa {
-                Some("fa-IR")
-            } else {
-                None
-            }
-        }
-        // Apple Speech is not offered for Arabic/Chinese here; do not fall
-        // back to an English locale for those languages.
-        _ => None,
-    };
-
-    let (_, cloud_provider, cloud_model) = voice_settings(&config);
-    let cloud_account = voice_key_account(&config, &cloud_provider.id);
-    let mut cloud_key: Option<String> = None;
-    let mut local_model: Option<String> = None;
-    let mut use_apple = false;
-
-    match selected_model.as_str() {
-        "apple" => {
-            if apple_locale.is_none() {
-                handles.notice.set(Some(Notice {
-                    ok: false,
-                    text: tr(
-                        lang,
-                        "Apple Speech does not support this language on this Mac. Pick another model in Settings → Voice.",
-                        "Apple Speech این زبان را روی این مک پشتیبانی نمی‌کند. در تنظیمات → صدا مدل دیگری انتخاب کن.",
-                        "لا يدعم Apple Speech هذه اللغة على هذا الـ Mac. اختر نموذجًا آخر من الإعدادات ← الصوت.",
-                        "这台 Mac 的 Apple Speech 不支持所选语言，请在设置 → 语音里换一个模型。",
-                    )
-                    .to_owned(),
-                }));
-                return;
-            }
-            use_apple = true;
-        }
-        "cloud" => {
-            if cloud_provider.protocol != alterc_core::Protocol::OpenAi || cloud_model.is_empty() {
-                handles.notice.set(Some(Notice {
-                    ok: false,
-                    text: tr(
-                        lang,
-                        "Cloud transcription needs an OpenAI-compatible provider with an API key in Settings → Models.",
-                        "رونویسی ابری به یک ارائه‌دهندهٔ سازگار OpenAI با کلید API در تنظیمات → مدل‌ها نیاز دارد.",
-                        "تحتاج النسخ السحابي إلى مزوّد متوافق مع OpenAI ومفتاح API في الإعدادات ← النماذج.",
-                        "云端转录需要带 API 密钥的 OpenAI 兼容提供方，见设置 → 模型。",
-                    )
-                    .to_owned(),
-                }));
-                return;
-            }
-            match config_store::keychain_get_account(&cloud_account) {
-                Ok(Some(key)) => cloud_key = Some(key),
-                Ok(None) => {
-                    handles.notice.set(Some(Notice {
-                        ok: false,
-                        text: format!(
-                            "{} · {}",
-                            cloud_provider.label,
-                            tr(
-                                lang,
-                                "has no API key for transcription. Add one in Settings → Models.",
-                                "برای رونویسی کلید API ندارد. در تنظیمات → مدل‌ها اضافه کن.",
-                                "ليس لديه مفتاح API للنسخ. أضف واحدًا في الإعدادات ← النماذج.",
-                                "没有可用于转录的 API 密钥，请到设置 → 模型添加。",
-                            )
-                        ),
-                    }));
-                    return;
-                }
-                Err(err) => {
-                    handles.notice.set(Some(Notice {
-                        ok: false,
-                        text: format!("Keychain: {err}"),
-                    }));
-                    return;
-                }
-            }
-        }
-        "fa-IR" => {
-            if apple_fa {
-                use_apple = true;
-            } else if let Some(id) = [
-                "shenava-koochik",
-                "whisper-large-v3-turbo",
-                "nemotron-farsi",
-                "whisper-small",
-            ]
-            .iter()
-            .find(|id| voice_models::is_installed(id))
-            {
-                local_model = Some((*id).to_owned());
-            } else {
-                handles.notice.set(Some(Notice {
-                    ok: false,
-                    text: tr(
-                        lang,
-                        "Apple Speech has no Persian here. Open Settings → Voice and install Whisper Large v3 Turbo or Shenava Koochik.",
-                        "Apple Speech برای فارسی روی این مک نیست. تنظیمات → صدا را باز کن و Whisper Large v3 Turbo یا Shenava Koochik را نصب کن.",
-                        "لا يدعم Apple Speech الفارسية هنا. افتح الإعدادات ← الصوت وثبّت Whisper Large v3 Turbo أو Shenava Koochik.",
-                        "这台 Mac 的 Apple Speech 不支持波斯语。请到设置 → 语音安装 Whisper Large v3 Turbo 或 Shenava Koochik。",
-                    )
-                    .to_owned(),
-                }));
-                return;
-            }
-        }
-        "en-US" => {
-            if apple_en {
-                use_apple = true;
-            } else if let Some(id) = ["whisper-large-v3-turbo", "whisper-small"]
-                .iter()
-                .find(|id| voice_models::is_installed(id))
-            {
-                local_model = Some((*id).to_owned());
-            } else {
-                handles.notice.set(Some(Notice {
-                    ok: false,
-                    text: tr(
-                        lang,
-                        "No English speech model is installed. Open Settings → Voice and install Whisper Large v3 Turbo (~464 MB, multilingual).",
-                        "مدل گفتار انگلیسی نصب نیست. تنظیمات → صدا را باز کن و Whisper Large v3 Turbo (حدود ۴۶۴ مگابایت، چندزبانه) را نصب کن.",
-                        "لا يوجد نموذج كلام إنجليزي مثبّت. افتح الإعدادات ← الصوت وثبّت Whisper Large v3 Turbo (‏~464MB).",
-                        "还没有安装英语语音模型。请到设置 → 语音安装 Whisper Large v3 Turbo（约 464 MB）。",
-                    )
-                    .to_owned(),
-                }));
-                return;
-            }
-        }
-        "ar-SA" | "zh-CN" => {
-            if let Some(id) = ["whisper-large-v3-turbo", "whisper-small"]
-                .iter()
-                .find(|id| voice_models::is_installed(id))
-            {
-                local_model = Some((*id).to_owned());
-            } else {
-                handles.notice.set(Some(Notice {
-                    ok: false,
-                    text: tr(
-                        lang,
-                        "No Arabic/Chinese speech model is installed. Open Settings → Voice and install Whisper Large v3 Turbo (~464 MB, multilingual).",
-                        "مدل گفتار عربی/چینی نصب نیست. تنظیمات → صدا را باز کن و Whisper Large v3 Turbo (حدود ۴۶۴ مگابایت، چندزبانه) را نصب کن.",
-                        "لا يوجد نموذج كلام للعربية/الصينية. افتح الإعدادات ← الصوت وثبّت Whisper Large v3 Turbo (‏~464MB، متعدد اللغات).",
-                        "还没有安装阿拉伯语/中文语音模型。请到设置 → 语音安装 Whisper Large v3 Turbo（约 464 MB，多语言）。",
-                    )
-                    .to_owned(),
-                }));
-                return;
-            }
-        }
-        "auto" => {
-            // Automatic must pick the best installed local model first. Earlier
-            // builds preferred Apple Speech whenever en-US existed, so Persian
-            // speech in another locale was sent to an English recognizer and came
-            // back garbled even when a Persian model was installed.
-            let candidates: &[&str] = match (language.as_str(), lang) {
-                ("fa-IR", _) | ("auto", Lang::Fa) => &[
-                    "shenava-koochik",
-                    "whisper-large-v3-turbo",
-                    "nemotron-farsi",
-                    "whisper-small",
-                ],
-                ("en-US", _) | ("auto", Lang::En) => &["whisper-large-v3-turbo", "whisper-small"],
-                _ => &["whisper-large-v3-turbo", "whisper-small"],
-            };
-            if let Some(id) = candidates.iter().find(|id| voice_models::is_installed(id)) {
-                // Whisper models handle both Persian and English; Shenava is
-                // Persian-only, so do not pick it for a non-Persian locale.
-                local_model = Some((*id).to_owned());
-            } else if apple_locale.is_some() && matches!(language.as_str(), "fa-IR" | "en-US") {
-                use_apple = true;
-            } else if apple_locale.is_some() && language == "auto" && lang == Lang::Fa {
-                // No local model installed. Apple has no Persian recognizer on
-                // this Mac, so do not silently route Persian speech to en-US.
-                handles.notice.set(Some(Notice {
-                    ok: false,
-                    text: tr(
-                        lang,
-                        "No Persian speech model is installed. Open Settings → Voice and install Whisper Large v3 Turbo (multilingual, ~464 MB) or Shenava Koochik.",
-                        "هیچ مدل گفتار فارسی نصب نیست. تنظیمات → صدا را باز کن و Whisper Large v3 Turbo (چندزبانه، حدود ۴۶۴ مگابایت) یا Shenava Koochik را نصب کن.",
-                        "لا يوجد نموذج كلام فارسي مثبّت. افتح الإعدادات ← الصوت وثبّت Whisper Large v3 Turbo (متعدد اللغات، ‏~464MB) أو Shenava Koochik.",
-                        "还没有安装波斯语语音模型。请到设置 → 语音安装 Whisper Large v3 Turbo（多语言，约 464 MB）或 Shenava Koochik。",
-                    )
-                    .to_owned(),
-                }));
-                return;
-            } else if language == "auto"
-                && apple_locale.is_some()
-                && !matches!(lang, Lang::Ar | Lang::Zh)
-            {
-                use_apple = true;
-            } else {
-                handles.notice.set(Some(Notice {
-                    ok: false,
-                    text: tr(
-                        lang,
-                        "No speech model is installed for this language. Open Settings → Voice and install Whisper Large v3 Turbo (multilingual, ~464 MB).",
-                        "برای این زبان مدل گفتاری نصب نیست. تنظیمات → صدا را باز کن و Whisper Large v3 Turbo (چندزبانه، حدود ۴۶۴ مگابایت) را نصب کن.",
-                        "لا يوجد نموذج كلام مثبّت لهذه اللغة. افتح الإعدادات ← الصوت وثبّت Whisper Large v3 Turbo (متعدد اللغات، ‏~464MB).",
-                        "该语言还没有可用的语音模型。请到设置 → 语音安装 Whisper Large v3 Turbo（多语言，约 464 MB）。",
-                    )
-                    .to_owned(),
-                }));
-                return;
-            }
-        }
-        other => {
-            let Some(model) = voice_models::spec(other) else {
-                handles.notice.set(Some(Notice {
-                    ok: false,
-                    text: format!(
-                        "Unknown speech model `{other}`. Choose one in Settings → Voice."
-                    ),
-                }));
-                return;
-            };
-            if !voice_models::is_installed(other) {
-                handles.notice.set(Some(Notice {
-                    ok: false,
-                    text: format!(
-                        "{}: {}",
-                        model.title,
-                        tr(
-                            lang,
-                            "not installed. Open Settings → Voice to download it.",
-                            "نصب نشده. تنظیمات → صدا را برای دانلود باز کن.",
-                            "غير مثبّت. افتح الإعدادات ← الصوت لتنزيله.",
-                            "尚未安装。请到设置 → 语音下载。",
-                        )
-                    ),
-                }));
-                return;
-            }
-            local_model = Some(other.to_owned());
-        }
+    if !voice_models::tinyasr_ready() {
+        let message = tr(
+            lang,
+            "TinyASR voice isn't installed yet. Open Settings → Voice and install the kit and a language pack.",
+            "صدای TinyASR هنوز نصب نشده. تنظیمات → صدا را باز کن و کیت و بستهٔ زبان را نصب کن.",
+            "لم يُثبَّت صوت TinyASR بعد. افتح الإعدادات ← الصوت وثبّت الحزمة وحزمة لغة.",
+            "TinyASR 语音尚未安装。请打开设置 → 语音安装套件和语言包。",
+        )
+        .to_owned();
+        handles
+            .notice
+            .set(Some(voice_notice(lang, message.clone())));
+        handles.voice_hint.set(Some(message));
+        kick(handles);
+        return;
     }
 
     let now = Instant::now();
@@ -2277,6 +2041,7 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig, lang: Lang)
     handles.transcribing.set(false);
     handles.rec_started.set(Some(now));
     handles.vu.set(VuState::default());
+    handles.voice_hint.set(None);
     if matches!(*handles.overlay.read(), Overlay::Menu) {
         handles.overlay.set(Overlay::None);
     }
@@ -2289,6 +2054,7 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig, lang: Lang)
     let mut mic_busy = handles.mic_busy;
     let mut command = handles.command;
     let mut notice = handles.notice;
+    let mut voice_hint = handles.voice_hint;
     let mut vu = handles.vu;
     let mut rec_started = handles.rec_started;
     let mut kick_state = handles.kick;
@@ -2296,36 +2062,22 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig, lang: Lang)
     let json_string = json_path.to_string_lossy().into_owned();
     let wav_path = std::env::temp_dir().join(format!("alterc-voice-{}.wav", std::process::id()));
     let wav_string = wav_path.to_string_lossy().into_owned();
-    let locale_owned = apple_locale.unwrap_or("en-US").to_owned();
-    let engine_use_apple = use_apple;
-    let voice_language = language.clone();
 
     mic_busy.set(true);
     spawn_in_window(async move {
         let mut cmd = tokio::process::Command::new(&bin);
-        if engine_use_apple {
-            cmd.args([
-                "listen",
-                "--locale",
-                &locale_owned,
-                "--max-seconds",
-                "15",
-                "--out",
-                &json_string,
-                "--levels",
-            ]);
-        } else {
-            cmd.args([
-                "record",
-                "--max-seconds",
-                "15",
-                "--out",
-                &json_string,
-                "--wav",
-                &wav_string,
-                "--levels",
-            ]);
-        }
+        // TinyASR-only voice: the helper records a 16 kHz mono PCM WAV;
+        // language detection and recognition run in the Rust worker.
+        cmd.args([
+            "record",
+            "--max-seconds",
+            "15",
+            "--out",
+            &json_string,
+            "--wav",
+            &wav_string,
+            "--levels",
+        ]);
         cmd.stdout(std::process::Stdio::null());
         cmd.stderr(std::process::Stdio::piped());
         let child = cmd.spawn();
@@ -2335,10 +2087,20 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig, lang: Lang)
                 recording.set(false);
                 rec_started.set(None);
                 mic_busy.set(false);
-                notice.set(Some(Notice {
-                    ok: false,
-                    text: format!("Could not start voice helper: {err}"),
-                }));
+                notice.set(Some(voice_notice(
+                    lang,
+                    format!(
+                        "{} {err}",
+                        tr(
+                            lang,
+                            "Could not start voice helper:",
+                            "شروع هلپر صدا ممکن نشد:",
+                            "تعذّر بدء أداة الصوت:",
+                            "无法启动语音辅助程序：",
+                        )
+                    ),
+                )));
+                voice_hint.set(None);
                 kick_state.read().notify_one();
                 return;
             }
@@ -2373,137 +2135,214 @@ fn start_voice(mut handles: Handles, config: alterc_core::AppConfig, lang: Lang)
             .ok()
             .and_then(|raw| serde_json::from_str(&raw).ok());
         sidecars::remove_file_quiet(&json_string);
-        let wav_str = wav_string.clone();
         if was_cancelled {
-            sidecars::remove_file_quiet(&wav_str);
+            sidecars::remove_file_quiet(&wav_string);
             transcribing.set(false);
             mic_busy.set(false);
             notice.set(None);
+            voice_hint.set(None);
             kick_state.read().notify_one();
             return;
         }
         if let Err(err) = wait_result {
-            sidecars::remove_file_quiet(&wav_str);
+            sidecars::remove_file_quiet(&wav_string);
             transcribing.set(false);
             mic_busy.set(false);
-            notice.set(Some(Notice {
-                ok: false,
-                text: format!("Voice helper failed: {err}"),
-            }));
+            notice.set(Some(voice_notice(
+                lang,
+                format!(
+                    "{} {err}",
+                    tr(
+                        lang,
+                        "Voice helper failed:",
+                        "هلپر صدا خطا داد:",
+                        "فشلت أداة الصوت:",
+                        "语音辅助程序失败：",
+                    )
+                ),
+            )));
+            voice_hint.set(None);
             kick_state.read().notify_one();
             return;
         }
         let Some(value) = parsed else {
-            sidecars::remove_file_quiet(&wav_str);
+            sidecars::remove_file_quiet(&wav_string);
             transcribing.set(false);
             mic_busy.set(false);
-            notice.set(Some(Notice {
-                ok: false,
-                text: "Voice helper returned no result. Check Microphone and Speech permissions."
-                    .to_owned(),
-            }));
+            notice.set(Some(voice_notice(
+                lang,
+                tr(
+                    lang,
+                    "Voice helper returned no result. Check Microphone permission in Settings → Permissions.",
+                    "هلپر صدا نتیجه‌ای برنگرداند. دسترسی میکروفون را در تنظیمات → دسترسی‌ها بررسی کن.",
+                    "لم تُرجع أداة الصوت نتيجة. تحقق من إذن الميكروفون في الإعدادات ← الأذونات.",
+                    "语音辅助程序没有返回结果。请在设置 → 权限检查麦克风权限。",
+                )
+                .to_owned(),
+            )));
+            voice_hint.set(None);
             kick_state.read().notify_one();
             return;
         };
         if let Some(err) = value.get("error").and_then(Value::as_str) {
-            sidecars::remove_file_quiet(&wav_str);
+            sidecars::remove_file_quiet(&wav_string);
             transcribing.set(false);
             mic_busy.set(false);
-            notice.set(Some(Notice {
-                ok: false,
-                text: err.to_owned(),
-            }));
+            notice.set(Some(voice_notice(
+                lang,
+                format!(
+                    "{} {err}",
+                    tr(
+                        lang,
+                        "Voice recording:",
+                        "ضبط صدا:",
+                        "تسجيل الصوت:",
+                        "录音：",
+                    )
+                ),
+            )));
+            voice_hint.set(None);
             kick_state.read().notify_one();
             return;
         }
-        let mut transcript = value
-            .get("text")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .trim()
-            .to_owned();
+
         // The helper has finished: from here until the transcript is ready the
         // dock shows the honest "Transcribing…" orbit. No fake partial text.
         transcribing.set(true);
         kick_state.read().notify_one();
-        if transcript.is_empty() && !engine_use_apple {
-            let session = format!(
-                "alterc-voice-{}",
-                std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_secs())
-                    .unwrap_or(0)
-            );
-            let attempt = if let Some(model_id) = local_model.clone() {
-                voice_models::transcribe_local(&model_id, &wav_str, &voice_language).await
-            } else {
-                match cloud_key.clone() {
-                    Some(key) => {
-                        alterc_llm::transcribe_audio(
-                            &cloud_provider.id,
-                            &cloud_provider.base_url,
-                            &key,
-                            &cloud_model,
-                            &session,
-                            &wav_str,
+        let wav_for_worker = wav_string.clone();
+        let models_dir = voice_models::tinyasr_dir();
+        let worker_result = tokio::task::spawn_blocking(move || {
+            tinyasr_worker::transcribe_wav(std::path::Path::new(&wav_for_worker), &models_dir)
+        })
+        .await;
+        sidecars::remove_file_quiet(&wav_string);
+        transcribing.set(false);
+        mic_busy.set(false);
+
+        let outcome = match worker_result {
+            Ok(outcome) => outcome,
+            Err(err) => {
+                let message = format!(
+                    "{} {err}",
+                    tr(
+                        lang,
+                        "TinyASR worker failed:",
+                        "worker ‏TinyASR خطا داد:",
+                        "فشل عامل TinyASR:",
+                        "TinyASR worker 失败：",
+                    )
+                );
+                notice.set(Some(voice_notice(lang, message)));
+                voice_hint.set(None);
+                kick_state.read().notify_one();
+                return;
+            }
+        };
+        match outcome {
+            tinyasr_worker::WorkerOutcome::Success { text, .. } => {
+                let transcript = text.trim().to_owned();
+                if transcript.is_empty() {
+                    notice.set(Some(voice_notice(
+                        lang,
+                        tr(
+                            lang,
+                            "No speech was recognized.",
+                            "گفتاری تشخیص داده نشد.",
+                            "لم يتم التعرف على كلام.",
+                            "没有识别到语音。",
                         )
-                        .await
-                    }
-                    None => Err("Voice provider has no API key.".to_owned()),
-                }
-            };
-            sidecars::remove_file_quiet(&wav_str);
-            match attempt {
-                Ok(text) => transcript = text,
-                Err(err) => {
-                    transcribing.set(false);
-                    mic_busy.set(false);
+                        .to_owned(),
+                    )));
+                    voice_hint.set(None);
+                } else {
+                    let existing = command.read().clone();
+                    let joined = if existing.trim().is_empty() {
+                        transcript
+                    } else {
+                        format!("{} {}", existing.trim_end(), transcript)
+                    };
+                    command.set(joined);
                     notice.set(Some(Notice {
-                        ok: false,
-                        text: err,
+                        ok: true,
+                        text: tr(
+                            lang,
+                            "Transcript added to the composer.",
+                            "متن گفتار به ورودی اضافه شد.",
+                            "أُضيف النص إلى مربع الإدخال.",
+                            "转写已加入输入框。",
+                        )
+                        .to_owned(),
                     }));
-                    kick_state.read().notify_one();
-                    return;
+                    voice_hint.set(None);
                 }
             }
-        } else {
-            sidecars::remove_file_quiet(&wav_str);
+            tinyasr_worker::WorkerOutcome::Error { error, .. } => {
+                let message = match error.code.as_str() {
+                    tinyasr_worker::CODE_MISSING_KIT => tr(
+                        lang,
+                        "TinyASR voice isn't installed yet. Open Settings → Voice and install the kit.",
+                        "صدای TinyASR هنوز نصب نشده. تنظیمات → صدا را باز کن و کیت را نصب کن.",
+                        "لم يُثبَّت صوت TinyASR بعد. افتح الإعدادات ← الصوت وثبّت الحزمة.",
+                        "TinyASR 语音尚未安装。请打开设置 → 语音安装套件。",
+                    )
+                    .to_owned(),
+                    tinyasr_worker::CODE_MISSING_PACK => tr(
+                        lang,
+                        "No TinyASR language pack is installed. Open Settings → Voice and install the missing language.",
+                        "هیچ بستهٔ زبان TinyASR نصب نیست. تنظیمات → صدا را باز کن و زبان لازم را نصب کن.",
+                        "لا توجد حزمة لغة TinyASR مثبّتة. افتح الإعدادات ← الصوت وثبّت اللغة المفقودة.",
+                        "还没有安装 TinyASR 语言包。请打开设置 → 语音安装缺少的语言。",
+                    )
+                    .to_owned(),
+                    tinyasr_worker::CODE_UNSUPPORTED_LANGUAGE => {
+                        let detected = error
+                            .language
+                            .as_deref()
+                            .map(crate::i18n::language_display)
+                            .unwrap_or_default();
+                        tr(
+                            lang,
+                            "This language isn't installed for TinyASR ({language}). Open Settings → Voice to install its pack.",
+                            "این زبان برای TinyASR نصب نیست ({language}). تنظیمات → صدا را باز کن و بسته‌اش را نصب کن.",
+                            "هذه اللغة غير مثبّتة لـ TinyASR ({language}). افتح الإعدادات ← الصوت لتثبيت حزمتها.",
+                            "TinyASR 尚未安装该语言（{language}）。请打开设置 → 语音安装对应语言包。",
+                        )
+                        .replace("{language}", &detected)
+                    }
+                    tinyasr_worker::CODE_NO_SPEECH => tr(
+                        lang,
+                        "No speech was recognized.",
+                        "گفتاری تشخیص داده نشد.",
+                        "لم يتم التعرف على كلام.",
+                        "没有识别到语音。",
+                    )
+                    .to_owned(),
+                    _ => format!(
+                        "{} {}",
+                        tr(
+                            lang,
+                            "TinyASR error:",
+                            "خطای TinyASR:",
+                            "خطأ TinyASR:",
+                            "TinyASR 错误：",
+                        ),
+                        error.message
+                    ),
+                };
+                notice.set(Some(voice_notice(lang, message.clone())));
+                if matches!(
+                    error.code.as_str(),
+                    tinyasr_worker::CODE_MISSING_KIT
+                        | tinyasr_worker::CODE_MISSING_PACK
+                        | tinyasr_worker::CODE_UNSUPPORTED_LANGUAGE
+                ) {
+                    voice_hint.set(Some(message));
+                } else {
+                    voice_hint.set(None);
+                }
+            }
         }
-        mic_busy.set(false);
-        transcribing.set(false);
-        if transcript.trim().is_empty() {
-            notice.set(Some(Notice {
-                ok: false,
-                text: tr(
-                    lang,
-                    "No speech was recognized.",
-                    "گفتاری تشخیص داده نشد.",
-                    "لم يتم التعرف على كلام.",
-                    "没有识别到语音。",
-                )
-                .to_owned(),
-            }));
-            kick_state.read().notify_one();
-            return;
-        }
-        let existing = command.read().clone();
-        let joined = if existing.trim().is_empty() {
-            transcript
-        } else {
-            format!("{} {}", existing.trim_end(), transcript)
-        };
-        command.set(joined);
-        notice.set(Some(Notice {
-            ok: true,
-            text: tr(
-                lang,
-                "Transcript added to the composer.",
-                "متن گفتار به ورودی اضافه شد.",
-                "أُضيف النص إلى مربع الإدخال.",
-                "转写已加入输入框。",
-            )
-            .to_owned(),
-        }));
         kick_state.read().notify_one();
     });
 }
@@ -2887,6 +2726,7 @@ fn notice_row(
     lang: Lang,
     notice: &Notice,
     on_clear: impl FnMut(Event<PressEventData>) + 'static,
+    action: Option<(String, Box<dyn Fn(Event<PressEventData>) + 'static>)>,
 ) -> Rect {
     let rtl = is_rtl(lang);
     let dot = rect()
@@ -2908,6 +2748,26 @@ fn notice_row(
         .width(Size::flex(1.))
         .max_lines(1);
     let x = square_button(p, 16.0, 4.0, icons::CLOSE, 8.0, p.dim, on_clear);
+    let action_button = action.map(|(action_label, callback)| {
+        Button::new()
+            .flat()
+            .background(alpha(p.host_signal, 255))
+            .hover_background(alpha(p.host_signal, 255))
+            .border_fill(alpha(p.ink, 0))
+            .corner_radius(CornerRadius::new_all(4.))
+            .height(Size::px(20.))
+            .padding(Gaps::new(0., 7., 0., 7.))
+            .on_press(move |event| callback(event))
+            .child(
+                label()
+                    .text(ui_text(&action_label, lang))
+                    .font_family(ui_font(lang))
+                    .font_size(10.5)
+                    .line_height(16.0 / 10.5)
+                    .color(alpha(p.host_on_signal, 255)),
+            )
+            .into_element()
+    });
     let mut row = at(
         HRect::new(text_x, y, g.text_w, host::ROW_H),
         g.win.x,
@@ -2918,9 +2778,17 @@ fn notice_row(
     .cross_align(Alignment::Center)
     .spacing(6.);
     if rtl {
-        row = row.child(x).child(text).child(dot);
+        row = row.child(x);
+        if let Some(button) = action_button {
+            row = row.child(button);
+        }
+        row = row.child(text).child(dot);
     } else {
-        row = row.child(dot).child(text).child(x);
+        row = row.child(dot).child(text);
+        if let Some(button) = action_button {
+            row = row.child(button);
+        }
+        row = row.child(x);
     }
     row
 }
@@ -3246,9 +3114,39 @@ fn build_dock_card(
                 let clear = move |_: Event<PressEventData>| {
                     let mut h = clear_handles;
                     h.notice.set(None);
+                    h.voice_hint.set(None);
                     kick(h);
                 };
-                content = content.child(notice_row(p, &gap, gap.text_x, y, lang, &notice, clear));
+                let action = if *handles.voice_hint.read() == Some(notice.text.clone()) {
+                    let action_handles = handles;
+                    let action_config = config.clone();
+                    let label = tr(
+                        lang,
+                        "Settings → Voice",
+                        "تنظیمات → صدا",
+                        "الإعدادات ← الصوت",
+                        "设置 → 语音",
+                    )
+                    .to_owned();
+                    Some((
+                        label,
+                        Box::new(move |_: Event<PressEventData>| {
+                            let mut h = action_handles;
+                            h.notice.set(None);
+                            h.voice_hint.set(None);
+                            kick(h);
+                            settings::open_voice_settings(
+                                Platform::window_id(),
+                                action_config.clone(),
+                            );
+                        }) as Box<dyn Fn(Event<PressEventData>) + 'static>,
+                    ))
+                } else {
+                    None
+                };
+                content = content.child(notice_row(
+                    p, &gap, gap.text_x, y, lang, &notice, clear, action,
+                ));
             }
         }
         card = card.child(content);
@@ -4278,6 +4176,7 @@ fn app() -> impl IntoElement {
         running: use_state(|| false),
         cancel: use_state(|| Arc::new(AtomicBool::new(false))),
         notice: use_state(|| None::<Notice>),
+        voice_hint: use_state(|| None::<String>),
         pending_confirmation: use_state(|| None::<PendingConfirmation>),
         context: use_state(|| None::<String>),
         recording: use_state(|| false),

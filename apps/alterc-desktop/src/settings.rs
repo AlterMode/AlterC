@@ -12,16 +12,22 @@ use freya::sdk::use_track_watcher;
 use serde_json::{Value, json};
 
 use crate::config_store;
-use crate::i18n::{Lang, is_rtl, placeholder_lang, resolve, text_font, tr, ui_font};
+use crate::i18n::{
+    FEATURED_LANGUAGES, Lang, is_rtl, language_display, languages_display, placeholder_lang,
+    resolve, text_font, tr, ui_font,
+};
 use crate::icons;
 use crate::mark;
 use crate::orchestrator;
 use crate::palette::{Palette, alpha, palette};
+use crate::progress_ui;
 use crate::sidecars;
 use crate::voice_models;
 
 static SETTINGS_OPEN: AtomicBool = AtomicBool::new(false);
 static ADD_KEY_OPEN: AtomicBool = AtomicBool::new(false);
+static SETTINGS_WINDOW: std::sync::Mutex<Option<freya::winit::window::WindowId>> =
+    std::sync::Mutex::new(None);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Section {
@@ -78,7 +84,25 @@ fn section_has_separator(index: usize) -> bool {
     matches!(index, 0 | 2 | 4)
 }
 
-pub fn open_settings_window(main_window_id: freya::winit::window::WindowId, _config: AppConfig) {
+pub fn open_settings_window(main_window_id: freya::winit::window::WindowId, config: AppConfig) {
+    open_settings_window_with(main_window_id, config, None);
+}
+
+/// Open Settings focused on the Voice section (used by TinyASR install
+/// notices in the dock).
+pub fn open_voice_settings(main_window_id: freya::winit::window::WindowId, config: AppConfig) {
+    open_settings_window_with(main_window_id, config, Some(Section::Voice));
+}
+
+fn open_settings_window_with(
+    main_window_id: freya::winit::window::WindowId,
+    config: AppConfig,
+    initial_section: Option<Section>,
+) {
+    if let Some(window_id) = *SETTINGS_WINDOW.lock().unwrap() {
+        Platform::get().focus_window(window_id);
+        return;
+    }
     if SETTINGS_OPEN.swap(true, Ordering::SeqCst) {
         Platform::get().with_window(main_window_id, |window| {
             window.set_visible(true);
@@ -86,26 +110,49 @@ pub fn open_settings_window(main_window_id: freya::winit::window::WindowId, _con
         });
         return;
     }
-    // A settings window replaces the panel on screen; the main window is hidden
-    // until Settings closes so the two never overlap.
-    Platform::get().with_window(main_window_id, |window| window.set_visible(false));
+    let lang = resolve(config.language);
+    let title = tr(
+        lang,
+        "AlterC Settings",
+        "تنظیمات AlterC",
+        "إعدادات AlterC",
+        "AlterC 设置",
+    );
+    // Launch directly in a renderer callback, then hide the dock only after
+    // the new window exists. A failure releases the flag and restores the dock.
+    let rx = Platform::get().post_callback(move |renderer| {
+        renderer.launch_window(
+            WindowConfig::new(move || settings_app(initial_section))
+                .with_title(title)
+                .with_size(880., 620.)
+                .with_min_size(760., 540.)
+                .with_on_close(move |_, _| {
+                    SETTINGS_OPEN.store(false, Ordering::SeqCst);
+                    *SETTINGS_WINDOW.lock().unwrap() = None;
+                    Platform::get().with_window(main_window_id, |window| {
+                        window.set_visible(true);
+                        window.focus_window();
+                    });
+                    CloseDecision::Close
+                }),
+        )
+    });
     spawn_in_window(async move {
-        let _ = Platform::get()
-            .launch_window(
-                WindowConfig::new(settings_app)
-                    .with_title("AlterC Settings")
-                    .with_size(880., 620.)
-                    .with_min_size(760., 540.)
-                    .with_on_close(move |_, _| {
-                        SETTINGS_OPEN.store(false, Ordering::SeqCst);
-                        Platform::get().with_window(main_window_id, |window| {
-                            window.set_visible(true);
-                            window.focus_window();
-                        });
-                        CloseDecision::Close
-                    }),
-            )
-            .await;
+        match rx.await {
+            Ok(window_id) => {
+                *SETTINGS_WINDOW.lock().unwrap() = Some(window_id);
+                Platform::get().with_window(main_window_id, |window| {
+                    window.set_visible(false);
+                });
+            }
+            Err(_) => {
+                SETTINGS_OPEN.store(false, Ordering::SeqCst);
+                Platform::get().with_window(main_window_id, |window| {
+                    window.set_visible(true);
+                    window.focus_window();
+                });
+            }
+        }
     });
 }
 
@@ -165,7 +212,7 @@ fn settings_mark(size: f32, p: Palette) -> Rect {
     mark::mark(mark::MarkView::static_at(size, mark::ANGLE_REST), mp)
 }
 
-fn settings_app() -> impl IntoElement {
+fn settings_app(initial_section: Option<Section>) -> impl IntoElement {
     use_init_theme(light_theme);
     let rx = config_store::subscribe();
     use_track_watcher(&rx);
@@ -178,7 +225,7 @@ fn settings_app() -> impl IntoElement {
     let font = ui_font(lang);
     let rtl = is_rtl(lang);
 
-    let section_state = use_state(|| Section::General);
+    let section_state = use_state(|| initial_section.unwrap_or(Section::General));
     let active = *section_state.read();
 
     let sidebar = render_sidebar(active, p, lang, rtl, font, section_state);
@@ -604,9 +651,9 @@ fn split_row(rtl: bool, spacing: f32, content: Element, action: Element) -> Rect
     row
 }
 
-fn card_title(text: &str, p: Palette, lang: Lang) -> Label {
+fn card_title(text: impl Into<String>, p: Palette, lang: Lang) -> Label {
     label()
-        .text(text.to_owned())
+        .text(text.into())
         .font_size(13.)
         .line_height(20.0 / 13.0)
         .font_weight(FontWeight::MEDIUM)
@@ -615,9 +662,9 @@ fn card_title(text: &str, p: Palette, lang: Lang) -> Label {
         .width(Size::fill())
 }
 
-fn card_note(text: &str, p: Palette, lang: Lang) -> Label {
+fn card_note(text: impl Into<String>, p: Palette, lang: Lang) -> Label {
     label()
-        .text(text.to_owned())
+        .text(text.into())
         .font_size(12.)
         .line_height(18.0 / 12.0)
         .color(p.muted)
@@ -659,7 +706,7 @@ fn field_label(text: &str, p: Palette, lang: Lang) -> Label {
 }
 
 fn pill_button(
-    text: &str,
+    text: impl Into<String>,
     selected: bool,
     p: Palette,
     on_press: impl FnMut(Event<PressEventData>) + 'static,
@@ -682,7 +729,7 @@ fn pill_button(
         .on_press(on_press)
         .child(
             label()
-                .text(text.to_owned())
+                .text(text.into())
                 .font_size(13.)
                 .line_height(20.0 / 13.0)
                 .font_weight(if selected {
@@ -2324,98 +2371,501 @@ fn thin_rule(p: Palette) -> Rect {
         .background(p.border)
 }
 
-#[derive(PartialEq)]
-struct VoiceModelRow {
-    id: &'static str,
-    /// false = speech-to-text input model, true = text-to-speech output model.
-    output: bool,
-    selected: bool,
-    installed: bool,
+fn switch_button(
+    checked: bool,
     p: Palette,
-    lang: Lang,
-    revision: State<u32>,
+    on_press: impl FnMut(Event<PressEventData>) + 'static,
+) -> Button {
+    let knob = if checked { p.on_signal } else { p.muted };
+    let track = if checked {
+        alpha(p.signal, 255)
+    } else {
+        alpha(p.border, 255)
+    };
+    let mut body = rect()
+        .horizontal()
+        .width(Size::fill())
+        .height(Size::fill())
+        .content(Content::Flex)
+        .cross_align(Alignment::Center)
+        .main_align(if checked {
+            Alignment::End
+        } else {
+            Alignment::Start
+        })
+        .padding(Gaps::new(0., 2., 0., 2.));
+    body = body.child(
+        rect()
+            .width(Size::px(16.))
+            .height(Size::px(16.))
+            .corner_radius(CornerRadius::new_all(8.))
+            .background(knob),
+    );
+    Button::new()
+        .flat()
+        .background(track)
+        .hover_background(track)
+        .border_fill(alpha(p.border, 0))
+        .corner_radius(CornerRadius::new_all(10.))
+        .width(Size::px(34.))
+        .height(Size::px(20.))
+        .padding(Gaps::new_all(0.))
+        .on_press(on_press)
+        .child(body)
 }
 
-impl Component for VoiceModelRow {
-    fn render(&self) -> impl IntoElement {
-        let p = self.p;
-        let lang = self.lang;
-        let rtl = is_rtl(lang);
-        let align = align_for(lang);
-        let model = voice_models::spec(self.id).expect("voice model spec");
-        let busy = use_state(|| false);
-        let message = use_state(|| None::<(bool, String)>);
-        let mut revision = self.revision;
-        let busy_now = *busy.read();
-        let output = self.output;
+fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
+    let rtl = is_rtl(lang);
+    let align = align_for(lang);
+    let rx = voice_models::subscribe_progress();
+    use_track_watcher(&rx);
+    let progress = {
+        let guard = rx.borrow();
+        guard.clone()
+    };
+    let installing = voice_models::is_installing() || progress.is_active();
+    let mut fs_rev = use_state(|| 0u32);
+    let _fs_rev_value = *fs_rev.read();
+    let mut tts_rev = use_state(|| 0u32);
+    let _tts_rev_value = *tts_rev.read();
+    let mut message = use_state(|| None::<(bool, String)>);
+    let manifest = voice_models::manifest();
+    let kit_installed = voice_models::kit_installed();
+    let installed_ids = voice_models::installed_pack_ids();
+    let installed_languages = voice_models::installed_languages();
+    let selected_languages = config.voice.tinyasr_languages.clone();
+    let tts_installed = voice_models::is_tts_installed("tiny-ava");
 
-        let dot = radio_dot(self.selected, p).into_element();
-
-        // Title row: badges sit on the trailing side in LTR and are mirrored
-        // in RTL so long titles wrap/truncate instead of overlapping them.
-        let mut badges: Vec<Element> = Vec::new();
-        if self.selected {
-            badges.push(
-                label()
-                    .text(
-                        if output {
-                            tr(lang, "ON", "روشن", "مفعّل", "开")
-                        } else {
-                            tr(lang, "SELECTED", "انتخاب‌شده", "محدّد", "已选")
-                        }
-                        .to_ascii_uppercase(),
-                    )
-                    .font_family("Menlo")
-                    .font_size(9.)
-                    .color(p.signal)
-                    .into_element(),
-            );
-        } else if self.installed {
-            badges.push(
-                label()
-                    .text(tr(lang, "INSTALLED", "نصب‌شده", "مثبّت", "已安装").to_ascii_uppercase())
-                    .font_family("Menlo")
-                    .font_size(9.)
-                    .color(p.text)
-                    .into_element(),
-            );
-        }
-        let title_label = label()
-            .text(model.title.to_owned())
-            .font_size(13.5)
-            .font_weight(FontWeight::BOLD)
-            .color(p.text)
-            .text_align(align)
-            .into_element();
-        let mut title_row = rect()
+    // Preferred languages chips.
+    let mut chips: Vec<Element> = Vec::new();
+    for code in FEATURED_LANGUAGES {
+        let selected = selected_languages.iter().any(|lang_code| lang_code == code);
+        let code_owned = (*code).to_owned();
+        chips.push(
+            pill_button(language_display(code), selected, p, move |_| {
+                let code = code_owned.clone();
+                config_store::update(move |cfg| {
+                    if let Some(pos) = cfg
+                        .voice
+                        .tinyasr_languages
+                        .iter()
+                        .position(|value| value == &code)
+                    {
+                        cfg.voice.tinyasr_languages.remove(pos);
+                    } else {
+                        cfg.voice.tinyasr_languages.push(code.clone());
+                    }
+                });
+            })
+            .into_element(),
+        );
+    }
+    if rtl {
+        chips.reverse();
+    }
+    let mut chips_grid = rect().width(Size::fill()).spacing(6.);
+    for chunk in chips.chunks(4) {
+        let mut row = rect()
             .horizontal()
             .width(Size::fill())
             .content(Content::Flex)
-            .spacing(7.)
-            .cross_align(Alignment::Center);
-        // Group the title and its badges against the reading edge: right in
-        // RTL, left in LTR. A flexible spacer absorbs the remaining width.
-        if rtl {
-            title_row = title_row.child(rect().width(Size::flex(1.)));
-            for badge in badges.into_iter().rev() {
-                title_row = title_row.child(badge);
-            }
-            title_row = title_row.child(title_label);
+            .spacing(6.);
+        for chip in chunk {
+            row = row.child(chip.clone());
+        }
+        chips_grid = chips_grid.child(row);
+    }
+
+    let selection_preview = {
+        let refs: Vec<&str> = selected_languages.iter().map(String::as_str).collect();
+        let selection = alterc_core::select_packs(&manifest, &refs);
+        let pack_names: Vec<String> = selection
+            .packs
+            .iter()
+            .map(|pack| {
+                let langs: Vec<String> = pack
+                    .languages
+                    .iter()
+                    .map(|code| language_display(code))
+                    .collect();
+                format!("{} ({})", pack.id, langs.join(" · "))
+            })
+            .collect();
+        let missing: Vec<&alterc_core::TinyPack> = selection
+            .packs
+            .iter()
+            .filter(|pack| !installed_ids.iter().any(|id| id == &pack.id))
+            .collect();
+        (
+            pack_names.join(" + "),
+            selection.download_size,
+            missing.len(),
+            selection.uncovered.clone(),
+        )
+    };
+
+    let progress_for_cancel = progress.clone();
+    let progress_view = if progress.phase != voice_models::TinyAsrPhase::Idle
+        && progress.phase != voice_models::TinyAsrPhase::Installed
+        || installing
+    {
+        let mut panel = rect()
+            .width(Size::fill())
+            .spacing(8.)
+            .padding(Gaps::new(10., 12., 10., 12.))
+            .background(p.surface_2)
+            .corner_radius(8.)
+            .child(progress_ui::progress_view(&progress, p, lang, 560., rtl));
+        if progress.is_active() || installing {
+            panel = panel.child(action_row(
+                rtl,
+                8.,
+                vec![action_button(
+                    tr(lang, "Cancel", "انصراف", "إلغاء", "取消"),
+                    false,
+                    p,
+                    move |_| {
+                        let _ = &progress_for_cancel;
+                        voice_models::cancel_install();
+                    },
+                )],
+            ));
+        } else if progress.phase == voice_models::TinyAsrPhase::Failed {
+            let langs: Vec<String> = selected_languages.clone();
+            panel = panel.child(action_row(
+                rtl,
+                8.,
+                vec![action_button(
+                    tr(lang, "Retry", "تلاش دوباره", "إعادة المحاولة", "重试"),
+                    true,
+                    p,
+                    move |_| {
+                        let langs = langs.clone();
+                        if voice_models::is_installing() {
+                            return;
+                        }
+                        spawn_in_window(async move {
+                            let refs: Vec<&str> = langs.iter().map(String::as_str).collect();
+                            let _ = voice_models::install_languages(&refs).await;
+                        });
+                    },
+                )],
+            ));
         } else {
-            title_row = title_row.child(title_label);
-            for badge in badges {
-                title_row = title_row.child(badge);
+            panel = panel.child(action_row(
+                rtl,
+                8.,
+                vec![action_button(
+                    tr(lang, "Dismiss", "بستن", "إخفاء", "关闭"),
+                    false,
+                    p,
+                    |_| voice_models::dismiss_progress(),
+                )],
+            ));
+        }
+        panel.into_element()
+    } else {
+        rect().into_element()
+    };
+
+    // Kit card.
+    let kit_status = if kit_installed {
+        tr(lang, "Installed", "نصب‌شده", "مثبّت", "已安装")
+    } else {
+        tr(lang, "Not installed", "نصب نشده", "غير مثبّت", "未安装")
+    };
+    let kit_action = action_button(
+        if kit_installed {
+            tr(
+                lang,
+                "Reinstall kit",
+                "نصب مجدد کیت",
+                "إعادة تثبيت الحزمة",
+                "重新安装套件",
+            )
+        } else {
+            tr(lang, "Install kit", "نصب کیت", "تثبيت الحزمة", "安装套件")
+        },
+        !kit_installed,
+        p,
+        move |_| {
+            if voice_models::is_installing() {
+                return;
             }
-            title_row = title_row.child(rect().width(Size::flex(1.)));
+            spawn_in_window(async move {
+                let _ = voice_models::install_kit().await;
+            });
+        },
+    );
+
+    // Language packs table: all manifest packs with real installed state.
+    let mut pack_rows: Vec<Element> = Vec::new();
+    for pack in &manifest.packs {
+        let installed = installed_ids.iter().any(|id| id == &pack.id);
+        let languages_text: Vec<String> = pack
+            .languages
+            .iter()
+            .map(|code| language_display(code))
+            .collect();
+        let meta = format!(
+            "{} · {} MB · Apache-2.0",
+            pack.id,
+            progress_ui::mb(pack.size)
+        );
+        let status_label = if installed {
+            tr(lang, "INSTALLED", "نصب‌شده", "مثبّت", "已安装")
+        } else {
+            tr(lang, "NOT INSTALLED", "نصب‌نشده", "غير مثبّت", "未安装")
+        };
+        let id_owned = pack.id.clone();
+        let id_for_update = pack.id.clone();
+        let id_for_remove = pack.id.clone();
+        let mut actions: Vec<Button> = Vec::new();
+        if installed {
+            actions.push(action_button(
+                tr(lang, "Update", "به‌روزرسانی", "تحديث", "更新"),
+                false,
+                p,
+                move |_| {
+                    if voice_models::is_installing() {
+                        return;
+                    }
+                    let id = id_for_update.clone();
+                    spawn_in_window(async move {
+                        let _ = voice_models::install_pack(&id, true).await;
+                    });
+                },
+            ));
+            actions.push(action_button(
+                tr(lang, "Remove", "حذف", "إزالة", "移除"),
+                false,
+                p,
+                move |_| {
+                    if voice_models::is_installing() {
+                        return;
+                    }
+                    let id = id_for_remove.clone();
+                    match voice_models::remove_tinyasr_pack(&id) {
+                        Ok(()) => {
+                            let next = fs_rev.read().wrapping_add(1);
+                            fs_rev.set(next);
+                            message.set(Some((
+                                true,
+                                tr(
+                                    lang,
+                                    "Pack removed.",
+                                    "بسته حذف شد.",
+                                    "أُزيلت الحزمة.",
+                                    "语言包已移除。",
+                                )
+                                .to_owned(),
+                            )));
+                        }
+                        Err(err) => message.set(Some((false, err))),
+                    }
+                },
+            ));
+        } else {
+            actions.push(action_button(
+                tr(lang, "Install", "نصب", "تثبيت", "安装"),
+                true,
+                p,
+                move |_| {
+                    if voice_models::is_installing() {
+                        return;
+                    }
+                    let id = id_owned.clone();
+                    spawn_in_window(async move {
+                        let _ = voice_models::install_pack(&id, false).await;
+                    });
+                },
+            ));
         }
         let content = rect()
             .width(Size::flex(1.))
             .min_width(Size::px(0.))
             .spacing(2.)
-            .child(title_row)
             .child(
                 label()
-                    .text(model.subtitle.to_owned())
+                    .text(format!("{} · {}", languages_text.join(" · "), status_label))
+                    .font_family(if rtl {
+                        ui_font(lang)
+                    } else {
+                        "Instrument Sans"
+                    })
+                    .font_size(12.5)
+                    .font_weight(FontWeight::MEDIUM)
+                    .color(p.text)
+                    .text_align(align)
+                    .width(Size::fill()),
+            )
+            .child(
+                label()
+                    .text(meta)
+                    .font_family(if rtl { ui_font(lang) } else { "Menlo" })
+                    .font_size(10.5)
+                    .color(p.muted)
+                    .text_align(align)
+                    .width(Size::fill()),
+            )
+            .into_element();
+        let mut row = rect()
+            .horizontal()
+            .width(Size::fill())
+            .content(Content::Flex)
+            .cross_align(Alignment::Center)
+            .spacing(8.)
+            .padding(Gaps::new(8., 4., 8., 4.));
+        if rtl {
+            for button in actions.into_iter().rev() {
+                row = row.child(button);
+            }
+            row = row.child(content);
+        } else {
+            row = row.child(content);
+            for button in actions {
+                row = row.child(button);
+            }
+        }
+        pack_rows.push(row.into_element());
+    }
+
+    // Install missing language for the selected languages.
+    let langs_for_missing: Vec<String> = selected_languages.clone();
+    let missing_label = if selection_preview.2 == 0 && kit_installed {
+        tr(
+            lang,
+            "All selected languages are installed",
+            "همهٔ زبان‌های انتخاب‌شده نصب‌اند",
+            "كل اللغات المحددة مثبّتة",
+            "所选语言均已安装",
+        )
+    } else {
+        tr(
+            lang,
+            "Install missing language",
+            "نصب زبان‌های جامانده",
+            "تثبيت اللغة الناقصة",
+            "安装缺少的语言",
+        )
+    };
+
+    let remove_legacy = move |_| {
+        match voice_models::remove_legacy_models() {
+            Ok(count) if count > 0 => message.set(Some((
+                true,
+                format!(
+                    "{} {count}",
+                    tr(
+                        lang,
+                        "Removed legacy model folder(s):",
+                        "پوشه‌های مدل قدیمی حذف شدند:",
+                        "أُزيلت مجلدات النماذج القديمة:",
+                        "已移除旧模型文件夹：",
+                    )
+                ),
+            ))),
+            Ok(_) => message.set(Some((
+                true,
+                tr(
+                    lang,
+                    "No legacy model folders found.",
+                    "پوشهٔ مدل قدیمی پیدا نشد.",
+                    "لم تُوجد مجلدات نماذج قديمة.",
+                    "没有找到旧模型文件夹。",
+                )
+                .to_owned(),
+            ))),
+            Err(err) => message.set(Some((false, err))),
+        }
+        let next = fs_rev.read().wrapping_add(1);
+        fs_rev.set(next);
+    };
+
+    // TTS Speech output section.
+    let tts_spec = voice_models::tts_spec("tiny-ava").expect("tiny-ava spec");
+    let tts_row = {
+        let installed = tts_installed;
+        let actions = if installed {
+            vec![action_button(
+                tr(lang, "Remove", "حذف", "إزالة", "移除"),
+                false,
+                p,
+                move |_| match voice_models::remove_tts_model("tiny-ava") {
+                    Ok(()) => {
+                        config_store::update(|cfg| {
+                            cfg.voice.speak_replies = false;
+                        });
+                        let next = tts_rev.read().wrapping_add(1);
+                        tts_rev.set(next);
+                        message.set(Some((
+                            true,
+                            tr(
+                                lang,
+                                "TTS voice removed.",
+                                "صدای TTS حذف شد.",
+                                "أُزيل الصوت TTS.",
+                                "TTS 声音已移除。",
+                            )
+                            .to_owned(),
+                        )));
+                    }
+                    Err(err) => message.set(Some((false, err))),
+                },
+            )]
+        } else {
+            vec![action_button(
+                tr(lang, "Install", "نصب", "تثبيت", "安装"),
+                true,
+                p,
+                move |_| {
+                    if *tts_rev.read() == u32::MAX {
+                        return;
+                    }
+                    spawn_in_window(async move {
+                        match voice_models::install_tts_model("tiny-ava").await {
+                            Ok(()) => {
+                                config_store::update(|cfg| {
+                                    if cfg.voice.tts_model.trim().is_empty() {
+                                        cfg.voice.tts_model = "tiny-ava".to_owned();
+                                    }
+                                });
+                                let next = tts_rev.read().wrapping_add(1);
+                                tts_rev.set(next);
+                                message.set(Some((
+                                    true,
+                                    tr(
+                                        lang,
+                                        "TTS voice installed.",
+                                        "صدای TTS نصب شد.",
+                                        "ثُبّت الصوت TTS.",
+                                        "TTS 声音已安装。",
+                                    )
+                                    .to_owned(),
+                                )));
+                            }
+                            Err(err) => message.set(Some((false, err))),
+                        }
+                    });
+                },
+            )]
+        };
+        let content = rect()
+            .width(Size::flex(1.))
+            .min_width(Size::px(0.))
+            .spacing(2.)
+            .child(
+                label()
+                    .text(tts_spec.title.to_owned())
+                    .font_size(13.5)
+                    .font_weight(FontWeight::BOLD)
+                    .color(p.text)
+                    .text_align(align)
+                    .width(Size::fill()),
+            )
+            .child(
+                label()
+                    .text(tts_spec.subtitle.to_owned())
                     .font_size(11.5)
                     .color(p.muted)
                     .text_align(align)
@@ -2423,7 +2873,16 @@ impl Component for VoiceModelRow {
             )
             .child(
                 label()
-                    .text(format!("{} · {}", model.size_label, model.license))
+                    .text(format!(
+                        "{} · {} · {}",
+                        tts_spec.size_label,
+                        tts_spec.license,
+                        if installed {
+                            tr(lang, "INSTALLED", "نصب‌شده", "مثبّت", "已安装")
+                        } else {
+                            tr(lang, "NOT INSTALLED", "نصب‌نشده", "غير مثبّت", "未安装")
+                        }
+                    ))
                     .font_family(if rtl { ui_font(lang) } else { "Menlo" })
                     .font_size(9.5)
                     .color(p.faint)
@@ -2431,562 +2890,336 @@ impl Component for VoiceModelRow {
                     .width(Size::fill()),
             )
             .into_element();
-
-        let mut actions: Vec<Element> = Vec::new();
-        if self.installed {
-            if !self.selected {
-                let use_id = self.id;
-                actions.push(
-                    action_button(
-                        tr(lang, "Use", "استفاده", "استخدام", "使用"),
-                        false,
-                        p,
-                        move |_| {
-                            config_store::update(move |cfg| {
-                                if output {
-                                    cfg.voice.tts_model = use_id.to_owned();
-                                } else {
-                                    cfg.voice.input_model = use_id.to_owned();
-                                }
-                            });
-                        },
-                    )
-                    .into_element(),
-                );
-            }
-            let remove_id = self.id;
-            let mut remove_busy = busy;
-            let mut remove_msg = message;
-            actions.push(
-                Button::new()
-                    .flat()
-                    .background(alpha(p.surface, 0))
-                    .hover_background(alpha(p.signal, 26))
-                    .border_fill(alpha(p.surface, 0))
-                    .corner_radius(squircle(8., 0.3))
-                    .width(Size::px(30.))
-                    .height(Size::px(30.))
-                    .padding(Gaps::new_all(0.))
-                    .enabled(!busy_now)
-                    .on_press(move |_| {
-                        let id = remove_id;
-                        remove_busy.set(true);
-                        remove_msg.set(None);
-                        spawn_in_window(async move {
-                            let res = voice_models::remove_model(id);
-                            remove_busy.set(false);
-                            match res {
-                                Ok(()) => {
-                                    config_store::update(move |cfg| {
-                                        if output {
-                                            if cfg.voice.tts_model == id {
-                                                cfg.voice.tts_model.clear();
-                                            }
-                                        } else if cfg.voice.input_model == id {
-                                            cfg.voice.input_model = "auto".to_owned();
-                                        }
-                                    });
-                                    let next = revision.read().wrapping_add(1);
-                                    revision.set(next);
-                                }
-                                Err(err) => remove_msg.set(Some((false, err))),
-                            }
-                        });
-                    })
-                    .child(icons::icon(
-                        icons::TRASH,
-                        13.,
-                        if busy_now { p.faint } else { p.muted },
-                    ))
-                    .into_element(),
-            );
-        } else {
-            let install_id = self.id;
-            let mut install_busy = busy;
-            let mut install_msg = message;
-            let label_text = if busy_now {
-                tr(
-                    lang,
-                    "Installing…",
-                    "در حال نصب…",
-                    "جارٍ التثبيت…",
-                    "正在安装…",
-                )
-                .to_owned()
-            } else {
-                tr(lang, "Install", "نصب", "تثبيت", "安装").to_owned()
-            };
-            actions.push(
-                Button::new()
-                    .flat()
-                    .background(if busy_now {
-                        alpha(p.surface_2, 255)
-                    } else {
-                        alpha(p.signal, 255)
-                    })
-                    .hover_background(if busy_now {
-                        alpha(p.surface_2, 255)
-                    } else {
-                        alpha(p.signal_hover, 255)
-                    })
-                    .border_fill(if busy_now {
-                        alpha(p.surface_2, 255)
-                    } else {
-                        alpha(p.signal, 255)
-                    })
-                    .corner_radius(squircle(8., 0.3))
-                    .height(Size::px(30.))
-                    .padding(Gaps::new(0., 12., 0., 12.))
-                    .enabled(!busy_now)
-                    .on_press(move |_| {
-                        if *install_busy.read() {
-                            return;
-                        }
-                        install_busy.set(true);
-                        install_msg.set(None);
-                        spawn_in_window(async move {
-                            let res = voice_models::install_model(install_id).await;
-                            install_busy.set(false);
-                            match res {
-                                Ok(()) => {
-                                    // Installing must not silently switch the
-                                    // selected model. The row now offers Use.
-                                    let next = revision.read().wrapping_add(1);
-                                    revision.set(next);
-                                }
-                                Err(err) => install_msg.set(Some((false, err))),
-                            }
-                        });
-                    })
-                    .child(
-                        label()
-                            .text(label_text)
-                            .font_size(12.)
-                            .font_weight(FontWeight::MEDIUM)
-                            .color(if busy_now { p.muted } else { p.on_signal }),
-                    )
-                    .into_element(),
-            );
-        }
-
         let mut row = rect()
             .horizontal()
             .width(Size::fill())
             .content(Content::Flex)
-            .padding(Gaps::new(12., 14., 12., 14.))
-            .spacing(11.)
-            .cross_align(Alignment::Center);
+            .cross_align(Alignment::Center)
+            .spacing(8.)
+            .padding(Gaps::new(12., 4., 12., 4.));
         if rtl {
-            for action in actions.into_iter().rev() {
-                row = row.child(action);
+            for button in actions.into_iter().rev() {
+                row = row.child(button);
             }
-            row = row.child(content).child(dot);
+            row = row.child(content);
         } else {
-            row = row.child(dot).child(content);
-            for action in actions {
-                row = row.child(action);
+            row = row.child(content);
+            for button in actions {
+                row = row.child(button);
             }
         }
-
-        let mut out = rect().width(Size::fill()).spacing(0.).child(row);
-        if busy_now {
-            out = out.child(
-                label()
-                    .text(format!(
-                        "{} ({})",
-                        tr(
-                            lang,
-                            "Downloading and preparing the local runtime. Keep AlterC open; this can take a few minutes the first time.",
-                            "در حال دانلود و آماده‌سازی رانتایم محلی. AlterC را باز نگه دار؛ بار اول ممکن است چند دقیقه طول بکشد.",
-                            "جارٍ التنزيل وتجهيز بيئة التشغيل المحلية. أبقِ AlterC مفتوحًا؛ قد يستغرق ذلك دقائق أول مرة.",
-                            "正在下载并准备本地运行环境。请保持 AlterC 打开；首次可能需要几分钟。",
-                        ),
-                        model.size_label
-                    ))
-                    .font_family(ui_font(lang))
-                    .font_size(11.)
-                    .color(p.muted)
-                    .text_align(align)
-                    .width(Size::fill())
-                    .padding(Gaps::new(0., 14., 10., 14.)),
-            );
-        }
-        if let Some((ok, text)) = message.read().clone() {
-            out = out.child(
-                label()
-                    .text(text)
-                    .font_family(ui_font(lang))
-                    .font_size(11.)
-                    .color(if ok { p.text } else { p.signal })
-                    .text_align(align)
-                    .width(Size::fill())
-                    .padding(Gaps::new(0., 14., 10., 14.)),
-            );
-        }
-        out
-    }
-}
-
-fn voice_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
-    let rtl = is_rtl(lang);
-    let align = align_for(lang);
-    let revision = use_state(|| 0u32);
-    let _revision_value = *revision.read();
-    let mut status =
-        use_state(|| sidecars::system_status().unwrap_or_else(|_| json!({"error": "unavailable"})));
-    let status_value = status.read().clone();
-    let apple_fa = status_value
-        .get("apple_fa")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    let apple_en = status_value
-        .get("apple_en")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    let selected_model = config.voice.effective_input_model();
-    let language = config.voice.language.clone();
-    let apple_supported = match language.as_str() {
-        "fa-IR" => apple_fa,
-        "en-US" => apple_en,
-        _ => apple_fa || apple_en,
-    };
-    let apple_meta = if apple_supported {
-        tr(
-            lang,
-            "Supported for the current spoken language",
-            "برای زبان گفتار فعلی پشتیبانی می‌شود",
-            "مدعوم للغة الكلام الحالية",
-            "支持当前口语语言",
-        )
-    } else if language == "fa-IR" || language == "auto" {
-        tr(
-            lang,
-            "English only on this Mac — no Persian",
-            "روی این مک فقط انگلیسی — بدون فارسی",
-            "الإنجليزية فقط على هذا الـ Mac — لا فارسية",
-            "这台 Mac 仅支持英语 — 不支持波斯语",
-        )
-    } else {
-        tr(
-            lang,
-            "Not supported for this language on this Mac",
-            "برای این زبان روی این مک پشتیبانی نمی‌شود",
-            "غير مدعوم لهذه اللغة على هذا الـ Mac",
-            "这台 Mac 不支持该语言",
-        )
+        row
     };
 
-    // Cloud entry is useful only when a cloud provider has a saved key.
-    let cloud_provider_id = if config.voice.cloud_provider.trim().is_empty() {
-        "openai"
-    } else {
-        config.voice.cloud_provider.as_str()
-    };
-    let has_cloud_key = config
-        .provider(cloud_provider_id)
-        .map(|provider| !provider.local && config.key_entry(&provider.id, None).is_some())
-        .unwrap_or(false);
-    let cloud_meta = if has_cloud_key {
-        tr(
-            lang,
-            "OpenAI-compatible key found in Models",
-            "کلید سازگار OpenAI در مدل‌ها پیدا شد",
-            "وُجد مفتاح متوافق مع OpenAI في النماذج",
-            "在“模型”里找到了 OpenAI 兼容密钥",
-        )
-    } else {
-        tr(
-            lang,
-            "Needs an OpenAI-compatible key in Models",
-            "به کلید سازگار OpenAI در بخش مدل‌ها نیاز دارد",
-            "يحتاج مفتاحًا متوافقًا مع OpenAI في النماذج",
-            "需要在“模型”里添加 OpenAI 兼容密钥",
-        )
-    };
-
-    let select_auto = move |_: Event<PressEventData>| {
-        config_store::update(|cfg| cfg.voice.input_model = "auto".to_owned());
-    };
-    let select_apple = move |_: Event<PressEventData>| {
-        config_store::update(|cfg| cfg.voice.input_model = "apple".to_owned());
-    };
-    let select_cloud = move |_: Event<PressEventData>| {
-        config_store::update(|cfg| cfg.voice.input_model = "cloud".to_owned());
-    };
-
-    let mut list = rect()
-        .width(Size::fill())
-        .background(alpha(p.surface, 0))
-        .spacing(0.)
-        .child(voice_builtin_row(
-            "auto",
-            tr(lang, "Automatic", "خودکار", "تلقائي", "自动"),
+    let speak_on = config.voice.speak_replies;
+    let speak_title = rect()
+        .width(Size::flex(1.))
+        .min_width(Size::px(0.))
+        .spacing(2.)
+        .child(card_title(
             tr(
                 lang,
-                "Picks the best installed local model first: Whisper Large v3 Turbo for multilingual/auto, Shenava for Persian, Apple Speech only as a fallback. Installing a model no longer switches to it silently.",
-                "اول بهترین مدل محلی نصب‌شده را انتخاب می‌کند: Whisper Large v3 Turbo برای چندزبانه/خودکار، Shenava برای فارسی، و Apple Speech فقط به‌عنوان جایگزین. نصب مدل دیگر انتخاب را خودکار عوض نمی‌کند.",
-                "يختار أفضل نموذج محلي مثبّت أولًا: Whisper Large v3 Turbo للمتعدد/التلقائي، Shenava للفارسية، وApple Speech كبديل فقط. تثبيت نموذج لم يعد يغيّر الاختيار تلقائيًا.",
-                "优先使用已安装的最佳本地模型：多语言/自动用 Whisper Large v3 Turbo，波斯语用 Shenava，Apple Speech 仅作后备。安装模型后不会再自动切换。",
+                "Read final report aloud",
+                "خواندن گزارش نهایی با صدا",
+                "قراءة التقرير النهائي بصوت عالٍ",
+                "朗读最终报告",
             ),
-            tr(lang, "No download needed", "بدون نیاز به دانلود", "لا حاجة للتنزيل", "无需下载"),
-            true,
-            selected_model == "auto",
             p,
             lang,
-            select_auto,
         ))
-        .child(thin_rule(p))
-        .child(voice_builtin_row(
-            "apple",
-            "Apple Speech",
+        .child(card_note(
             tr(
                 lang,
-                "Built into macOS; on-device recognition for supported locales. Not available for Persian on this Mac.",
-                "داخل macOS؛ تشخیص روی دستگاه برای زبان‌های پشتیبانی‌شده. برای فارسی روی این مک موجود نیست.",
-                "مدمج في macOS؛ تعرّف على الجهاز للغات المدعومة. غير متوفر للفارسية على هذا الـ Mac.",
-                "macOS 内置；对受支持的语言在本机识别。这台 Mac 不支持波斯语。",
+                "Optional and off by default. Only a successful final report is spoken; stopped or failed tasks stay silent.",
+                "اختیاری و پیش‌فرض خاموش. فقط گزارش نهایی موفق خوانده می‌شود؛ کارهای متوقف یا ناموفق بی‌صدا می‌مانند.",
+                "اختياري ومتوقف افتراضيًا. يُقرأ التقرير النهائي الناجح فقط؛ المهام المتوقفة أو الفاشلة تبقى صامتة.",
+                "可选，默认关闭。只有成功的最终报告会被朗读；已停止或失败的任务保持静音。",
             ),
-            apple_meta,
-            apple_supported,
-            selected_model == "apple",
             p,
             lang,
-            select_apple,
         ))
-        .child(thin_rule(p))
-        .child(voice_builtin_row(
-            "cloud",
-            tr(lang, "Cloud transcription", "رونویسی ابری", "النسخ السحابي", "云端转录"),
-            tr(
-                lang,
-                "Sends a short WAV to an OpenAI-compatible /audio/transcriptions endpoint with your key.",
-                "یک WAV کوتاه را با کلید تو به endpoint سازگار OpenAI با ‏/audio/transcriptions می‌فرستد.",
-                "يرسل WAV قصيرًا إلى نقطة /audio/transcriptions متوافقة مع OpenAI بمفتاحك.",
-                "使用你的密钥把短 WAV 发到 OpenAI 兼容的 /audio/transcriptions 接口。",
-            ),
-            cloud_meta,
-            has_cloud_key,
-            selected_model == "cloud",
-            p,
-            lang,
-            select_cloud,
-        ));
+        .into_element();
 
-    for model in voice_models::LOCAL_MODELS {
-        let installed = voice_models::is_installed(model.id);
-        list = list.child(thin_rule(p)).child(
-            VoiceModelRow {
-                id: model.id,
-                output: false,
-                selected: selected_model == model.id,
-                installed,
-                p,
-                lang,
-                revision,
-            }
-            .into_element(),
-        );
-    }
-
-    let mut tts_list = rect()
-        .width(Size::fill())
-        .background(alpha(p.surface, 0))
-        .spacing(0.);
-    for model in voice_models::TTS_MODELS {
-        let installed = voice_models::is_installed(model.id);
-        let tts_selected = config.voice.tts_model.trim() == model.id;
-        tts_list = tts_list.child(
-            VoiceModelRow {
-                id: model.id,
-                output: true,
-                selected: tts_selected,
-                installed,
-                p,
-                lang,
-                revision,
-            }
-            .into_element(),
-        );
-    }
-
-    let language_buttons = [
-        ("auto", tr(lang, "Auto", "خودکار", "تلقائي", "自动")),
-        ("fa-IR", "فارسی"),
-        ("en-US", "English"),
-        ("ar-SA", "العربية"),
-        ("zh-CN", "中文"),
-    ]
-    .into_iter()
-    .map(|(value, title)| {
-        let selected = language == value;
-        let value = value.to_owned();
-        pill_button(title, selected, p, move |_| {
-            let value = value.clone();
-            config_store::update(move |cfg| cfg.voice.language = value.clone());
-        })
-    })
-    .collect::<Vec<_>>();
-
-    let language_title = card_title(
-        tr(
-            lang,
-            "Spoken language",
-            "زبان گفتار",
-            "لغة الكلام",
-            "口语语言",
-        ),
-        p,
-        lang,
-    )
-    .into_element();
-
-    let notes_title = card_title(
-        tr(
-            lang,
-            "Model notes",
-            "نکته‌های مدل‌ها",
-            "ملاحظات النماذج",
-            "模型说明",
-        ),
-        p,
-        lang,
-    )
-    .into_element();
-
-    rect()
+    let mut out = rect()
         .spacing(14.)
         .child(section_header(
             tr(lang, "Voice", "صدا", "الصوت", "语音"),
             tr(
                 lang,
-                "Pick a speech-to-text model. Downloadable models are installed here and can be removed at any time; no ports or URLs to manage.",
-                "یک مدل تبدیل گفتار به متن انتخاب کن. مدل‌های قابل‌دانلود از همین‌جا نصب و هر وقت بخواهی حذف می‌شوند؛ هیچ پورت یا آدرسی دست تو نیست.",
-                "اختر نموذج تحويل الكلام إلى نص. النماذج القابلة للتنزيل تُثبَّت هنا ويمكن حذفها متى شئت؛ لا منافذ أو روابط لإدارتها.",
-                "选择语音转文字模型。可下载模型在这里安装，也可以随时移除；不需要管理端口或地址。",
+                "On-device speech recognition with TinyASR (Apache-2.0). The app ships no model weights; the kit and language packs install only when you choose them. Text-to-speech is a separate optional section below.",
+                "تشخیص گفتار روی دستگاه با TinyASR (‏Apache-2.0). برنامه هیچ وزن مدلی همراه ندارد؛ کیت و بسته‌های زبان فقط با انتخاب تو نصب می‌شوند. تبدیل متن به گفتار بخش اختیاری و جدای پایین است.",
+                "تعرّف كلام على الجهاز بـ TinyASR (‏Apache-2.0). لا يشحن التطبيق أي أوزان؛ تُثبَّت الحزمة وحزم اللغات فقط عند اختيارك. تحويل النص إلى كلام قسم اختياري منفصل أدناه.",
+                "使用 TinyASR（Apache-2.0）在本机识别语音。应用不附带任何模型权重；套件与语言包只在你选择后安装。文字转语音在下方单独的可选分区。",
             ),
             p,
             lang,
         ))
         .child(
             card(p)
+                .spacing(8.)
                 .child(split_row(
                     rtl,
                     10.,
-                    language_title,
-                    segmented_choice(rtl, p, language_buttons).into_element(),
+                    rect()
+                        .spacing(2.)
+                        .child(card_title(
+                            format!(
+                                "TinyASR kit · {}",
+                                tr(
+                                    lang,
+                                    "Apache-2.0",
+                                    "Apache-2.0",
+                                    "Apache-2.0",
+                                    "Apache-2.0"
+                                )
+                            ),
+                            p,
+                            lang,
+                        ))
+                        .child(card_note(
+                            format!(
+                                "{} · {} MB · {} {}",
+                                tr(lang, "Kit: tinylid, silero_vad, tinypar", "کیت: tinylid، silero_vad، tinypar", "الحزمة: tinylid وsilero_vad وtinypar", "套件：tinylid、silero_vad、tinypar"),
+                                progress_ui::mb(manifest.kit.size),
+                                tr(lang, "revision", "ریویژن", "المراجعة", "修订"),
+                                &manifest.revision[..12],
+                            ),
+                            p,
+                            lang,
+                        ))
+                        .into_element(),
+                    kit_action.into_element(),
                 ))
                 .child(card_note(
-                    tr(
-                        lang,
-                        "Auto lets the installed local model detect Persian, Arabic, Chinese, or English. The transcript lands in the composer and is not sent automatically; click the mic again to cancel recording.",
-                        "حالت خودکار اجازه می‌دهد مدل محلی نصب‌شده فارسی، عربی، چینی یا انگلیسی را تشخیص دهد. متن گفتار داخل ورودی می‌آید و خودکار ارسال نمی‌شود؛ برای لغو ضبط دوباره روی میکروفون بزن.",
-                        "يسمح التلقائي للنموذج المحلي المثبّت بتمييز الفارسية والعربية والصينية والإنجليزية. يظهر النص في مربع الإدخال ولا يُرسل تلقائيًا؛ اضغط الميكروفون مجددًا لإلغاء التسجيل.",
-                        "“自动”会让已安装的本地模型识别波斯语、阿拉伯语、中文或英语。转写会放进输入框，不会自动发送；再次点麦克风可取消录音。",
+                    format!(
+                        "{} {}",
+                        tr(
+                            lang,
+                            "Installed languages:",
+                            "زبان‌های نصب‌شده:",
+                            "اللغات المثبّتة:",
+                            "已安装语言：",
+                        ),
+                        if installed_languages.is_empty() {
+                            tr(lang, "none", "هیچ", "لا شيء", "无").to_owned()
+                        } else {
+                            languages_display(&installed_languages)
+                        }
                     ),
                     p,
                     lang,
                 )),
         )
         .child(
-            rect()
-                .width(Size::fill())
-                .spacing(4.)
-                .child(
-                    rect()
-                        .width(Size::fill())
-                        .padding(Gaps::new(0., 3., 4., 3.))
-                        .child(
-                            label()
-                                .text(
-                                    tr(
-                                        lang,
-                                        "SPEECH-TO-TEXT MODELS",
-                                        "مدل‌های گفتار به متن",
-                                        "نماذج تحويل الكلام إلى نص",
-                                        "语音转文字模型",
-                                    )
-                                    .to_ascii_uppercase(),
-                                )
-                                .font_family(if rtl { ui_font(lang) } else { "Menlo" })
-                                .font_size(9.5)
-                                .color(p.faint)
-                                .text_align(align)
-                                .width(Size::fill()),
-                        ),
-                )
-                .child(list),
+            card(p)
+                .spacing(8.)
+                .child(card_title(
+                    tr(
+                        lang,
+                        "Speech recognition languages",
+                        "زبان‌های تشخیص گفتار",
+                        "لغات التعرّف على الكلام",
+                        "语音识别语言",
+                    ),
+                    p,
+                    lang,
+                ))
+                .child(card_note(
+                    tr(
+                        lang,
+                        "Choose the languages you speak. Install picks the fewest packs; a shared pack such as en-fa is suggested when it covers your choices. Language detection is automatic across installed packs with tinylid and Silero VAD.",
+                        "زبان‌هایی را که حرف می‌زنی انتخاب کن. نصب کم‌ترین بسته‌ها را انتخاب می‌کند؛ بستهٔ مشترک مثل en-fa وقتی انتخاب‌هایت را بپوشاند پیشنهاد می‌شود. تشخیص زبان بین بسته‌های نصب‌شده با tinylid و Silero VAD خودکار است.",
+                        "اختر اللغات التي تتحدثها. التثبيت يختار أقل عدد من الحزم؛ وتُقترح حزمة مشتركة مثل en-fa إن غطّت اختياراتك. كشف اللغة تلقائي بين الحزم المثبّتة عبر tinylid وSilero VAD.",
+                        "选择你会说的语言。安装会选最少的语言包；当共享包（如 en-fa）覆盖所选语言时会推荐它。语言检测通过 tinylid 和 Silero VAD 在已安装语言包间自动完成。",
+                    ),
+                    p,
+                    lang,
+                ))
+                .child(chips_grid)
+                .child(card_note(
+                    format!(
+                        "{}: {} {} · {} MB{}",
+                        tr(lang, "Suggested packs", "بسته‌های پیشنهادی", "الحزم المقترحة", "建议语言包"),
+                        if selection_preview.0.is_empty() {
+                            tr(lang, "none", "هیچ", "لا شيء", "无").to_owned()
+                        } else {
+                            selection_preview.0.clone()
+                        },
+                        tr(lang, "download", "دانلود", "تنزيل", "下载"),
+                        progress_ui::mb(selection_preview.1),
+                        if selection_preview.3.is_empty() {
+                            String::new()
+                        } else {
+                            format!(
+                                " · {} {}",
+                                tr(lang, "unsupported:", "پشتیبانی‌نشده:", "غير مدعوم:", "不支持："),
+                                selection_preview.3.join(", ")
+                            )
+                        }
+                    ),
+                    p,
+                    lang,
+                ))
+                .child(action_row(
+                    rtl,
+                    8.,
+                    vec![action_button(
+                        missing_label,
+                        selection_preview.2 > 0 || !kit_installed,
+                        p,
+                        move |_| {
+                            if voice_models::is_installing() {
+                                return;
+                            }
+                            let langs: Vec<String> = langs_for_missing.clone();
+                            spawn_in_window(async move {
+                                let refs: Vec<&str> = langs.iter().map(String::as_str).collect();
+                                match voice_models::install_languages(&refs).await {
+                                    Ok(_) => message.set(Some((
+                                        true,
+                                        tr(
+                                            lang,
+                                            "TinyASR language packs installed.",
+                                            "بسته‌های زبان TinyASR نصب شدند.",
+                                            "ثُبّتت حزم لغات TinyASR.",
+                                            "TinyASR 语言包已安装。",
+                                        )
+                                        .to_owned(),
+                                    ))),
+                                    Err(err) => message.set(Some((false, err))),
+                                }
+                            });
+                        },
+                    )],
+                )),
         )
-        .child(
-            rect()
-                .width(Size::fill())
-                .spacing(4.)
-                .child(
-                    rect()
-                        .width(Size::fill())
-                        .padding(Gaps::new(0., 3., 4., 3.))
-                        .child(
-                            label()
-                                .text(
-                                    tr(
-                                        lang,
-                                        "SPEECH OUTPUT · TEXT-TO-SPEECH",
-                                        "خروجی صدا · متن به گفتار",
-                                        "إخراج الصوت · تحويل النص إلى كلام",
-                                        "语音输出 · 文字转语音",
-                                    )
-                                    .to_ascii_uppercase(),
-                                )
-                                .font_family(if rtl { ui_font(lang) } else { "Menlo" })
-                                .font_size(9.5)
-                                .color(p.faint)
-                                .text_align(align)
-                                .width(Size::fill()),
-                        ),
-                )
-                .child(tts_list),
-        )
-        .child(card_note(
-            tr(
-                lang,
-                "آوا (tiny-ava v2) is Mehdi Allahyari's 49 MB ONNX voice model for Persian and English. Turn it on with Use and completed reports are spoken locally through afplay using Parisa for Persian and Maya for English; no server or port is involved.",
-                "آوا (tiny-ava v2) مدل صوتی ۴۹ مگابایتی ONNX از مهدی اللهیاری برای فارسی و انگلیسی است. با Use روشنش کن تا گزارش‌های تمام‌شده محلی با afplay خوانده شوند؛ برای فارسی پریسا و برای انگلیسی مایا. هیچ سرور یا پورتی در کار نیست.",
-                "آوا (tiny-ava v2) هو نموذج صوتي ONNX بحجم 49MB من Mehdi Allahyari للفارسية والإنجليزية. فعّله بـ Use لتُقرأ التقارير المكتملة محليًا عبر afplay بصوت Parisa للفارسية وMaya للإنجليزية؛ بلا خادم أو منفذ.",
-                "آوا（tiny-ava v2）是 Mehdi Allahyari 的 49 MB ONNX 语音模型，支持波斯语和英语。用“使用”开启后，已完成的报告会在本机通过 afplay 朗读：波斯语用 Parisa，英语用 Maya；不需要服务器或端口。",
-            ),
-            p,
-            lang,
-        ))
+        .child(progress_view)
         .child(
             card(p)
+                .spacing(8.)
+                .child(card_title(
+                    tr(
+                        lang,
+                        "LANGUAGE PACKS",
+                        "بسته‌های زبان",
+                        "حزم اللغات",
+                        "语言包",
+                    ),
+                    p,
+                    lang,
+                ))
+                .child(card_note(
+                    tr(
+                        lang,
+                        "Each pack is ~30–39 MB and licensed Apache-2.0. Install/Update download the kit when missing, verify SHA-256, and swap into place atomically; Remove deletes only that pack's file.",
+                        "هر بسته حدود ۳۰–۳۹ مگابایت و با لایسنس Apache-2.0 است. Install/Update کیت را در صورت نبود دانلود می‌کند، SHA-256 را بررسی می‌کند و atomic جایگزین می‌کند؛ Remove فقط فایل همان بسته را پاک می‌کند.",
+                        "كل حزمة بحجم ‏~30–39MB ورخصتها Apache-2.0. يزيل Install/Update الحزمة عند غيابها ويتحقق من SHA-256 ويستبدل ذريًا؛ Remove يحذف ملف تلك الحزمة فقط.",
+                        "每个语言包约 30–39 MB，许可证 Apache-2.0。Install/Update 在缺少套件时下载、校验 SHA-256 并原子替换；Remove 只删除该语言包文件。",
+                    ),
+                    p,
+                    lang,
+                ))
+                .children(pack_rows),
+        )
+        .child(
+            card(p)
+                .spacing(8.)
+                .child(card_title(
+                    tr(
+                        lang,
+                        "SPEECH OUTPUT · TEXT-TO-SPEECH",
+                        "خروجی صدا · متن به گفتار",
+                        "إخراج الصوت · تحويل النص إلى كلام",
+                        "语音输出 · 文字转语音",
+                    ),
+                    p,
+                    lang,
+                ))
                 .child(split_row(
                     rtl,
                     8.,
-                    notes_title,
-                    action_button(
-                        tr(lang, "Refresh", "به‌روزرسانی", "تحديث", "刷新"),
-                        false,
-                        p,
-                        move |_| {
-                            status.set(
-                                sidecars::system_status()
-                                    .unwrap_or_else(|err| json!({"error": err})),
-                            );
-                        },
-                    )
+                    speak_title,
+                    switch_button(speak_on, p, move |_| {
+                        config_store::update(|cfg| {
+                            cfg.voice.speak_replies = !cfg.voice.speak_replies;
+                        });
+                    })
                     .into_element(),
                 ))
+                .child(tts_row)
                 .child(card_note(
                     tr(
                         lang,
-                        "Apple Speech ships with macOS. Whisper Large v3 Turbo (MIT, ~464 MB, 99 languages including Persian, Arabic, Chinese, English), Whisper Small (MIT), Shenava Koochik (Apache-2.0), Nemotron Farsi (Mehdi Allahyari; Apache-2.0 training repo, NVIDIA base terms) and آوا/tiny-ava (code Apache-2.0, weights CC BY 4.0) download only when you press Install with uv and run on this Mac. Removing a model deletes its files from Application Support/AlterC/models.",
-                        "Apple Speech همراه macOS است. Whisper Large v3 Turbo (‏MIT، حدود ۴۶۴ مگابایت، ۹۹ زبان از جمله فارسی، عربی، چینی و انگلیسی)، Whisper Small (‏MIT)، Shenava Koochik (‏Apache-2.0)، Nemotron Farsi (مهدی اللهیاری؛ ریپوی آموزشی Apache-2.0 با شرایط مدل پایهٔ NVIDIA) و آوا/tiny-ava (کد Apache-2.0، وزن‌ها CC BY 4.0) فقط وقتی Install را بزنی با uv دانلود می‌شوند و روی همین مک اجرا می‌شوند. حذف مدل فایل‌هایش را از Application Support/AlterC/models پاک می‌کند.",
-                        "Apple Speech مدمج في macOS. تُنزَّل Whisper Large v3 Turbo (‏MIT، ‏~464MB، 99 لغة منها الفارسية والعربية والصينية والإنجليزية) وWhisper Small (‏MIT) وShenava Koochik (‏Apache-2.0) وNemotron Farsi (Mehdi Allahyari؛ مستودع Apache-2.0 وشروط قاعدة NVIDIA) وآوا/tiny-ava (كود Apache-2.0، أوزان CC BY 4.0) فقط عند الضغط على Install عبر uv وتعمل على هذا الـ Mac. حذف النموذج يمسح ملفاته من Application Support/AlterC/models.",
-                        "Apple Speech 随 macOS 提供。Whisper Large v3 Turbo（MIT，约 464 MB，支持波斯语、阿拉伯语、中文、英语等 99 种语言）、Whisper Small（MIT）、Shenava Koochik（Apache-2.0）、Nemotron Farsi（Mehdi Allahyari；训练仓库 Apache-2.0，底层 NVIDIA 条款）和 آوا/tiny-ava（代码 Apache-2.0，权重 CC BY 4.0）只在你点“安装”后通过 uv 下载，并在这台 Mac 上运行。移除模型会删除 Application Support/AlterC/models 里的文件。",
+                        "آوا/tiny-ava is the light optional voice (Persian + English, code Apache-2.0, weights CC BY 4.0). Future voices (macOS system speech, Piper per-voice review, Kokoro, Supertonic OpenRAIL-M evaluation) are documented in docs/MODELS.md and none is installed automatically.",
+                        "آوا/tiny-ava صدای اختیاری سبک است (فارسی + انگلیسی، کد Apache-2.0، وزن‌ها CC BY 4.0). گزینه‌های بعدی (صدای سیستم macOS، بررسی تک‌تک voiceهای Piper، Kokoro و ارزیابی Supertonic با OpenRAIL-M) در docs/MODELS.md مستندند و هیچ‌کدام خودکار نصب نمی‌شوند.",
+                        "آوا/tiny-ava هو الصوت الاختياري الخفيف (فارسية + إنجليزية، الكود Apache-2.0، الأوزان CC BY 4.0). الأصوات المستقبلية (صوت نظام macOS، مراجعة كل voice في Piper، Kokoro، وتقييم Supertonic بترخيص OpenRAIL-M) موثّقة في docs/MODELS.md ولا يُثبَّت أي منها تلقائيًا.",
+                        "آوا/tiny-ava 是轻量可选声音（波斯语 + 英语，代码 Apache-2.0，权重 CC BY 4.0）。后续候选（macOS 系统语音、逐个审查 Piper voice、Kokoro、Supertonic OpenRAIL-M 评估）记录在 docs/MODELS.md，均不会自动安装。",
                     ),
                     p,
                     lang,
                 )),
         )
+        .child(
+            card(p)
+                .spacing(8.)
+                .child(card_title(
+                    tr(
+                        lang,
+                        "Legacy speech models",
+                        "مدل‌های گفتار قدیمی",
+                        "نماذج الكلام القديمة",
+                        "旧语音模型",
+                    ),
+                    p,
+                    lang,
+                ))
+                .child(card_note(
+                    tr(
+                        lang,
+                        "Older preview builds used other speech engines. Nothing is deleted automatically; this button removes leftover legacy model folders under Application Support/AlterC/models.",
+                        "بیلدهای پیش‌نمایش قدیمی از موتورهای گفتار دیگری استفاده می‌کردند. چیزی خودکار حذف نمی‌شود؛ این دکمه پوشه‌های مدل قدیمی باقی‌مانده زیر Application Support/AlterC/models را پاک می‌کند.",
+                        "استخدمت إصدارات المعاينة القديمة محرّكات كلام أخرى. لا يُحذف شيء تلقائيًا؛ هذا الزر يزيل مجلدات النماذج القديمة المتبقية تحت Application Support/AlterC/models.",
+                        "旧预览版使用过其他语音引擎。应用不会自动删除任何内容；此按钮只清理 Application Support/AlterC/models 下遗留的旧模型文件夹。",
+                    ),
+                    p,
+                    lang,
+                ))
+                .child(action_row(
+                    rtl,
+                    8.,
+                    vec![action_button(
+                        tr(
+                            lang,
+                            "Remove legacy speech models",
+                            "حذف مدل‌های گفتار قدیمی",
+                            "إزالة نماذج الكلام القديمة",
+                            "移除旧语音模型",
+                        ),
+                        false,
+                        p,
+                        remove_legacy,
+                    )],
+                )),
+        );
+    if let Some((ok, text)) = message.read().clone() {
+        out = out.child(
+            rect()
+                .width(Size::fill())
+                .padding(Gaps::new(9., 12., 9., 12.))
+                .background(if ok { p.signal_soft } else { p.surface_2 })
+                .corner_radius(8.)
+                .child(
+                    label()
+                        .text(text)
+                        .font_family(ui_font(lang))
+                        .font_size(11.5)
+                        .color(if ok { p.text } else { p.signal })
+                        .text_align(align)
+                        .width(Size::fill()),
+                ),
+        );
+    }
+    out
 }
 
 // --- Permissions --------------------------------------------------------------
@@ -3083,7 +3316,6 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let mic_raw = value.get("microphone").and_then(Value::as_i64).unwrap_or(0);
-    let speech_raw = value.get("speech").and_then(Value::as_i64).unwrap_or(0);
     let mic_label = match mic_raw {
         3 => tr(lang, "Granted", "داده شده", "ممنوح", "已授权").to_owned(),
         2 => tr(lang, "Denied", "رد شده", "مرفوض", "已拒绝").to_owned(),
@@ -3098,21 +3330,6 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
         )
         .to_owned(),
     };
-    let speech_label = match speech_raw {
-        3 => tr(lang, "Granted", "داده شده", "ممنوح", "已授权").to_owned(),
-        2 => tr(lang, "Restricted", "محدود", "مقيّث", "受限").replace("مقيّث", "مقيّد"),
-        1 => tr(lang, "Denied", "رد شده", "مرفوض", "已拒绝").to_owned(),
-        -1 => tr(lang, "Unknown", "نامشخص", "غير معروف", "未知").to_owned(),
-        _ => tr(
-            lang,
-            "Not requested yet",
-            "هنوز درخواست نشده",
-            "لم يُطلب بعد",
-            "尚未请求",
-        )
-        .to_owned(),
-    };
-
     let screen_button = if screen {
         action_button(
             tr(
@@ -3236,21 +3453,6 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
             let _ = sidecars::open_system_settings("Privacy_Microphone");
         },
     );
-    let speech_button = action_button(
-        tr(
-            lang,
-            "Open System Settings",
-            "باز کردن تنظیمات سیستم",
-            "فتح إعدادات النظام",
-            "打开系统设置",
-        ),
-        false,
-        p,
-        move |_| {
-            let _ = sidecars::open_system_settings("Privacy_SpeechRecognition");
-        },
-    );
-
     let mut refresh_header = refresh;
     let relaunch_click = |_: Event<PressEventData>| {
         let _ = sidecars::relaunch_current_bundle();
@@ -3351,14 +3553,6 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
             p,
             lang,
             mic_button,
-        ))
-        .child(permission_row(
-            "Speech Recognition",
-            speech_label,
-            speech_raw == 3,
-            p,
-            lang,
-            speech_button,
         ))
         .child(
             card(p)

@@ -48,9 +48,20 @@ pub fn history_path() -> PathBuf {
 }
 
 pub fn load_config() -> AppConfig {
+    load_config_with_migration().0
+}
+
+/// Read config.json and migrate the removed 0.2.x voice engine fields without
+/// resetting the rest of the file. The bool reports whether the raw file
+/// changed and should be rewritten.
+fn load_config_with_migration() -> (AppConfig, bool) {
     match fs::read_to_string(config_path()) {
-        Ok(raw) => serde_json::from_str(&raw).unwrap_or_default(),
-        Err(_) => AppConfig::default(),
+        Ok(raw) => {
+            let (migrated, changed) = alterc_core::migrate_legacy_config(&raw);
+            let config = serde_json::from_str(&migrated).unwrap_or_default();
+            (config, changed)
+        }
+        Err(_) => (AppConfig::default(), false),
     }
 }
 
@@ -67,8 +78,9 @@ pub fn save_config(config: &AppConfig) -> Result<(), String> {
 /// Load config and create the cross-window watch channel. Call once in `main`.
 pub fn init() -> AppConfig {
     let existed = config_path().is_file();
-    let mut config = load_config();
-    let migrated = migrate_legacy_keys(&mut config) | ensure_default_providers(&mut config);
+    let (mut config, voice_migrated) = load_config_with_migration();
+    let migrated =
+        migrate_legacy_keys(&mut config) | ensure_default_providers(&mut config) | voice_migrated;
     if !existed || migrated {
         let _ = save_config(&config);
     }

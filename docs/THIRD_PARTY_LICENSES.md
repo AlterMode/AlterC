@@ -3,7 +3,7 @@
 Generated from `cargo metadata --locked` by `apps/alterc-desktop/scripts/collect_third_party_licenses.py`.
 This inventory covers every registry dependency; it is not a legal opinion and does not replace reading the license texts.
 
-- License text bundle: `docs/third-party-license-texts.tar.gz` (192030 bytes, 1046 files from 566 of 566 crates). Paths inside are `licenses/<crate>-<version>/<original name>`.
+- License text bundle: `docs/third-party-license-texts.tar.gz` (193775 bytes, 1065 files from 576 of 576 crates). Paths inside are `licenses/<crate>-<version>/<original name>`.
 - Crates whose published tarball contains no license file: 0 (listed in `docs/THIRD_PARTY_LICENSE_GAPS.md`). The archive includes upstream license texts from `apps/alterc-desktop/licenses-upstream/<owner>__<repo>/` for the rest; provenance is in its README.
 - Release scan on 2026-12-30 with `cargo-deny 0.22.3` and `deny.toml`: advisories, bans, licenses and sources all pass after zbus 5.19.2 / zvariant 5.15.2 update. `cargo-audit` binary was not available, but cargo-deny uses the RustSec advisory database.
 
@@ -67,6 +67,7 @@ This inventory covers every registry dependency; it is not a legal opinion and d
 | `bitflags` | 2.13.2 | MIT OR Apache-2.0 | https://github.com/bitflags/bitflags |
 | `bitstream-io` | 4.10.0 | MIT/Apache-2.0 | https://github.com/tuffy/bitstream-io |
 | `block` | 0.1.6 | MIT | http://github.com/SSheldon/rust-block |
+| `block-buffer` | 0.10.4 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils |
 | `block2` | 0.5.1 | MIT | https://github.com/madsmtm/objc2 |
 | `block2` | 0.6.2 | MIT | https://github.com/madsmtm/objc2 |
 | `blocking` | 1.7.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/blocking |
@@ -100,11 +101,13 @@ This inventory covers every registry dependency; it is not a legal opinion and d
 | `core-foundation-sys` | 0.8.7 | MIT OR Apache-2.0 | https://github.com/servo/core-foundation-rs |
 | `core-graphics` | 0.23.2 | MIT OR Apache-2.0 | https://github.com/servo/core-foundation-rs |
 | `core-graphics-types` | 0.1.3 | MIT OR Apache-2.0 | https://github.com/servo/core-foundation-rs |
+| `cpufeatures` | 0.2.17 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils |
 | `crc32fast` | 1.5.6 | MIT OR Apache-2.0 | https://github.com/srijs/rust-crc32fast |
 | `crossbeam-deque` | 0.8.8 | MIT OR Apache-2.0 | https://github.com/crossbeam-rs/crossbeam |
 | `crossbeam-epoch` | 0.9.21 | MIT OR Apache-2.0 | https://github.com/crossbeam-rs/crossbeam |
 | `crossbeam-utils` | 0.8.23 | MIT OR Apache-2.0 | https://github.com/crossbeam-rs/crossbeam |
 | `crunchy` | 0.2.4 | MIT | https://github.com/eira-fransham/crunchy |
+| `crypto-common` | 0.1.7 | MIT OR Apache-2.0 | https://github.com/RustCrypto/traits |
 | `ctor` | 0.10.1 | Apache-2.0 OR MIT | https://github.com/mmastrac/rust-ctor |
 | `cursor-icon` | 1.2.0 | MIT OR Apache-2.0 OR Zlib | https://github.com/rust-windowing/cursor-icon |
 | `darling` | 0.20.11 | MIT | https://github.com/TedDriggs/darling |
@@ -114,6 +117,7 @@ This inventory covers every registry dependency; it is not a legal opinion and d
 | `derive_builder` | 0.20.2 | MIT OR Apache-2.0 | https://github.com/colin-kiegel/rust-derive-builder |
 | `derive_builder_core` | 0.20.2 | MIT OR Apache-2.0 | https://github.com/colin-kiegel/rust-derive-builder |
 | `derive_builder_macro` | 0.20.2 | MIT OR Apache-2.0 | https://github.com/colin-kiegel/rust-derive-builder |
+| `digest` | 0.10.7 | MIT OR Apache-2.0 | https://github.com/RustCrypto/traits |
 | `dispatch` | 0.2.0 | MIT | http://github.com/SSheldon/rust-dispatch |
 | `dispatch2` | 0.3.1 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `displaydoc` | 0.2.7 | MIT OR Apache-2.0 | https://github.com/yaahc/displaydoc |
@@ -173,9 +177,11 @@ This inventory covers every registry dependency; it is not a legal opinion and d
 | `futures-io` | 0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs |
 | `futures-lite` | 2.7.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/futures-lite |
 | `futures-macro` | 0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs |
+| `futures-sink` | 0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs |
 | `futures-task` | 0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs |
 | `futures-util` | 0.3.34 | MIT OR Apache-2.0 | https://github.com/rust-lang/futures-rs |
 | `generational-box` | 0.7.10 | MIT OR Apache-2.0 | https://github.com/DioxusLabs/dioxus/ |
+| `generic-array` | 0.14.7 | MIT | https://github.com/fizyk20/generic-array.git |
 | `gethostname` | 1.1.0 | Apache-2.0 | https://codeberg.org/swsnr/gethostname.rs.git |
 | `getrandom` | 0.3.4 | MIT OR Apache-2.0 | https://github.com/rust-random/getrandom |
 | `getrandom` | 0.4.4 | MIT OR Apache-2.0 | https://github.com/rust-random/getrandom |
@@ -404,6 +410,7 @@ This inventory covers every registry dependency; it is not a legal opinion and d
 | `serde_repr` | 0.1.21 | MIT OR Apache-2.0 | https://github.com/dtolnay/serde-repr |
 | `serde_spanned` | 1.1.3 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml |
 | `serde_urlencoded` | 0.7.1 | MIT/Apache-2.0 | https://github.com/nox/serde_urlencoded |
+| `sha2` | 0.10.9 | MIT OR Apache-2.0 | https://github.com/RustCrypto/hashes |
 | `shlex` | 2.0.1 | MIT OR Apache-2.0 | https://github.com/comex/rust-shlex |
 | `signal-hook-registry` | 1.4.9 | MIT OR Apache-2.0 | https://github.com/vorner/signal-hook |
 | `simd-adler32` | 0.3.10 | MIT | https://github.com/mcountryman/simd-adler32 |
@@ -449,6 +456,7 @@ This inventory covers every registry dependency; it is not a legal opinion and d
 | `tokio` | 1.55.1 | MIT | https://github.com/tokio-rs/tokio |
 | `tokio-macros` | 2.7.2 | MIT | https://github.com/tokio-rs/tokio |
 | `tokio-native-tls` | 0.3.1 | MIT | https://github.com/tokio-rs/tls |
+| `tokio-util` | 0.7.20 | MIT | https://github.com/tokio-rs/tokio |
 | `toml` | 1.2.3+spec-1.1.0 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml |
 | `toml_datetime` | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml |
 | `toml_edit` | 0.25.22+spec-1.1.0 | MIT OR Apache-2.0 | https://github.com/toml-rs/toml |
@@ -464,6 +472,7 @@ This inventory covers every registry dependency; it is not a legal opinion and d
 | `tracing-core` | 0.1.37 | MIT | https://github.com/tokio-rs/tracing |
 | `try-lock` | 0.2.5 | MIT | https://github.com/seanmonstar/try-lock |
 | `ttf-parser` | 0.25.1 | MIT OR Apache-2.0 | https://github.com/harfbuzz/ttf-parser |
+| `typenum` | 1.20.1 | MIT OR Apache-2.0 | https://github.com/paholg/typenum |
 | `uds_windows` | 1.2.1 | MIT | https://github.com/haraldh/rust_uds_windows |
 | `unicase` | 2.10.0 | MIT OR Apache-2.0 | https://github.com/seanmonstar/unicase |
 | `unicode-ident` | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | https://github.com/dtolnay/unicode-ident |
@@ -486,6 +495,7 @@ This inventory covers every registry dependency; it is not a legal opinion and d
 | `wasm-bindgen-macro` | 0.2.131 | MIT OR Apache-2.0 | https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/macro |
 | `wasm-bindgen-macro-support` | 0.2.131 | MIT OR Apache-2.0 | https://github.com/wasm-bindgen/wasm-bindgen/tree/main/crates/macro-support |
 | `wasm-bindgen-shared` | 0.2.131 | MIT OR Apache-2.0 | https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/shared |
+| `wasm-streams` | 0.4.2 | MIT OR Apache-2.0 | https://github.com/MattiasBuelens/wasm-streams/ |
 | `wayland-backend` | 0.3.17 | MIT | https://github.com/smithay/wayland-rs |
 | `wayland-client` | 0.31.15 | MIT | https://github.com/smithay/wayland-rs |
 | `wayland-csd-frame` | 0.3.0 | MIT | https://github.com/rust-windowing/wayland-csd-frame |
@@ -576,4 +586,4 @@ This inventory covers every registry dependency; it is not a legal opinion and d
 | `zvariant_derive` | 5.15.1 | MIT | https://github.com/z-galaxy/zbus/ |
 | `zvariant_utils` | 4.2.1 | MIT | https://github.com/z-galaxy/zbus/ |
 
-Total crates: 566. Crates with bundled license text: 566. Crates without bundled license text: 0.
+Total crates: 576. Crates with bundled license text: 576. Crates without bundled license text: 0.

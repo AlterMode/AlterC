@@ -70,10 +70,10 @@ for tool in "${SIDECARS[@]}"; do
   chmod 755 "$BUNDLE/Contents/Resources/bin/$tool"
 done
 
-echo "==> Compiling alterc-system (permissions + Apple Speech helper)"
+echo "==> Compiling alterc-system (permissions + WAV recorder helper)"
 SWIFT_LOG="$DIST/.swift-build.log"
 if ! xcrun swiftc -O \
-  -framework Foundation -framework AVFoundation -framework Speech \
+  -framework Foundation -framework AVFoundation \
   -framework CoreGraphics -framework ApplicationServices \
   "$APP_DIR/swift/alterc_system.swift" \
   -o "$BUNDLE/Contents/Resources/bin/alterc-system" >"$SWIFT_LOG" 2>&1; then

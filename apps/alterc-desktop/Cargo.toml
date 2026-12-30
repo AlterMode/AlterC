@@ -25,6 +25,9 @@ tokio.workspace = true
 keyring.workspace = true
 keyboard-types.workspace = true
 tinyasr.workspace = true
+sha2.workspace = true
+flate2.workspace = true
+futures-util.workspace = true
 reqwest.workspace = true
 model2vec-rs = { version = "0.6.1", default-features = false, features = ["local-only", "fancy-regex"] }
 

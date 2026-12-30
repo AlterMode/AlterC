@@ -18,8 +18,8 @@ pub mod workflow;
 
 pub use config::{
     AppConfig, McpConfig, MiniConfig, MiniCorner, MiniPosition, PlannerTarget, PrivacyConfig,
-    Protocol, ProviderConfig, ProviderKey, ThemeMode, UiLanguage, VoiceConfig, VoiceEngine,
-    default_providers,
+    Protocol, ProviderConfig, ProviderKey, ThemeMode, UiLanguage, VoiceConfig, default_providers,
+    migrate_legacy_config,
 };
 pub use direction::{TextDirection, detect_direction, estimate_lines, summarize};
 pub use intent::{

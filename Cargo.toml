@@ -16,10 +16,13 @@ freya = { version = "0.5.4", features = ["borderless", "sdk-tokio"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "process", "macros", "fs"] }
-reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "native-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "native-tls", "stream"] }
 keyring = { version = "3", features = ["apple-native"] }
 keyboard-types = "0.8"
 tinyasr = { path = "vendor/tinyasr" }
+sha2 = "0.10"
+flate2 = "1"
+futures-util = "0.3"
 
 # Local Freya patches: explicit bidi base direction for text + RTL arrow keys
 # and the macOS empty-selection Backspace fix. MIT-licensed upstream code.
