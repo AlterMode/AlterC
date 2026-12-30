@@ -137,7 +137,7 @@ fn open_settings_window_with(
                     window.set_visible(false);
                 });
             }
-            Err(_) => {
+            Err(_err) => {
                 SETTINGS_OPEN.store(false, Ordering::SeqCst);
                 Platform::get().with_window(main_window_id, |window| {
                     window.set_visible(true);

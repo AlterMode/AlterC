@@ -110,7 +110,11 @@ fn ensure_default_providers(config: &mut AppConfig) -> bool {
 /// each such key into the provider's key list (secret stays where it is), so
 /// the new list UI shows it and active planner resolution keeps working.
 fn migrate_legacy_keys(config: &mut AppConfig) -> bool {
-    if std::env::var_os("ALTERC_SKIP_KEYCHAIN_MIGRATION").is_some() {
+    if std::env::var_os("ALTERC_SKIP_KEYCHAIN_MIGRATION").is_some()
+        || std::env::var_os("ALTERC_DATA_DIR").is_some()
+    {
+        // Bench/test runs point ALTERC_DATA_DIR at a temp directory and must
+        // never trigger a user Keychain prompt or read the real legacy keys.
         return false;
     }
     let mut changed = false;

@@ -39,4 +39,21 @@ delta.
 Tooling note: the baseline binary lived in a temporary standalone crate with a
 path dependency on `vendor/tinyasr` (release profile, no extra dependencies).
 The same crate is compiled into `alterc-desktop` and exercised through the
-release app's `--bench-tinyasr` path and JSON worker after Phase 1.
+`--tinyasr-worker <wav> --models-dir <dir>` JSON CLI and in-app worker
+transcription path.
+
+## Release bundle worker check (1.0.0 local build)
+
+Same M1 8 GB Mac, `dist/AlterC.app/Contents/MacOS/AlterC --tinyasr-worker sample.wav --models-dir <temp tinyasr dir>`
+(release profile, real TinyASR kit + `en-fa` pack, same `say` sample):
+
+| Run | Wall | Worker `latency_ms` | Peak RSS | Result |
+|---|---:|---:|---:|---|
+| 1 (cold after bundle start) | 2.24 s | 361 | 92,536,832 B (~88.2 MiB) | `{"ok":true,"language":"en","text":"Open the appearance Settings, please."}` |
+| 2 (warm) | 0.53 s | 523 | 84,967,424 B (~81.0 MiB) | same |
+| 3 (warm) | 0.57 s | 562 | 83,263,488 B (~79.4 MiB) | same |
+
+Missing-kit check on a nonexistent models dir returned one-line JSON
+`{"ok":false,"code":"missing_kit","message":"TinyASR kit is not installed. Open Settings → Voice and install TinyASR.",...}`
+with exit code 1. The local test bundle contained no `.tzf/.tpar/.bin.gz/.onnx.gz`
+files under `Contents/Resources`.

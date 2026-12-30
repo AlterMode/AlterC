@@ -4675,7 +4675,9 @@ fn app() -> impl IntoElement {
             return;
         }
         let g = e.global_location();
-        let (x, y) = (g.x as f32, g.y as f32);
+        // Pointer global_location is window-local logical pixels; menu/mark
+        // rects are in monitor-global logical pixels.
+        let (x, y) = (g.x as f32 + win.x, g.y as f32 + win.y);
         if outside_menu.map(|m| m.contains(x, y)).unwrap_or(false) || outside_mark.contains(x, y) {
             return;
         }

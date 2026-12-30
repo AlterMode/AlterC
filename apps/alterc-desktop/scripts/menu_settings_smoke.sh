@@ -45,13 +45,13 @@ if ! kill -0 "$PID" 2>/dev/null; then
 fi
 
 WID=""
-for _ in $(seq 1 20); do
-  HEADER="$("$UI_SCAN" --app AlterC --limit 2 2>/dev/null | head -1 || true)"
-  WID="$(printf '%s' "$HEADER" | sed -n 's/.*id=\([0-9][0-9]*\).*/\1/p')"
+for _ in $(seq 1 30); do
+  WINDOWS="$("$UI_AX" windows --app AlterC 2>/dev/null || true)"
+  WID="$(printf '%s\n' "$WINDOWS" | sed -n 's/^w-\([0-9][0-9]*\) onscreen=1 .*title="AlterC".*/\1/p' | head -1)"
   [[ -n "$WID" ]] && break
   sleep 0.25
 done
-[[ -n "$WID" ]] || fail "could not find the AlterC dock window (log: $LOG)"
+[[ -n "$WID" ]] || fail "could not find the on-screen AlterC dock window (log: $LOG)"
 
 # Dock is 420x56 at the top centre: mark centre ~ (24, 28) in window coords.
 # The menu opens under the mark: row 1 36 px, 1 px separator, row 2 starts at
