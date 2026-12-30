@@ -222,10 +222,19 @@ fn scan_target_center(lines: &[String], needle: &str, exact: bool) -> Option<(f3
         let Some(label) = quoted_label(trimmed) else {
             continue;
         };
+        // OCR sometimes includes a leading bullet/selection glyph in the
+        // quoted label (for example `"• Desktop & Dock"`); strip decorative
+        // leading bullets and whitespace before exact matching.
+        let cleaned = label
+            .trim()
+            .trim_start_matches(|ch: char| {
+                ch.is_whitespace() || matches!(ch, '•' | '·' | '●' | '○' | '◦' | '▪' | '▫')
+            })
+            .trim();
         let matches = if exact {
-            label.trim().eq_ignore_ascii_case(needle)
+            cleaned.eq_ignore_ascii_case(needle)
         } else {
-            label.to_lowercase().contains(&needle_lower)
+            cleaned.to_lowercase().contains(&needle_lower)
         };
         if !matches {
             continue;
@@ -378,19 +387,37 @@ impl MacBackend {
                     let ocr = outcome.lines.join("\n");
                     if selector_strategy("", &ocr, text) == Some("ocr") {
                         let mut clicked = false;
+                        let mut direct_error: Option<String> = None;
                         if let (Some(id), Some((x, y))) = (
                             scan_window_id(&outcome.lines),
                             scan_target_center(&outcome.lines, text, exact),
-                        ) && sidecars::act_steps(
-                            &id,
-                            serde_json::json!([{"click": [x, y]}, {"wait": 0.25}]),
-                        )
-                        .is_ok()
-                        {
-                            clicked = true;
+                        ) {
+                            match sidecars::act_steps(
+                                &id,
+                                serde_json::json!([{"click": [x, y]}, {"wait": 0.25}]),
+                            ) {
+                                Ok(_) => clicked = true,
+                                Err(err) => direct_error = Some(err),
+                            }
                         }
-                        if !clicked {
-                            sidecars::act_click_text(None, Some(app), text, exact, 4.0)?;
+                        if !clicked
+                            && let Err(err) =
+                                sidecars::act_click_text(None, Some(app), text, exact, 4.0)
+                        {
+                            let needle = text.to_lowercase();
+                            let matching: Vec<String> = outcome
+                                .lines
+                                .iter()
+                                .filter(|line| line.to_lowercase().contains(&needle))
+                                .take(3)
+                                .cloned()
+                                .collect();
+                            return Err(format!(
+                                "{err} (direct click: {:?}; id={:?}; matching={:?})",
+                                direct_error,
+                                scan_window_id(&outcome.lines),
+                                matching
+                            ));
                         }
                         store.insert(app, text, "ocr")?;
                         return Ok(Some("ocr"));
@@ -887,6 +914,7 @@ mod tests {
             "# window Appearance id=13958 bounds=740x882".to_owned(),
             "1 control \"Desktop & Dock\" | c=96,438 | box=40,425,110,24".to_owned(),
             "2 control \"Battery \\/ Menu Bar\" | c=72,124".to_owned(),
+            "3 control \"• Desktop & Dock\" | c=84,439".to_owned(),
         ];
         assert_eq!(scan_window_id(&lines).as_deref(), Some("13958"));
         assert_eq!(
