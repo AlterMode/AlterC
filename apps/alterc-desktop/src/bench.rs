@@ -111,6 +111,11 @@ fn is_safe_bench(workflow: &Workflow) -> bool {
                             | "Console"
                             | "System Information"
                             | "Dictionary"
+                            | "Print Center"
+                            | "Screen Sharing"
+                            | "Terminal"
+                            | "Weather"
+                            | "Tips"
                     )
                 ))
         })
@@ -167,6 +172,11 @@ pub fn run_bench(args: &[String]) -> i32 {
         ("com.apple.Console", "Console"),
         ("com.apple.SystemProfiler", "System Information"),
         ("com.apple.Dictionary", "Dictionary"),
+        ("com.apple.printcenter", "Print Center"),
+        ("com.apple.ScreenSharing", "Screen Sharing"),
+        ("com.apple.Terminal", "Terminal"),
+        ("com.apple.weather", "Weather"),
+        ("com.apple.helpviewer", "Tips"),
     ];
     let managed_was_running: Vec<bool> = managed_apps
         .iter()

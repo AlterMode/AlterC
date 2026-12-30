@@ -10986,5 +10986,538 @@
     "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
     "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
     "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-print-center-frontmost",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Print Center and bring it to the front",
+      "باز کردن Print Center و آوردن آن به پیشانی پنجره‌ها",
+      "فتح Print Center وإحضاره إلى المقدمة",
+      "打开 Print Center 并置于前台"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.printcenter"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Print Center"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Print Center",
+          "timeout_ms": 5000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Print Center"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.printcenter"
+      },
+      {
+        "predicate": "app_frontmost",
+        "app": "Print Center"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [],
+      "timeout_ms": 15000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Print Center is running and frontmost (verified).",
+      "fa": "Print Center در حال اجرا و در پیشانی پنجره‌هاست (بررسی شد).",
+      "ar": "Print Center قيد التشغيل وفي المقدمة (تم التحقق).",
+      "zh": "Print Center 正在运行并位于前台（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-screen-sharing-frontmost",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Screen Sharing and bring it to the front",
+      "باز کردن Screen Sharing و آوردن آن به پیشانی پنجره‌ها",
+      "فتح Screen Sharing وإحضاره إلى المقدمة",
+      "打开 Screen Sharing 并置于前台"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.ScreenSharing"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Screen Sharing"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Screen Sharing",
+          "timeout_ms": 5000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Screen Sharing"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.ScreenSharing"
+      },
+      {
+        "predicate": "app_frontmost",
+        "app": "Screen Sharing"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [],
+      "timeout_ms": 15000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Screen Sharing is running and frontmost (verified).",
+      "fa": "Screen Sharing در حال اجرا و در پیشانی پنجره‌هاست (بررسی شد).",
+      "ar": "Screen Sharing قيد التشغيل وفي المقدمة (تم التحقق).",
+      "zh": "Screen Sharing 正在运行并位于前台（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-terminal-frontmost",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Terminal and bring it to the front",
+      "باز کردن Terminal و آوردن آن به پیشانی پنجره‌ها",
+      "فتح Terminal وإحضاره إلى المقدمة",
+      "打开 Terminal 并置于前台"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.Terminal"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Terminal"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Terminal",
+          "timeout_ms": 5000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Terminal"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.Terminal"
+      },
+      {
+        "predicate": "app_frontmost",
+        "app": "Terminal"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [],
+      "timeout_ms": 15000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Terminal is running and frontmost (verified).",
+      "fa": "Terminal در حال اجرا و در پیشانی پنجره‌هاست (بررسی شد).",
+      "ar": "Terminal قيد التشغيل وفي المقدمة (تم التحقق).",
+      "zh": "Terminal 正在运行并位于前台（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-weather-frontmost",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Weather and bring it to the front",
+      "باز کردن Weather و آوردن آن به پیشانی پنجره‌ها",
+      "فتح Weather وإحضاره إلى المقدمة",
+      "打开 Weather 并置于前台"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.weather"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Weather"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Weather",
+          "timeout_ms": 5000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Weather"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.weather"
+      },
+      {
+        "predicate": "app_frontmost",
+        "app": "Weather"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [],
+      "timeout_ms": 15000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Weather is running and frontmost (verified).",
+      "fa": "Weather در حال اجرا و در پیشانی پنجره‌هاست (بررسی شد).",
+      "ar": "Weather قيد التشغيل وفي المقدمة (تم التحقق).",
+      "zh": "Weather 正在运行并位于前台（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-tips-frontmost",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "open Tips and bring it to the front",
+      "باز کردن Tips و آوردن آن به پیشانی پنجره‌ها",
+      "فتح Tips وإحضاره إلى المقدمة",
+      "打开 Tips 并置于前台"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.helpviewer"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Tips"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Tips",
+          "timeout_ms": 5000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Tips"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.helpviewer"
+      },
+      {
+        "predicate": "app_frontmost",
+        "app": "Tips"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [],
+      "timeout_ms": 15000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_frontmost"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Tips is running and frontmost (verified).",
+      "fa": "Tips در حال اجرا و در پیشانی پنجره‌هاست (بررسی شد).",
+      "ar": "Tips قيد التشغيل وفي المقدمة (تم التحقق).",
+      "zh": "Tips 正在运行并位于前台（已验证）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-calculator-addition",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "calculate 51 times 8 in Calculator",
+      "محاسبهٔ ۵۱ ضربدر ۸ در Calculator",
+      "احسب 51 ضرب 8 في Calculator",
+      "在 Calculator 中计算 51 乘 8"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.calculator"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Calculator"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-window",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "Calculator",
+          "text": "mc",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.calculator"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "focus-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Calculator",
+          "timeout_ms": 4000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Calculator"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "clear",
+        "uses": "native.press_key",
+        "args": {
+          "app": "Calculator",
+          "key": "escape"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "enter-expression",
+        "uses": "native.type_text",
+        "args": {
+          "app": "Calculator",
+          "text": "51*8",
+          "unicode": true
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "evaluate",
+        "uses": "native.press_key",
+        "args": {
+          "app": "Calculator",
+          "key": "return"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-result",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "Calculator",
+          "text": "408",
+          "timeout": 4
+        },
+        "expect": [
+          {
+            "predicate": "text_present",
+            "text": "408",
+            "app": "Calculator"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.calculator"
+      },
+      {
+        "predicate": "text_present",
+        "text": "408",
+        "app": "Calculator"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_text",
+        "native.wait_frontmost",
+        "native.press_key",
+        "native.type_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened Calculator, cleared it, typed 51*8 as synthetic key events, pressed return and verified the display shows 408.",
+      "fa": "Calculator باز شد، پاک شد، عبارت 51*8 با key eventهای سنتزی تایپ شد، return زده شد و نمایش عدد 408 بررسی شد.",
+      "ar": "فُتح Calculator وتم مسحه وكتابة 51*8 بأحداث مفاتيح صناعية والضغط على return والتحقق من ظهور 408.",
+      "zh": "打开 Calculator，清空后以合成键盘事件输入 51*8，按回车并验证显示为 408。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
   }
 ]
