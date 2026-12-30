@@ -433,6 +433,13 @@ pub fn open_settings_pane(pane: &str) -> Result<(), String> {
         "language_region" | "international" => open_url(
             "x-apple.systempreferences:com.apple.systempreferences.InternationalSettingsExtension",
         ),
+        "about" => open_url("x-apple.systempreferences:com.apple.SystemProfiler.AboutExtension"),
+        "internet_accounts" => {
+            open_url("x-apple.systempreferences:com.apple.Internet-Accounts-Settings.extension")
+        }
+        "applecare" | "coverage" => {
+            open_url("x-apple.systempreferences:com.apple.Coverage-Settings.extension")
+        }
         other => Err(format!(
             "Unknown settings pane `{other}`. Use appearance, privacy, microphone, accessibility, speech, network, sound, keyboard or displays."
         )),

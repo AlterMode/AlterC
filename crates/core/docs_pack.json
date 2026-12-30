@@ -16289,5 +16289,1677 @@
     "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
     "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
     "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-about-settings-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to About settings pane",
+      "رفتن مستقیم به پنل About تنظیمات",
+      "رابط مباشر للوحة About في الإعدادات",
+      "直接打开关于本机面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "about"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Chip",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "About",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "About",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the About pane by deep link and verified the About window title (Chip visible).",
+      "fa": "پنل About با لینک مستقیم باز شد و عنوان پنجرهٔ About (نمایش Chip) بررسی شد.",
+      "ar": "فُتحت لوحة About عبر رابط مباشر وتم التحقق من عنوان About (ظهور Chip).",
+      "zh": "通过深链打开 About 面板，并验证 About 窗口标题（可见 Chip）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-internet-accounts-settings-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to Internet Accounts settings pane",
+      "رفتن مستقیم به پنل Internet Accounts تنظیمات",
+      "رابط مباشر للوحة Internet Accounts في الإعدادات",
+      "直接打开互联网账户设置面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "internet_accounts"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Internet Accounts",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Internet Accounts",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Internet Accounts",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the Internet Accounts pane by deep link and verified the Internet Accounts window title (Internet Accounts visible).",
+      "fa": "پنل Internet Accounts با لینک مستقیم باز شد و عنوان پنجرهٔ Internet Accounts (نمایش Internet Accounts) بررسی شد.",
+      "ar": "فُتحت لوحة Internet Accounts عبر رابط مباشر وتم التحقق من عنوان Internet Accounts (ظهور Internet Accounts).",
+      "zh": "通过深链打开 Internet Accounts 面板，并验证 Internet Accounts 窗口标题（可见 Internet Accounts）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-open-applecare-warranty-settings-pane",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "deep link to AppleCare and Warranty settings pane",
+      "رفتن مستقیم به پنل AppleCare & Warranty تنظیمات",
+      "رابط مباشر للوحة AppleCare & Warranty في الإعدادات",
+      "直接打开 AppleCare 与保修设置面板"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-pane",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "coverage"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-pane",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "AppleCare & Warranty",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "AppleCare & Warranty",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "AppleCare & Warranty",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened the AppleCare & Warranty pane by deep link and verified the AppleCare & Warranty window title (AppleCare & Warranty visible).",
+      "fa": "پنل AppleCare & Warranty با لینک مستقیم باز شد و عنوان پنجرهٔ AppleCare & Warranty (نمایش AppleCare & Warranty) بررسی شد.",
+      "ar": "فُتحت لوحة AppleCare & Warranty عبر رابط مباشر وتم التحقق من عنوان AppleCare & Warranty (ظهور AppleCare & Warranty).",
+      "zh": "通过深链打开 AppleCare & Warranty 面板，并验证 AppleCare & Warranty 窗口标题（可见 AppleCare & Warranty）。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-sound-settings-search",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "search System Settings for Sound",
+      "جستجوی Sound در تنظیمات سیستم",
+      "البحث عن Sound في إعدادات النظام",
+      "在系统设置中搜索 Sound"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-appearance",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "appearance"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-appearance",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Appearance",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Appearance",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "click-search",
+        "uses": "native.relocalize_click",
+        "args": {
+          "app": "System Settings",
+          "text": "Search",
+          "exact": false
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "select-existing",
+        "uses": "native.press_key",
+        "args": {
+          "app": "System Settings",
+          "key": "cmd+a"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "type-query",
+        "uses": "native.type_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Sound"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-results",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Sound output",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "text_present",
+            "text": "Sound output",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "clear-existing",
+        "uses": "native.press_key",
+        "args": {
+          "app": "System Settings",
+          "key": "cmd+a"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "clear-query",
+        "uses": "native.press_key",
+        "args": {
+          "app": "System Settings",
+          "key": "backspace"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "clear-exit",
+        "uses": "native.press_key",
+        "args": {
+          "app": "System Settings",
+          "key": "escape"
+        },
+        "expect": [],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Appearance",
+        "app": "System Settings"
+      },
+      {
+        "predicate": "text_present",
+        "text": "Search",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 45000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text",
+        "native.relocalize_click",
+        "native.press_key",
+        "native.type_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Clicked the System Settings search field, typed Sound, verified the Sound output result, then cleared the query and exited search.",
+      "fa": "روی فیلد جستجوی تنظیمات سیستم کلیک شد، Sound تایپ شد، نتیجهٔ Sound output بررسی و سپس عبارت پاک و از حالت جستجو خارج شد.",
+      "ar": "تم النقر على حقل البحث في إعدادات النظام وكتابة Sound والتحقق من نتيجة Sound output ثم مسح العبارة والخروج من البحث.",
+      "zh": "点击了系统设置的搜索框，输入 Sound，验证 Sound output 结果，然后清除查询并退出搜索。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-keyboard-settings-search",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "search System Settings for Keyboard",
+      "جستجوی Keyboard در تنظیمات سیستم",
+      "البحث عن Keyboard في إعدادات النظام",
+      "在系统设置中搜索 Keyboard"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-appearance",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "appearance"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-appearance",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Appearance",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Appearance",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "click-search",
+        "uses": "native.relocalize_click",
+        "args": {
+          "app": "System Settings",
+          "text": "Search",
+          "exact": false
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "select-existing",
+        "uses": "native.press_key",
+        "args": {
+          "app": "System Settings",
+          "key": "cmd+a"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "type-query",
+        "uses": "native.type_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Keyboard"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-results",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Keyboard Brightness",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "text_present",
+            "text": "Keyboard Brightness",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "clear-existing",
+        "uses": "native.press_key",
+        "args": {
+          "app": "System Settings",
+          "key": "cmd+a"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "clear-query",
+        "uses": "native.press_key",
+        "args": {
+          "app": "System Settings",
+          "key": "backspace"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "clear-exit",
+        "uses": "native.press_key",
+        "args": {
+          "app": "System Settings",
+          "key": "escape"
+        },
+        "expect": [],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Appearance",
+        "app": "System Settings"
+      },
+      {
+        "predicate": "text_present",
+        "text": "Search",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 45000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text",
+        "native.relocalize_click",
+        "native.press_key",
+        "native.type_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Clicked the System Settings search field, typed Keyboard, verified the Keyboard Brightness result, then cleared the query and exited search.",
+      "fa": "روی فیلد جستجوی تنظیمات سیستم کلیک شد، Keyboard تایپ شد، نتیجهٔ Keyboard Brightness بررسی و سپس عبارت پاک و از حالت جستجو خارج شد.",
+      "ar": "تم النقر على حقل البحث في إعدادات النظام وكتابة Keyboard والتحقق من نتيجة Keyboard Brightness ثم مسح العبارة والخروج من البحث.",
+      "zh": "点击了系统设置的搜索框，输入 Keyboard，验证 Keyboard Brightness 结果，然后清除查询并退出搜索。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-display-settings-search",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "search System Settings for Display",
+      "جستجوی Display در تنظیمات سیستم",
+      "البحث عن Display في إعدادات النظام",
+      "在系统设置中搜索 Display"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-appearance",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "appearance"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-appearance",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Appearance",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Appearance",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "click-search",
+        "uses": "native.relocalize_click",
+        "args": {
+          "app": "System Settings",
+          "text": "Search",
+          "exact": false
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "select-existing",
+        "uses": "native.press_key",
+        "args": {
+          "app": "System Settings",
+          "key": "cmd+a"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "type-query",
+        "uses": "native.type_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Display"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-results",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Display Presets",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "text_present",
+            "text": "Display Presets",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "clear-existing",
+        "uses": "native.press_key",
+        "args": {
+          "app": "System Settings",
+          "key": "cmd+a"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "clear-query",
+        "uses": "native.press_key",
+        "args": {
+          "app": "System Settings",
+          "key": "backspace"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "clear-exit",
+        "uses": "native.press_key",
+        "args": {
+          "app": "System Settings",
+          "key": "escape"
+        },
+        "expect": [],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Appearance",
+        "app": "System Settings"
+      },
+      {
+        "predicate": "text_present",
+        "text": "Search",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 45000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text",
+        "native.relocalize_click",
+        "native.press_key",
+        "native.type_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Clicked the System Settings search field, typed Display, verified the Display Presets result, then cleared the query and exited search.",
+      "fa": "روی فیلد جستجوی تنظیمات سیستم کلیک شد، Display تایپ شد، نتیجهٔ Display Presets بررسی و سپس عبارت پاک و از حالت جستجو خارج شد.",
+      "ar": "تم النقر على حقل البحث في إعدادات النظام وكتابة Display والتحقق من نتيجة Display Presets ثم مسح العبارة والخروج من البحث.",
+      "zh": "点击了系统设置的搜索框，输入 Display，验证 Display Presets 结果，然后清除查询并退出搜索。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-bluetooth-settings-search",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "search System Settings for Bluetooth",
+      "جستجوی Bluetooth در تنظیمات سیستم",
+      "البحث عن Bluetooth في إعدادات النظام",
+      "在系统设置中搜索 Bluetooth"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.systempreferences"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-appearance",
+        "uses": "native.open_settings",
+        "args": {
+          "pane": "appearance"
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.systempreferences"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "wait-appearance",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Appearance",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "window_title_contains",
+            "text": "Appearance",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "click-search",
+        "uses": "native.relocalize_click",
+        "args": {
+          "app": "System Settings",
+          "text": "Search",
+          "exact": false
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "select-existing",
+        "uses": "native.press_key",
+        "args": {
+          "app": "System Settings",
+          "key": "cmd+a"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "type-query",
+        "uses": "native.type_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Bluetooth"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-results",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "System Settings",
+          "text": "Bluetooth Sharing",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "text_present",
+            "text": "Bluetooth Sharing",
+            "app": "System Settings"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "clear-existing",
+        "uses": "native.press_key",
+        "args": {
+          "app": "System Settings",
+          "key": "cmd+a"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "clear-query",
+        "uses": "native.press_key",
+        "args": {
+          "app": "System Settings",
+          "key": "backspace"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "clear-exit",
+        "uses": "native.press_key",
+        "args": {
+          "app": "System Settings",
+          "key": "escape"
+        },
+        "expect": [],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "window_title_contains",
+        "text": "Appearance",
+        "app": "System Settings"
+      },
+      {
+        "predicate": "text_present",
+        "text": "Search",
+        "app": "System Settings"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 45000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_settings",
+        "native.wait_text",
+        "native.relocalize_click",
+        "native.press_key",
+        "native.type_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Clicked the System Settings search field, typed Bluetooth, verified the Bluetooth Sharing result, then cleared the query and exited search.",
+      "fa": "روی فیلد جستجوی تنظیمات سیستم کلیک شد، Bluetooth تایپ شد، نتیجهٔ Bluetooth Sharing بررسی و سپس عبارت پاک و از حالت جستجو خارج شد.",
+      "ar": "تم النقر على حقل البحث في إعدادات النظام وكتابة Bluetooth والتحقق من نتيجة Bluetooth Sharing ثم مسح العبارة والخروج من البحث.",
+      "zh": "点击了系统设置的搜索框，输入 Bluetooth，验证 Bluetooth Sharing 结果，然后清除查询并退出搜索。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-calculator-arithmetic-9",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "calculate 27+48 in Calculator",
+      "محاسبهٔ 27+48 در Calculator",
+      "احسب 27+48 في Calculator",
+      "在 Calculator 中计算 27+48"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.calculator"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Calculator"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-window",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "Calculator",
+          "text": "mc",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.calculator"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "focus-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Calculator",
+          "timeout_ms": 4000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Calculator"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "clear",
+        "uses": "native.press_key",
+        "args": {
+          "app": "Calculator",
+          "key": "escape"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "enter-expression",
+        "uses": "native.type_text",
+        "args": {
+          "app": "Calculator",
+          "text": "27+48",
+          "unicode": true
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "evaluate",
+        "uses": "native.press_key",
+        "args": {
+          "app": "Calculator",
+          "key": "return"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-result",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "Calculator",
+          "text": "75",
+          "timeout": 4
+        },
+        "expect": [
+          {
+            "predicate": "text_present",
+            "text": "75",
+            "app": "Calculator"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.calculator"
+      },
+      {
+        "predicate": "text_present",
+        "text": "75",
+        "app": "Calculator"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_text",
+        "native.wait_frontmost",
+        "native.press_key",
+        "native.type_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened Calculator, cleared it, typed 27+48 as synthetic key events, pressed return and verified the display shows 75.",
+      "fa": "Calculator باز شد، پاک شد، عبارت 27+48 با key eventهای سنتزی تایپ شد، return زده شد و نمایش 75 بررسی شد.",
+      "ar": "فُتح Calculator وتم مسحه وكتابة 27+48 بأحداث مفاتيح صناعية والضغط على return والتحقق من ظهور 75.",
+      "zh": "打开 Calculator，清空后以合成键盘事件输入 27+48，按回车并验证显示为 75。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-calculator-arithmetic-10",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "calculate 93-58 in Calculator",
+      "محاسبهٔ 93-58 در Calculator",
+      "احسب 93-58 في Calculator",
+      "在 Calculator 中计算 93-58"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.calculator"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Calculator"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-window",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "Calculator",
+          "text": "mc",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.calculator"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "focus-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Calculator",
+          "timeout_ms": 4000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Calculator"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "clear",
+        "uses": "native.press_key",
+        "args": {
+          "app": "Calculator",
+          "key": "escape"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "enter-expression",
+        "uses": "native.type_text",
+        "args": {
+          "app": "Calculator",
+          "text": "93-58",
+          "unicode": true
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "evaluate",
+        "uses": "native.press_key",
+        "args": {
+          "app": "Calculator",
+          "key": "return"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-result",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "Calculator",
+          "text": "35",
+          "timeout": 4
+        },
+        "expect": [
+          {
+            "predicate": "text_present",
+            "text": "35",
+            "app": "Calculator"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.calculator"
+      },
+      {
+        "predicate": "text_present",
+        "text": "35",
+        "app": "Calculator"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_text",
+        "native.wait_frontmost",
+        "native.press_key",
+        "native.type_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened Calculator, cleared it, typed 93-58 as synthetic key events, pressed return and verified the display shows 35.",
+      "fa": "Calculator باز شد، پاک شد، عبارت 93-58 با key eventهای سنتزی تایپ شد، return زده شد و نمایش 35 بررسی شد.",
+      "ar": "فُتح Calculator وتم مسحه وكتابة 93-58 بأحداث مفاتيح صناعية والضغط على return والتحقق من ظهور 35.",
+      "zh": "打开 Calculator，清空后以合成键盘事件输入 93-58，按回车并验证显示为 35。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-calculator-arithmetic-11",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "calculate 24*3 in Calculator",
+      "محاسبهٔ 24*3 در Calculator",
+      "احسب 24*3 في Calculator",
+      "在 Calculator 中计算 24*3"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.calculator"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Calculator"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-window",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "Calculator",
+          "text": "mc",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.calculator"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "focus-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Calculator",
+          "timeout_ms": 4000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Calculator"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "clear",
+        "uses": "native.press_key",
+        "args": {
+          "app": "Calculator",
+          "key": "escape"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "enter-expression",
+        "uses": "native.type_text",
+        "args": {
+          "app": "Calculator",
+          "text": "24*3",
+          "unicode": true
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "evaluate",
+        "uses": "native.press_key",
+        "args": {
+          "app": "Calculator",
+          "key": "return"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-result",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "Calculator",
+          "text": "72",
+          "timeout": 4
+        },
+        "expect": [
+          {
+            "predicate": "text_present",
+            "text": "72",
+            "app": "Calculator"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.calculator"
+      },
+      {
+        "predicate": "text_present",
+        "text": "72",
+        "app": "Calculator"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_text",
+        "native.wait_frontmost",
+        "native.press_key",
+        "native.type_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened Calculator, cleared it, typed 24*3 as synthetic key events, pressed return and verified the display shows 72.",
+      "fa": "Calculator باز شد، پاک شد، عبارت 24*3 با key eventهای سنتزی تایپ شد، return زده شد و نمایش 72 بررسی شد.",
+      "ar": "فُتح Calculator وتم مسحه وكتابة 24*3 بأحداث مفاتيح صناعية والضغط على return والتحقق من ظهور 72.",
+      "zh": "打开 Calculator，清空后以合成键盘事件输入 24*3，按回车并验证显示为 72。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-calculator-arithmetic-12",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "calculate 189/9 in Calculator",
+      "محاسبهٔ 189/9 در Calculator",
+      "احسب 189/9 في Calculator",
+      "在 Calculator 中计算 189/9"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.calculator"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Calculator"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-window",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "Calculator",
+          "text": "mc",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.calculator"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "focus-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Calculator",
+          "timeout_ms": 4000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Calculator"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "clear",
+        "uses": "native.press_key",
+        "args": {
+          "app": "Calculator",
+          "key": "escape"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "enter-expression",
+        "uses": "native.type_text",
+        "args": {
+          "app": "Calculator",
+          "text": "189/9",
+          "unicode": true
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "evaluate",
+        "uses": "native.press_key",
+        "args": {
+          "app": "Calculator",
+          "key": "return"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-result",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "Calculator",
+          "text": "21",
+          "timeout": 4
+        },
+        "expect": [
+          {
+            "predicate": "text_present",
+            "text": "21",
+            "app": "Calculator"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.calculator"
+      },
+      {
+        "predicate": "text_present",
+        "text": "21",
+        "app": "Calculator"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_text",
+        "native.wait_frontmost",
+        "native.press_key",
+        "native.type_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened Calculator, cleared it, typed 189/9 as synthetic key events, pressed return and verified the display shows 21.",
+      "fa": "Calculator باز شد، پاک شد، عبارت 189/9 با key eventهای سنتزی تایپ شد، return زده شد و نمایش 21 بررسی شد.",
+      "ar": "فُتح Calculator وتم مسحه وكتابة 189/9 بأحداث مفاتيح صناعية والضغط على return والتحقق من ظهور 21.",
+      "zh": "打开 Calculator，清空后以合成键盘事件输入 189/9，按回车并验证显示为 21。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
+  },
+  {
+    "schema": 1,
+    "id": "docs-ui-calculator-arithmetic-13",
+    "source": "docs_pack",
+    "enabled": true,
+    "triggers": [
+      "calculate 67+89 in Calculator",
+      "محاسبهٔ 67+89 در Calculator",
+      "احسب 67+89 في Calculator",
+      "在 Calculator 中计算 67+89"
+    ],
+    "params": {},
+    "preconditions": [
+      {
+        "predicate": "app_exists",
+        "bundle_id": "com.apple.calculator"
+      }
+    ],
+    "steps": [
+      {
+        "id": "open-app",
+        "uses": "native.open_app",
+        "args": {
+          "app": "Calculator"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-window",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "Calculator",
+          "text": "mc",
+          "timeout": 5
+        },
+        "expect": [
+          {
+            "predicate": "app_running",
+            "bundle_id": "com.apple.calculator"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "focus-frontmost",
+        "uses": "native.wait_frontmost",
+        "args": {
+          "app": "Calculator",
+          "timeout_ms": 4000
+        },
+        "expect": [
+          {
+            "predicate": "app_frontmost",
+            "app": "Calculator"
+          }
+        ],
+        "on_fail": []
+      },
+      {
+        "id": "clear",
+        "uses": "native.press_key",
+        "args": {
+          "app": "Calculator",
+          "key": "escape"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "enter-expression",
+        "uses": "native.type_text",
+        "args": {
+          "app": "Calculator",
+          "text": "67+89",
+          "unicode": true
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "evaluate",
+        "uses": "native.press_key",
+        "args": {
+          "app": "Calculator",
+          "key": "return"
+        },
+        "expect": [],
+        "on_fail": []
+      },
+      {
+        "id": "wait-result",
+        "uses": "native.wait_text",
+        "args": {
+          "app": "Calculator",
+          "text": "156",
+          "timeout": 4
+        },
+        "expect": [
+          {
+            "predicate": "text_present",
+            "text": "156",
+            "app": "Calculator"
+          }
+        ],
+        "on_fail": []
+      }
+    ],
+    "verify": [
+      {
+        "predicate": "app_running",
+        "bundle_id": "com.apple.calculator"
+      },
+      {
+        "predicate": "text_present",
+        "text": "156",
+        "app": "Calculator"
+      }
+    ],
+    "policy": {
+      "side_effect": "ui",
+      "permissions": [
+        "screen_recording",
+        "accessibility"
+      ],
+      "timeout_ms": 30000,
+      "max_retries": 0,
+      "idempotent": true,
+      "snapshot": false,
+      "tools": [
+        "native.open_app",
+        "native.wait_text",
+        "native.wait_frontmost",
+        "native.press_key",
+        "native.type_text"
+      ],
+      "requires_confirmation": false
+    },
+    "report": {
+      "en": "Opened Calculator, cleared it, typed 67+89 as synthetic key events, pressed return and verified the display shows 156.",
+      "fa": "Calculator باز شد، پاک شد، عبارت 67+89 با key eventهای سنتزی تایپ شد، return زده شد و نمایش 156 بررسی شد.",
+      "ar": "فُتح Calculator وتم مسحه وكتابة 67+89 بأحداث مفاتيح صناعية والضغط على return والتحقق من ظهور 156.",
+      "zh": "打开 Calculator，清空后以合成键盘事件输入 67+89，按回车并验证显示为 156。"
+    },
+    "source_url": "https://support.apple.com/guide/mac-help/welcome/mac",
+    "verified_on": "macOS 27.3 (26C62), Apple M1, 2026-12-30 via alterc-desktop --bench-docs --run",
+    "status": "verified"
   }
 ]
