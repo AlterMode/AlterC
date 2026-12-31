@@ -107,22 +107,33 @@ any `--bench*` mode is active.
 
 Workflows live in `.github/workflows/ci.yml` and `.github/workflows/release.yml`.
 They target the standard arm64 `macos-15` runner label and assert
-`uname -m == arm64` before doing anything. `macos-26` was tried while it had
-hosted-runner capacity problems and often sat queued until the 15-minute limit;
-`macos-15` is the working hosted label for release builds (Intel labels are
-still rejected). Hosted macOS arm64 capacity is still intermittent: the first
-v1.0.2 tag attempts hit the 15-minute queue timeout, then a later tag run
-acquired a runner and completed in 6m1s on 2026-12-31. All actions are pinned to commit
-SHAs, `permissions` are minimal, and PR runs never receive secrets. CI asserts `uname -m == arm64`, builds the bundle in
-ad-hoc mode, checks that no model archives are in `Resources`, and uploads a
-smoke artifact. Release workflow runs on `v*` tags (first: `v1.0.0`) or manual
-dispatch with a tag input (and `dry_run=true` to build/upload workflow artifacts
-without attestation or publishing). The job no longer sets a deployment
+`uname -m == arm64` before doing anything. Hosted macOS arm64 capacity is
+shared and intermittent: failed runs in the Actions history before
+2026-12-31 were primarily jobs that sat queued for the 15-minute hosted-runner
+acquisition limit (the job status shows `cancelled`/`Not acquired by Runner`),
+not test failures. Recent v1.0.3 runs acquired runners in a few minutes; the
+release workflow completed in 5m30s of job time plus queue wait. For a stuck
+queue, wait for the 15-minute expiry or cancel, then use **Run workflow** with
+`runner_label` set to `macos-15`, `macos-26`, or `xcode-27` (all standard arm64
+labels; Intel labels are rejected). Do not classify runner-queue expiry as a
+code/build bug before checking the job annotation.
+
+All actions are pinned to commit SHAs, `permissions` are minimal, and PR runs
+never receive secrets. CI skips documentation/screenshot-only changes
+(`**.md`, `docs/**`, images) via `paths-ignore`, cancels superseded main-branch
+runs through concurrency, checks `uname -m == arm64`, runs formatting, tests,
+`gui-v2` mock tests, the macOS adapter compile check, audit/deny/hygiene and
+license regeneration, builds the bundle in ad-hoc mode, checks that no model
+archives are in `Resources`, and uploads a smoke artifact. Release workflow
+runs on `v*` tags (first: `v1.0.0`) or manual dispatch with a tag input,
+optional `runner_label`, and `dry_run=true` to build/upload workflow artifacts
+without attestation or publishing. The job no longer sets a deployment
 environment because the old empty `release` environment had no secrets or
 protection rules; add a protected environment back when signing secrets or
 approvals exist. The workflow verifies the tag matches
-`Cargo.toml`/`Cargo.lock`, runs the checks (including `gui-v2` mock tests and
-the macOS adapter compile check), builds the bundle, and publishes:
+`Cargo.toml`/`Cargo.lock`, runs the checks (including `gui-v2` mock tests,
+the macOS adapter compile check and release hygiene), builds the bundle, and
+publishes:
 
 - `AlterC-1.0.0-macos-arm64.zip`
 - `AlterC-1.0.0-macos-arm64.dmg`

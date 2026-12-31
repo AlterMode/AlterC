@@ -3,19 +3,42 @@ name: CI
 on:
   push:
     branches: [main]
+    # Documentation-only commits do not need a scarce hosted macOS arm64
+    # runner. Code, Cargo, scripts and workflow changes still run full CI.
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "README*"
+      - "LICENSE"
+      - "NOTICE"
+      - "THIRD_PARTY_NOTICES.md"
   pull_request:
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "README*"
+      - "LICENSE"
+      - "NOTICE"
+      - "THIRD_PARTY_NOTICES.md"
   workflow_dispatch:
+    inputs:
+      runner_label:
+        description: "Hosted macOS arm64 runner label (macos-15, macos-26, xcode-27)"
+        required: false
+        default: "macos-15"
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A newer push supersedes an older queued/running CI commit.
+  cancel-in-progress: true
 
 jobs:
   test-macos-arm64:
-    runs-on: macos-15
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.runner_label || 'macos-15' }}
+    timeout-minutes: 45
     env:
       RUST_TOOLCHAIN: "1.97.0"
       CARGO_AUDIT_VERSION: "0.23.0"
@@ -58,7 +81,9 @@ jobs:
       - name: Install ImageMagick
         run: |
           set -euo pipefail
-          brew install imagemagick
+          if ! command -v magick >/dev/null 2>&1; then
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install imagemagick
+          fi
 
       - name: Install pinned sidecars and Rocuronium detector
         run: |
@@ -102,6 +127,7 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           cargo audit
           cargo deny check advisories bans licenses sources
+          apps/alterc-desktop/scripts/check_release_hygiene.sh
 
       - name: Regenerate third-party license bundle and verify it is current
         run: |

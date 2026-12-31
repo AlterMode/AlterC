@@ -7,9 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag matching Cargo.toml (e.g. v1.0.0)'
+        description: 'Release tag matching Cargo.toml (e.g. v1.0.3)'
         required: true
-        default: 'v1.0.0'
+        default: 'v1.0.3'
+      runner_label:
+        description: 'Hosted macOS arm64 runner label (macos-15, macos-26, xcode-27)'
+        required: false
+        default: 'macos-15'
       dry_run:
         description: 'Build and upload workflow artifacts without attestation or GitHub release'
         type: boolean
@@ -25,7 +29,8 @@ concurrency:
 
 jobs:
   release-macos-arm64:
-    runs-on: macos-15
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.runner_label || 'macos-15' }}
+    timeout-minutes: 45
     permissions:
       contents: write
       id-token: write
@@ -103,7 +108,9 @@ jobs:
       - name: Install ImageMagick and pinned sidecars
         run: |
           set -euo pipefail
-          brew install imagemagick
+          if ! command -v magick >/dev/null 2>&1; then
+            HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install imagemagick
+          fi
           export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
           ./scripts/install.sh
 
@@ -127,6 +134,7 @@ jobs:
           chmod +x "$HOME/.local/bin/cargo-audit" "$HOME/.local/bin/cargo-deny"
           cargo audit
           cargo deny check advisories bans licenses sources
+          apps/alterc-desktop/scripts/check_release_hygiene.sh
           python3 apps/alterc-desktop/scripts/collect_third_party_licenses.py
           git diff --exit-code docs/THIRD_PARTY_LICENSES.md docs/THIRD_PARTY_LICENSE_GAPS.md docs/third-party-license-texts.tar.gz
 
