@@ -15,7 +15,7 @@ Mac automation usually means either memorized shortcuts or an assistant that cli
 - **Summon it anywhere.** A global shortcut opens the ink dock on the current screen; type, paste, or use the mic.
 - **Speak on-device.** TinyASR language packs run locally, detect the spoken language on every recording, and run a fresh voice command automatically; transcript text appended to an existing draft waits for you to edit and send. Optional read-aloud uses the آوا/tiny-ava voice.
 - **Verified local workflows.** Dark/light appearance, Settings panes, opening or focusing apps, volume changes and the built-in Docs Pack run on your Mac before any model or network call. Failed checks show the real error.
-- **Bring your own model.** Add an OpenAI-compatible or Anthropic key (stored in macOS Keychain), or enable local Ollama. Successful tasks can be turned into learned recipes that wait for your confirmation.
+- **Bring your own model.** Add an OpenAI-compatible or Anthropic key (stored in macOS Keychain), or enable local Ollama. Follow-ups keep the last six accepted exchanges as context, and a message sent while a task is running becomes a steering instruction for the next step. Successful tasks can be turned into learned recipes that wait for your confirmation.
 - **Capture text from the screen.** Select a region; its OCR text is attached to your next prompt.
 - **Optional agent bridge.** A stdio MCP server lets agent harnesses call AlterC's local workflows and tools; it stays off until you enable it in Settings.
 - **Local first.** No telemetry, no upload, no auto-update endpoint. Interface in English, Persian, Arabic and Chinese with RTL/LTR, light/dark themes, keyboard navigation and Reduce Motion.
@@ -24,7 +24,7 @@ Mac automation usually means either memorized shortcuts or an assistant that cli
 
 1. Open [GitHub Releases](https://github.com/AlterMode/alterc/releases/latest) and download the latest **DMG** (`AlterC-<version>-macos-arm64.dmg`) — or the ZIP. Requires a Mac with Apple silicon (macOS arm64). Every release also includes `SHA256SUMS-<version>.txt` and the corresponding source archive.
 2. Open the DMG and drag **AlterC** into Applications.
-3. First launch: public builds are ad-hoc signed and not notarized yet, so macOS Gatekeeper may block the app. Open **System Settings → Privacy & Security → Open Anyway**, or right-click `AlterC.app` → **Open**.
+3. First launch: public builds are not notarized yet, so macOS Gatekeeper may block the app. Open **System Settings → Privacy & Security → Open Anyway**, or right-click `AlterC.app` → **Open**. From 1.0.3, releases share one stable signing identity so later updates keep their permissions; upgrading from 1.0.0–1.0.2 may require one final permission grant or Keychain **Allow** prompt.
 4. Follow the four-step welcome: choose the voice languages to download (or skip), record a global shortcut (⌃⌥C is suggested), and open AlterC. You can rerun it later from Settings → General → **Run welcome again**.
 5. In **Settings → Permissions**, grant Screen Recording, Accessibility and Microphone when needed. Screen Recording takes effect after **Relaunch AlterC**; some workflows also ask for Automation.
 

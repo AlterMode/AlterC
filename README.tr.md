@@ -13,9 +13,9 @@
 Mac otomasyonu genelde ya ezberlenmiş kısayollardır ya da körlemesine tıklayan bir yardımcıdır. AlterC ikisinin arasında durur: küçük, yüzer bir dock komutu klavyeden, sesten veya ekrandan alınan metinden yakalar; varsa yerel iş akışını gerçek bir doğrulamayla çalıştırır, yoksa görevi sizin kontrol ettiğiniz bir planlayıcıya devreder. Sonuç doğrulanmadan hiçbir iş "tamamlandı" olarak gösterilmez.
 
 - **Her yerden çağırın.** Global kısayol, koyu dock'u geçerli ekranda açar; yazın, yapıştırın veya mikrofonu kullanın.
-- **Cihazda konuşun.** TinyASR dil paketleri yerelde çalışır, her kayıtta konuşulan dili algılar ve metni göndermeden yazı alanına koyar. آوا/tiny-ava ile sesli okuma isteğe bağlıdır.
+- **Cihazda konuşun.** TinyASR dil paketleri yerelde çalışır, her kayıtta konuşulan dili algılar ve yeni bir sesli komutu otomatik çalıştırır; mevcut bir taslağa eklenen metin düzenleyip göndermeni bekler. آوا/tiny-ava ile sesli okuma isteğe bağlıdır.
 - **Doğrulanmış yerel iş akışları.** Açık/koyu görünüm, Ayarlar panelleri, uygulama açma veya öne getirme, ses seviyesi ve gömülü Docs Pack herhangi bir model ya da ağ çağrısından önce Mac'inizde çalışır; doğrulama başarısız olursa gerçek hata gösterilir.
-- **Kendi modelinizi getirin.** OpenAI uyumlu veya Anthropic anahtarı ekleyin (macOS Anahtar Zinciri'nde saklanır) ya da yerel Ollama'yı etkinleştirin. Başarılı görevler, siz onaylayana kadar bekleyen öğrenilmiş tariflere dönüşebilir.
+- **Kendi modelinizi getirin.** OpenAI uyumlu veya Anthropic anahtarı ekleyin (macOS Anahtar Zinciri'nde saklanır) ya da yerel Ollama'yı etkinleştirin. Takip istekleri son altı kabul edilmiş alışverişi bağlam olarak tutar ve bir görev çalışırken gönderilen mesaj sonraki adım için yönlendirme talimatı olarak kuyruğa alınır. Başarılı görevler, siz onaylayana kadar bekleyen öğrenilmiş tariflere dönüşebilir.
 - **Ekrandan metin alın.** Bir bölge seçin; OCR metni bir sonraki isteğe eklenir.
 - **İsteğe bağlı ajan köprüsü.** stdio MCP sunucusu, ajan koşucularının AlterC'nin yerel iş akışlarını ve araçlarını çağırmasını sağlar; Settings'te açana kadar kapalıdır.
 - **Yerel öncelikli.** Telemetri yok, yükleme yok, otomatik güncelleme uç noktası yok. Arayüz İngilizce, Farsça, Arapça ve Çince; RTL/LTR, açık/koyu tema, klavye gezinmesi ve Reduce Motion desteği var.
@@ -24,7 +24,7 @@ Mac otomasyonu genelde ya ezberlenmiş kısayollardır ya da körlemesine tıkla
 
 1. [GitHub Releases](https://github.com/AlterMode/alterc/releases/latest) sayfasını açın ve en son **DMG**'yi (`AlterC-<version>-macos-arm64.dmg`) veya ZIP'i indirin. Apple silicon Mac (macOS arm64) gerekir. Her sürüm ayrıca `SHA256SUMS-<version>.txt` ve ilgili kaynak arşivini içerir.
 2. DMG'yi açın ve **AlterC**'yi Applications klasörüne sürükleyin.
-3. İlk açılış: Genel derlemeler ad-hoc imzalıdır ve henüz notarize edilmemiştir, bu yüzden Gatekeeper uygulamayı engelleyebilir. **System Settings → Privacy & Security → Open Anyway** yolunu izleyin veya `AlterC.app`'e sağ tıklayıp **Open** seçin.
+3. İlk açılış: Genel derlemeler henüz notarize edilmemiştir, bu yüzden Gatekeeper uygulamayı engelleyebilir. **System Settings → Privacy & Security → Open Anyway** yolunu izleyin veya `AlterC.app`'e sağ tıklayıp **Open** seçin. 1.0.3'ten itibaren sürümler tek bir kararlı imzalama kimliği kullanır; böylece sonraki güncellemeler izinlerini korur. 1.0.0–1.0.2'den yükseltme son bir izin veya Anahtar Zinciri için bir kez **Allow** isteyebilir.
 4. Dört adımlı karşılamayı izleyin: indirilecek ses dillerini seçin (veya atlayın), global kısayolu kaydedin (⌃⌥C önerilir) ve AlterC'yi açın. Daha sonra `Settings → General → Run welcome again` ile tekrar çalıştırabilirsiniz.
 5. **Settings → Permissions** bölümünde gerektiğinde Ekran Kaydı, Erişilebilirlik ve Mikrofon izinlerini verin. Ekran Kaydı **Relaunch AlterC** sonrasında etkin olur; bazı iş akışları Automation izni de ister.
 

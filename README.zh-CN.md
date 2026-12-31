@@ -13,9 +13,9 @@
 Mac 自动化通常要么靠记住一堆快捷键，要么靠一个盲目点击的助手。AlterC 站在两者之间：一个悬浮的墨色 dock 接收来自键盘、语音或屏幕截图的指令；能本地完成的工作流会执行并验证真实结果，其余交给由你控制的规划模型。没有经过验证的操作不会显示为“已完成”。
 
 - **随处唤出。** 全局快捷键在当前屏幕打开墨色 dock；直接输入、粘贴或使用麦克风。
-- **本机语音。** TinyASR 语言包在本机运行，每次录音自动检测语言，把转写放进输入框而不会自动发送；可选使用 آوا/tiny-ava 朗读最终报告。
+- **本机语音。** TinyASR 语言包在本机运行，每次录音自动检测语言，新的语音指令会自动执行；只有当输入框已有草稿时，转写才会追加到草稿并等待你编辑和发送。可选使用 آوا/tiny-ava 朗读最终报告。
 - **经过验证的本地工作流。** 浅色/深色外观、系统设置面板、打开或聚焦应用、音量调整以及内置 Docs Pack 都在本机执行，早于任何模型或网络调用；检查失败会显示真实错误。
-- **带上你自己的模型。** 添加 OpenAI 兼容或 Anthropic 密钥（保存在 macOS 钥匙串），或启用本地 Ollama。成功的任务可以变成需要你确认后才会执行的学习配方。
+- **带上你自己的模型。** 添加 OpenAI 兼容或 Anthropic 密钥（保存在 macOS 钥匙串），或启用本地 Ollama。追问会保留最近六轮已接受的对话作为上下文，任务运行期间发送的消息会作为下一步的引导指令排队。成功的任务可以变成需要你确认后才会执行的学习配方。
 - **从屏幕取字。** 框选一块区域，OCR 文本会附加到下一条提示里。
 - **可选的 agent 桥接。** stdio MCP 服务器让 agent 框架调用 AlterC 的本地工作流和工具；在设置中启用前保持关闭。
 - **本地优先。** 无遥测、不上传、无自动更新端点。界面支持英语、波斯语、阿拉伯语、中文及 RTL/LTR、明暗主题、键盘导航和 Reduce Motion。
@@ -24,7 +24,7 @@ Mac 自动化通常要么靠记住一堆快捷键，要么靠一个盲目点击�
 
 1. 打开 [GitHub Releases](https://github.com/AlterMode/alterc/releases/latest)，下载最新的 **DMG**（`AlterC-<version>-macos-arm64.dmg`）或 ZIP。需要 Apple silicon Mac（macOS arm64）。每个版本还附带 `SHA256SUMS-<version>.txt` 和对应源码包。
 2. 打开 DMG，把 **AlterC** 拖进 Applications。
-3. 首次启动：公开构建为 ad-hoc 签名，尚未公证，macOS Gatekeeper 可能拦截。进入 **System Settings → Privacy & Security → Open Anyway**，或右键 `AlterC.app` 选择 **Open**。
+3. 首次启动：公开构建尚未公证，macOS Gatekeeper 可能拦截。进入 **System Settings → Privacy & Security → Open Anyway**，或右键 `AlterC.app` 选择 **Open**。从 1.0.3 起，各版本共用同一稳定签名身份，后续更新会保留权限；从 1.0.0–1.0.2 升级可能需要最后再授权一次，或输入一次钥匙串 **Allow**。
 4. 按四步引导操作：选择要下载的语音语言（可跳过）、录制全局快捷键（建议 ⌃⌥C），然后打开 AlterC。之后可在 `Settings → General → Run welcome again` 重新运行。
 5. 在 **Settings → Permissions** 中按需授予屏幕录制、辅助功能和麦克风权限。屏幕录制权限需要点击 **Relaunch AlterC** 后才生效；部分工作流还会请求自动化权限。
 
