@@ -76,10 +76,9 @@ AlterC 1.0.3+ releases are signed with the stable self-signed
 `AlterC Release Signing` identity (see `docs/SIGNING_AND_UPDATES.md`) and are
 not yet notarized with an Apple Developer ID. Homebrew downloads the DMG
 directly, so browser quarantine is normally absent; if macOS still blocks the
-first launch, use System Settings → Privacy & Security → Open Anyway, or
-`brew install --cask --no-quarantine alterc`. Once a Developer ID is available,
-the release workflow signs/notarizes the same DMG asset and the cask keeps
-working unchanged.
+first launch, open System Settings → Privacy & Security → Open Anyway. Once a
+Developer ID is available, the release workflow signs/notarizes the same DMG
+asset and the cask keeps working unchanged.
 
 ## Verification commands
 
