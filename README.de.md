@@ -6,7 +6,7 @@
 
 Entwickelt von [AlterMode](https://altermode.xyz). Freie Software unter AGPL-3.0-or-later.
 
-![AlterC Einrichtung in vier Schritten, Spracheinstellungen und das schwebende Dock](docs/assets/screenshots/hero-en.png)
+![AlterC-Dock mit dem Befehl „set volume to 25%“ und der geprüften Berichtskarte](docs/assets/screenshots/hero-de.png)
 
 ## Was es macht
 

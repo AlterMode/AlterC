@@ -6,7 +6,7 @@
 
 من صنع [AlterMode](https://altermode.xyz). برنامج حرّ بموجب AGPL-3.0-or-later.
 
-![التهيئة من أربع خطوات وإعدادات الصوت وشريط AlterC العائم](docs/assets/screenshots/hero-ar.png)
+![شريط AlterC مع الأمر “set volume to 25%” وبطاقة التقرير الموثّق](docs/assets/screenshots/hero-ar.png)
 
 ## ماذا يفعل
 

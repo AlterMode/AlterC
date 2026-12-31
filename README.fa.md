@@ -6,7 +6,7 @@
 
 محصول [AlterMode](https://altermode.xyz). نرم‌افزار آزاد تحت AGPL-3.0-or-later.
 
-![onboarding چهارقدمی، تنظیمات صدا و dock شناور AlterC](docs/assets/screenshots/hero-fa.png)
+![dock الترC با فرمان «set volume to 25%» و کارت گزارش تأییدشده](docs/assets/screenshots/hero-fa.png)
 
 ## چه کاری انجام می‌دهد
 

@@ -6,7 +6,7 @@
 
 [AlterMode](https://altermode.xyz) tarafından geliştirildi. AGPL-3.0-or-later lisansıyla özgür yazılım.
 
-![AlterC dört adımlı karşılama, Ses ayarları ve yüzer dock](docs/assets/screenshots/hero-en.png)
+![AlterC dock'unda “set volume to 25%” komutu ve doğrulanmış rapor kartı](docs/assets/screenshots/hero-tr.png)
 
 ## Ne yapar
 

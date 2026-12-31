@@ -6,7 +6,7 @@
 
 由 [AlterMode](https://altermode.xyz) 打造，基于 AGPL-3.0-or-later 的自由软件。
 
-![AlterC 四步引导、语音设置与浮动 dock](docs/assets/screenshots/hero-zh.png)
+![AlterC dock 中的命令 “set volume to 25%” 与经过验证的报告卡片](docs/assets/screenshots/hero-zh.png)
 
 ## 它做什么
 

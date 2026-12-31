@@ -6,7 +6,7 @@
 
 Créé par [AlterMode](https://altermode.xyz). Logiciel libre sous AGPL-3.0-or-later.
 
-![Accueil en quatre étapes, réglages Vocal et le dock flottant d'AlterC](docs/assets/screenshots/hero-en.png)
+![Le dock AlterC avec la commande « set volume to 25% » et la carte de rapport vérifiée](docs/assets/screenshots/hero-fr.png)
 
 ## Ce qu'il fait
 

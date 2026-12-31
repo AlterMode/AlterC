@@ -6,7 +6,7 @@
 
 Built by [AlterMode](https://altermode.xyz). Free software under AGPL-3.0-or-later.
 
-![AlterC onboarding, Voice settings, and the floating dock](docs/assets/screenshots/hero-en.png)
+![AlterC dock with the command “set volume to 25%” and the verified report card](docs/assets/screenshots/hero-en.png)
 
 ## What it does
 
