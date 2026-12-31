@@ -110,14 +110,19 @@ They target the standard arm64 `macos-15` runner label and assert
 `uname -m == arm64` before doing anything. `macos-26` was tried while it had
 hosted-runner capacity problems and often sat queued until the 15-minute limit;
 `macos-15` is the working hosted label for release builds (Intel labels are
-still rejected). All actions are pinned to commit
+still rejected). Hosted macOS arm64 capacity is still intermittent: the first
+v1.0.2 tag attempts hit the 15-minute queue timeout, then a later tag run
+acquired a runner and completed in 6m1s on 2026-12-31. All actions are pinned to commit
 SHAs, `permissions` are minimal, and PR runs never receive secrets. CI asserts `uname -m == arm64`, builds the bundle in
 ad-hoc mode, checks that no model archives are in `Resources`, and uploads a
 smoke artifact. Release workflow runs on `v*` tags (first: `v1.0.0`) or manual
 dispatch with a tag input (and `dry_run=true` to build/upload workflow artifacts
-without attestation or publishing) in the protected `release` environment; it
-verifies the tag matches `Cargo.toml`/`Cargo.lock`, runs the checks, builds the
-bundle, and publishes:
+without attestation or publishing). The job no longer sets a deployment
+environment because the old empty `release` environment had no secrets or
+protection rules; add a protected environment back when signing secrets or
+approvals exist. The workflow verifies the tag matches
+`Cargo.toml`/`Cargo.lock`, runs the checks (including `gui-v2` mock tests and
+the macOS adapter compile check), builds the bundle, and publishes:
 
 - `AlterC-1.0.0-macos-arm64.zip`
 - `AlterC-1.0.0-macos-arm64.dmg`
