@@ -1059,3 +1059,55 @@ mod tests {
         );
     }
 }
+
+/// Keep the floating host above every normal/full-screen app and on all
+/// Spaces, without stealing menu-level placement.
+#[cfg(target_os = "macos")]
+pub fn configure_overlay_window(window: &freya::winit::window::Window) {
+    use freya::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use objc2_app_kit::{NSStatusWindowLevel, NSWindowCollectionBehavior as Behavior};
+    let Ok(handle) = window.window_handle() else {
+        return;
+    };
+    let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
+        return;
+    };
+    // SAFETY: winit returns its live NSView; the call runs on the UI thread.
+    unsafe {
+        let view = handle.ns_view.as_ptr().cast::<objc2_app_kit::NSView>();
+        let Some(view) = view.as_ref() else {
+            return;
+        };
+        let Some(ns_window) = view.window() else {
+            return;
+        };
+        ns_window.setCollectionBehavior(
+            Behavior::CanJoinAllSpaces
+                | Behavior::FullScreenAuxiliary
+                | Behavior::Stationary
+                | Behavior::IgnoresCycle,
+        );
+        ns_window.setLevel(NSStatusWindowLevel);
+        ns_window.setHidesOnDeactivate(false);
+        ns_window.setCanHide(false);
+    }
+}
+
+/// Unhide the app and activate it after a global-shortcut summon.
+#[cfg(target_os = "macos")]
+pub fn reveal_app() {
+    use objc2_app_kit::NSApplication;
+    use objc2_foundation::MainThreadMarker;
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    let app = NSApplication::sharedApplication(mtm);
+    app.unhide(None);
+    app.activateIgnoringOtherApps(true);
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn configure_overlay_window(_window: &freya::winit::window::Window) {}
+
+#[cfg(not(target_os = "macos"))]
+pub fn reveal_app() {}

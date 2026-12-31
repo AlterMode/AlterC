@@ -67,10 +67,35 @@ func windowsForPid(_ pid: pid_t) -> [[String: Any]] {
         ]
     }
 }
-func mainWindowInfo(pid: pid_t) -> [String: Any]? {
-    windowsForPid(pid).filter { ($0["layer"] as? Int ?? 0) == 0 && ($0["height"] as? Int ?? 0) >= 100 }.sorted {
+func mainWindowInfo(pid: pid_t, onScreenOnly: Bool = false) -> [String: Any]? {
+    windowsForPid(pid).filter {
+        ($0["layer"] as? Int ?? 0) == 0
+            && ($0["height"] as? Int ?? 0) >= 100
+            && (!onScreenOnly || ($0["onScreen"] as? Bool) == true)
+    }.sorted {
         (($0["width"] as? Int ?? 0) * ($0["height"] as? Int ?? 0)) > (($1["width"] as? Int ?? 0) * ($1["height"] as? Int ?? 0))
     }.first
+}
+func axWindows(pid: pid_t) -> [AXUIElement] {
+    let ax = AXUIElementCreateApplication(pid)
+    var value: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(ax, kAXWindowsAttribute as CFString, &value) == .success,
+          let val = value, CFGetTypeID(val) == CFArrayGetTypeID() else { return [] }
+    let arr = unsafeBitCast(val, to: CFArray.self)
+    return (0..<min(CFArrayGetCount(arr), 40)).map {
+        unsafeBitCast(CFArrayGetValueAtIndex(arr, $0), to: AXUIElement.self)
+    }
+}
+func activateApp(_ a: NSRunningApplication) {
+    _ = a.unhide()
+    a.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
+    let ax = AXUIElementCreateApplication(a.processIdentifier)
+    AXUIElementSetAttributeValue(ax, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+    for win in axWindows(pid: a.processIdentifier) {
+        AXUIElementSetAttributeValue(win, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+        AXUIElementSetAttributeValue(win, kAXMainAttribute as CFString, kCFBooleanTrue)
+        AXUIElementPerformAction(win, kAXRaiseAction as CFString)
+    }
 }
 func axReady(pid: pid_t) -> Bool {
     let ax = AXUIElementCreateApplication(pid)
@@ -116,11 +141,10 @@ if command == "status" {
 if command == "activate" {
     guard let a = resolveRunning(target) else { fail("app '\(target)' is not running") }
     let pid = a.processIdentifier
-    let ax = AXUIElementCreateApplication(pid)
-    AXUIElementSetAttributeValue(ax, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
-    a.activate(options: [.activateAllWindows])
+    activateApp(a)
     usleep(250000)
-    print("ok activate pid=\(pid) name=\(jq(a.localizedName ?? ""))")
+    let ms = mainWindowInfo(pid: pid)
+    print("ok activate pid=\(pid) name=\(jq(a.localizedName ?? "")) onscreen=\((ms?["onScreen"] as? Bool) == true ? 1 : 0)")
     exit(0)
 }
 
@@ -155,6 +179,9 @@ if command == "quit" {
 }
 
 if command == "launch" {
+    if waitAX && !AXIsProcessTrusted() {
+        fail("Accessibility permission is not granted; grant it in System Settings → Privacy & Security → Accessibility, then relaunch AlterC.")
+    }
     let t0 = Date()
     let p = Process()
     p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
@@ -170,21 +197,36 @@ if command == "launch" {
     }
     guard let a = app else { fail("app did not start in \(timeout)s: '\(target)'") }
     let pid = a.processIdentifier
+    // Bring hidden/minimized/other-Space windows back before waiting.
+    activateApp(a)
     if waitAX {
+        if !AXIsProcessTrusted() {
+            fail("Accessibility permission is not granted; grant it and relaunch AlterC.")
+        }
         while Date() < deadline {
             if axReady(pid: pid) { break }
             usleep(50000)
         }
-        if !axReady(pid: pid) { fail("AX tree not ready in \(timeout)s for pid \(pid)") }
+        if !axReady(pid: pid) { fail("AX tree not ready in \(timeout)s for pid \(pid) (check Accessibility permission)") }
     }
     if waitWindow {
+        var nextActivate = Date().addingTimeInterval(0.4)
         while Date() < deadline {
-            if mainWindowInfo(pid: pid) != nil { break }
+            if mainWindowInfo(pid: pid, onScreenOnly: true) != nil { break }
+            if Date() >= nextActivate {
+                activateApp(a)
+                nextActivate = Date().addingTimeInterval(0.4)
+            }
             usleep(50000)
         }
-        if mainWindowInfo(pid: pid) == nil { fail("no layer-0 window in \(timeout)s for pid \(pid)") }
+        if mainWindowInfo(pid: pid, onScreenOnly: true) == nil {
+            if mainWindowInfo(pid: pid) != nil {
+                fail("app has a window but none is on-screen in \(timeout)s for pid \(pid) (minimized, hidden, or in another Space)")
+            }
+            fail("no on-screen layer-0 window in \(timeout)s for pid \(pid)")
+        }
     }
-    let w = mainWindowInfo(pid: pid)
+    let w = mainWindowInfo(pid: pid, onScreenOnly: true) ?? mainWindowInfo(pid: pid)
     let ms = Int(Date().timeIntervalSince(t0) * 1000)
     print("ok launch pid=\(pid) name=\(jq(a.localizedName ?? "")) waited=\(ms)ms window=\(w?["id"] as? String ?? "-") onscreen=\((w?["onScreen"] as? Bool) == true ? 1 : 0)")
     exit(0)

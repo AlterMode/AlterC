@@ -1,4 +1,4 @@
-# Release checklist (first public release v1.0.0; current patch v1.0.2)
+# Release checklist (first public release v1.0.0; current patch v1.0.3)
 
 This file documents the 1.0.0 first-release setup and remains the release
 checklist. Current patch releases use their own notes file
@@ -18,7 +18,7 @@ cargo deny check advisories bans licenses sources
 cargo audit
 ```
 
-The workspace version and crate lock must both read the release version (1.0.2 for the current patch):
+The workspace version and crate lock must both read the release version (1.0.3 for the current patch):
 
 ```bash
 grep '^version' Cargo.toml
@@ -152,6 +152,14 @@ Optional Developer ID secrets for the release workflow: `ALTERC_SIGN_IDENTITY`
 `ALTERC_SIGN_P12_PASSWORD` and `ALTERC_KEYCHAIN_PASSWORD` to import the
 certificate into a temporary runner keychain. Without them the workflow builds
 ad-hoc; local self-signed trust is never used in CI.
+
+Since 1.0.3 the repo secrets hold the stable self-signed `AlterC Release
+Signing` identity (same four variables) so consecutive GitHub releases share
+one designated requirement for TCC and Keychain ACLs. This is a bridge until
+an Apple Developer ID/notarization identity is configured in the same secrets;
+see `docs/SIGNING_AND_UPDATES.md`. The release build prints and checks the
+designated requirement (ad-hoc `cdhash` requirements are rejected when signing
+secrets are present).
 
 ### Repository visibility
 

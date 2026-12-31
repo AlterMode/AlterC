@@ -13,7 +13,7 @@ Built by [AlterMode](https://altermode.xyz). Free software under AGPL-3.0-or-lat
 Mac automation usually means either memorized shortcuts or an assistant that clicks blindly. AlterC sits in between: a small floating dock that catches a command from your keyboard, voice, or copied screen text, then runs a local workflow with a real check when it can, or hands the task to a planner you control when it can't. Nothing is reported as done unless the result was verified.
 
 - **Summon it anywhere.** A global shortcut opens the ink dock on the current screen; type, paste, or use the mic.
-- **Speak on-device.** TinyASR language packs run locally, detect the spoken language on every recording, and drop the transcript into the composer without sending it. Optional read-aloud uses the آوا/tiny-ava voice.
+- **Speak on-device.** TinyASR language packs run locally, detect the spoken language on every recording, and run a fresh voice command automatically; transcript text appended to an existing draft waits for you to edit and send. Optional read-aloud uses the آوا/tiny-ava voice.
 - **Verified local workflows.** Dark/light appearance, Settings panes, opening or focusing apps, volume changes and the built-in Docs Pack run on your Mac before any model or network call. Failed checks show the real error.
 - **Bring your own model.** Add an OpenAI-compatible or Anthropic key (stored in macOS Keychain), or enable local Ollama. Successful tasks can be turned into learned recipes that wait for your confirmation.
 - **Capture text from the screen.** Select a region; its OCR text is attached to your next prompt.

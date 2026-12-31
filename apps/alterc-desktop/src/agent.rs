@@ -8,8 +8,8 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::process::{Command, Stdio};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use alterc_core::ProviderConfig;
@@ -905,6 +905,7 @@ Prefer scan_window before acting on a window so you can see its elements; the sc
 Batch independent read-only checks in one reply. Do not call scan_window twice in a row for the same app unless a UI action happened. \
 For System Settings use open_settings (never open_url with x-apple links); to switch macOS light/dark try set_appearance first and fall back to open_settings pane=appearance if it is not permitted. For volume requests use workflow_ir or set_volume directly; never open Terminal or replay osascript in a terminal window. \
 When the request matches a registered AlterC workflow, call workflow_ir with its id or trigger and ONLY its declared slots (use {} for parameterless workflows such as set-appearance-dark; call list_recipes first if unsure) instead of replaying the UI steps yourself; the deterministic runner executes and verifies it. 
+Earlier conversation turns may be present: use them for follow-ups and continuity, and if a user steering instruction arrives mid-task, adapt to it. \
 When the task is done, reply with a short summary of what happened (in the user's language). \
 If a tool fails (for example missing permissions), stop and explain clearly what failed and how to fix it. Do not retry the same failing UI tool. Keep replies concise."
         .to_owned()
@@ -1026,6 +1027,32 @@ fn speculative_preopen(prompt: &str) -> Option<String> {
     ))
 }
 
+/// Move queued mid-run steering notes into the planner turn list.
+fn drain_steering<F: FnMut(AgentEvent)>(
+    steer: &Option<Arc<Mutex<Vec<String>>>>,
+    turns: &mut Vec<Turn>,
+    emit: &mut F,
+) -> bool {
+    let Some(queue) = steer else { return false };
+    let notes: Vec<String> = queue
+        .lock()
+        .map(|mut guard| guard.drain(..).collect())
+        .unwrap_or_default();
+    let mut added = false;
+    for note in notes {
+        let note = note.trim();
+        if note.is_empty() {
+            continue;
+        }
+        turns.push(Turn::User(format!(
+            "[User steering instruction while the task is running]: {note}"
+        )));
+        emit(AgentEvent::Plan(format!("Steering: {note}")));
+        added = true;
+    }
+    added
+}
+
 /// Run one autonomous task. The callback receives streaming progress events
 /// from the event loop thread (safe to update Freya State inside it).
 pub async fn run_task<F: FnMut(AgentEvent)>(
@@ -1035,7 +1062,31 @@ pub async fn run_task<F: FnMut(AgentEvent)>(
     cancel: Arc<AtomicBool>,
     emit: F,
 ) {
-    run_task_with_tools(runtime, prompt, context, cancel, emit, None).await;
+    run_task_inner(
+        runtime,
+        prompt,
+        context,
+        cancel,
+        emit,
+        None,
+        Vec::new(),
+        None,
+    )
+    .await;
+}
+
+/// Run with previous conversation turns and an optional steering queue that is
+/// drained between planner steps (and before a final answer is accepted).
+pub async fn run_task_with_history<F: FnMut(AgentEvent)>(
+    runtime: &ProviderRuntime,
+    prompt: &str,
+    context: Option<&str>,
+    cancel: Arc<AtomicBool>,
+    emit: F,
+    history: Vec<Turn>,
+    steer: Option<Arc<Mutex<Vec<String>>>>,
+) {
+    run_task_inner(runtime, prompt, context, cancel, emit, None, history, steer).await;
 }
 
 /// Same loop with an optional fixed tool list (bench replay and tests).
@@ -1044,8 +1095,31 @@ pub(crate) async fn run_task_with_tools<F: FnMut(AgentEvent)>(
     prompt: &str,
     context: Option<&str>,
     cancel: Arc<AtomicBool>,
+    emit: F,
+    tools_override: Option<Vec<ToolSpec>>,
+) {
+    run_task_inner(
+        runtime,
+        prompt,
+        context,
+        cancel,
+        emit,
+        tools_override,
+        Vec::new(),
+        None,
+    )
+    .await;
+}
+
+async fn run_task_inner<F: FnMut(AgentEvent)>(
+    runtime: &ProviderRuntime,
+    prompt: &str,
+    context: Option<&str>,
+    cancel: Arc<AtomicBool>,
     mut emit: F,
     tools_override: Option<Vec<ToolSpec>>,
+    history: Vec<Turn>,
+    steer: Option<Arc<Mutex<Vec<String>>>>,
 ) {
     let session_id = format!(
         "alterc-{}",
@@ -1066,7 +1140,8 @@ pub(crate) async fn run_task_with_tools<F: FnMut(AgentEvent)>(
             .push_str("\n\n[Attached screen context — OCR text from a region the user picked]\n");
         user_text.push_str(ctx);
     }
-    let mut turns = vec![Turn::User(user_text)];
+    let mut turns = history;
+    turns.push(Turn::User(user_text));
     // The subset is fixed from the initial prompt/context so the system+tools
     // prefix stays identical across steps and can be prompt-cached.
     let tools = tools_override.unwrap_or_else(|| tool_specs_for_prompt(prompt, context));
@@ -1092,6 +1167,7 @@ pub(crate) async fn run_task_with_tools<F: FnMut(AgentEvent)>(
             emit(AgentEvent::Stopped);
             return;
         }
+        drain_steering(&steer, &mut turns, &mut emit);
         let request = Request {
             protocol: runtime.provider.protocol,
             provider_id: &runtime.provider.id,
@@ -1178,6 +1254,21 @@ pub(crate) async fn run_task_with_tools<F: FnMut(AgentEvent)>(
 
         let text = reply.text.trim().to_owned();
         if reply.tool_calls.is_empty() {
+            // A steering message may arrive while the final response streams.
+            let has_steering = steer
+                .as_ref()
+                .map(|queue| queue.lock().map(|guard| !guard.is_empty()).unwrap_or(false))
+                .unwrap_or(false);
+            if has_steering {
+                if !text.is_empty() {
+                    turns.push(Turn::Assistant {
+                        text: reply.text.clone(),
+                        tool_calls: Vec::new(),
+                    });
+                }
+                drain_steering(&steer, &mut turns, &mut emit);
+                continue;
+            }
             let final_text = if text.is_empty() {
                 "Done.".to_owned()
             } else {
@@ -1312,6 +1403,7 @@ pub(crate) async fn run_task_with_tools<F: FnMut(AgentEvent)>(
                             | "press_key"
                             | "wait_text"
                             | "ax_windows"
+                            | "app_launch"
                     )
                 {
                     let hint = sidecars::permission_failure_hint();
@@ -1490,6 +1582,7 @@ pub(crate) async fn run_task_with_tools<F: FnMut(AgentEvent)>(
                         | "press_key"
                         | "wait_text"
                         | "ax_windows"
+                        | "app_launch"
                 )
             {
                 let hint = sidecars::permission_failure_hint();
@@ -2313,5 +2406,150 @@ mod tests {
             .find(|element| element.label.as_deref() == Some("Note body"))
             .and_then(|element| element.value.as_deref());
         assert_eq!(value, Some("first"));
+    }
+
+    #[test]
+    fn drain_steering_moves_notes_into_turns_and_emits_plan() {
+        let queue = Arc::new(Mutex::new(vec!["use TextEdit not Notes".to_owned()]));
+        let mut turns = Vec::new();
+        let mut events = Vec::new();
+        assert!(drain_steering(
+            &Some(queue.clone()),
+            &mut turns,
+            &mut |event| events.push(event)
+        ));
+        assert_eq!(turns.len(), 1);
+        match &turns[0] {
+            Turn::User(text) => assert!(text.contains("use TextEdit not Notes")),
+            other => panic!("expected steering user turn, got {other:?}"),
+        }
+        assert!(
+            matches!(events.first(), Some(AgentEvent::Plan(text)) if text.contains("use TextEdit not Notes"))
+        );
+        assert!(queue.lock().unwrap().is_empty());
+        assert!(!drain_steering(&Some(queue), &mut turns, &mut |_| {}));
+        assert_eq!(turns.len(), 1);
+    }
+
+    #[cfg(feature = "gui-v2")]
+    #[tokio::test]
+    async fn conversation_history_is_included_in_provider_request() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let requests = Arc::new(Mutex::new(Vec::<String>::new()));
+        let requests_for_server = requests.clone();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let req = read_request(&mut stream);
+            requests_for_server.lock().unwrap().push(req);
+            respond_sse(&mut stream, &text_sse("Follow-up answer."));
+        });
+        let runtime = ProviderRuntime::new(
+            ProviderConfig {
+                id: "mock".to_owned(),
+                label: "Mock".to_owned(),
+                protocol: Protocol::OpenAi,
+                base_url: format!("http://{addr}/v1"),
+                model: "mock-model".to_owned(),
+                keys: Vec::new(),
+                local: true,
+                vision: false,
+            },
+            String::new(),
+        );
+        let history = vec![
+            Turn::User("first question about Ahvaz weather".to_owned()),
+            Turn::Assistant {
+                text: "first answer was 19 degrees".to_owned(),
+                tool_calls: Vec::new(),
+            },
+        ];
+        let events = Arc::new(Mutex::new(Vec::<AgentEvent>::new()));
+        let sink = events.clone();
+        run_task_with_history(
+            &runtime,
+            "and tomorrow?",
+            None,
+            Arc::new(AtomicBool::new(false)),
+            move |event| sink.lock().unwrap().push(event),
+            history,
+            None,
+        )
+        .await;
+        server.join().unwrap();
+        let requests = requests.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        let body = request_body(&requests[0]);
+        assert!(body.contains("first question about Ahvaz weather"));
+        assert!(body.contains("first answer was 19 degrees"));
+        assert!(body.contains("and tomorrow?"));
+        assert!(events.lock().unwrap().iter().any(
+            |event| matches!(event, AgentEvent::Finished(text) if text == "Follow-up answer.")
+        ));
+    }
+
+    #[cfg(feature = "gui-v2")]
+    #[tokio::test]
+    async fn steering_message_is_sent_at_the_next_planner_step() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let requests = Arc::new(Mutex::new(Vec::<String>::new()));
+        let requests_for_server = requests.clone();
+        let queue = Arc::new(Mutex::new(Vec::<String>::new()));
+        let queue_for_server = queue.clone();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let req = read_request(&mut stream);
+            requests_for_server.lock().unwrap().push(req);
+            // Queue the steering note before sending the first reply so it is
+            // guaranteed to be pending at the next planner step.
+            queue_for_server
+                .lock()
+                .unwrap()
+                .push("use TextEdit instead of Notes".to_owned());
+            respond_sse(
+                &mut stream,
+                &tool_call_sse("call_recipes", "list_recipes", "{}"),
+            );
+            let (mut stream, _) = listener.accept().unwrap();
+            let req = read_request(&mut stream);
+            requests_for_server.lock().unwrap().push(req);
+            respond_sse(&mut stream, &text_sse("Steered and done."));
+        });
+        let runtime = ProviderRuntime::new(
+            ProviderConfig {
+                id: "mock".to_owned(),
+                label: "Mock".to_owned(),
+                protocol: Protocol::OpenAi,
+                base_url: format!("http://{addr}/v1"),
+                model: "mock-model".to_owned(),
+                keys: Vec::new(),
+                local: true,
+                vision: false,
+            },
+            String::new(),
+        );
+        let events = Arc::new(Mutex::new(Vec::<AgentEvent>::new()));
+        let sink = events.clone();
+        run_task_with_history(
+            &runtime,
+            "check recipes",
+            None,
+            Arc::new(AtomicBool::new(false)),
+            move |event| sink.lock().unwrap().push(event),
+            Vec::new(),
+            Some(queue.clone()),
+        )
+        .await;
+        server.join().unwrap();
+        let requests = requests.lock().unwrap();
+        assert_eq!(requests.len(), 2);
+        assert!(!request_body(&requests[0]).contains("use TextEdit instead of Notes"));
+        assert!(request_body(&requests[1]).contains("use TextEdit instead of Notes"));
+        let events = events.lock().unwrap();
+        assert!(events.iter().any(|event| matches!(event, AgentEvent::Plan(text) if text.contains("Steering: use TextEdit instead of Notes"))));
+        assert!(events.iter().any(
+            |event| matches!(event, AgentEvent::Finished(text) if text == "Steered and done.")
+        ));
     }
 }

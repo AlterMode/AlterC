@@ -106,9 +106,8 @@ func findWindow(app: String) -> (id: Int, pid: Int, title: String, bounds: CGRec
     if let hit = pickWindow(app: app, onScreenOnly: true) {
         return (hit.id, hit.pid, hit.title, hit.bounds, true)
     }
-    if let hit = pickWindow(app: app, onScreenOnly: false) {
-        FileHandle.standardError.write("ui-scan: no on-screen window for app '\(app)'; using off-screen window id=\(hit.id) (screencapture -l; pointer clicks may not reach it)\n".data(using: .utf8)!)
-        return (hit.id, hit.pid, hit.title, hit.bounds, false)
+    if pickWindow(app: app, onScreenOnly: false) != nil {
+        fail("no on-screen window for app '\(app)': it is minimized, hidden, or in another Space. Bring it to the front (ui-app activate '\(app)') or pass --window-id.")
     }
     fail("no capturable window for app '\(app)' (hidden or not running?); try ui-ax windows --app '\(app)'")
 }
@@ -216,6 +215,9 @@ if let path = opts.image {
     cg = c
     header = "image \((p as NSString).lastPathComponent) \(c.width)x\(c.height)"
 } else {
+    if !CGPreflightScreenCaptureAccess() {
+        fail("Screen Recording permission is not granted; grant it in System Settings → Privacy & Security → Screen Recording, reopen/relaunch AlterC.")
+    }
     let tmp = NSTemporaryDirectory() + "local-eyes-\(getpid()).png"
     tmpPath = tmp
     var capArgs = ["-x", "-o"]

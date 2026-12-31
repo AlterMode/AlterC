@@ -296,7 +296,7 @@ pub fn app_launch(path: &str) -> Result<String, String> {
         return Err("ui-app was not found in the app bundle or ~/.local/bin.".to_owned());
     };
     let mut cmd = Command::new(bin);
-    cmd.args(["launch", path, "--wait-ax"]);
+    cmd.args(["launch", path, "--wait-ax", "--wait-window"]);
     run_output(&mut cmd, "ui-app")
 }
 
@@ -797,7 +797,7 @@ pub fn tool_permission_needs(tool: &str) -> (bool, bool) {
         "scan_window" | "wait_text" => (true, false),
         "click_text" => (true, true),
         "type_text" | "press_key" => (false, true),
-        "ax_windows" => (false, true),
+        "ax_windows" | "app_launch" => (false, true),
         _ => (false, false),
     }
 }

@@ -155,6 +155,12 @@ jobs:
           fi
           apps/alterc-desktop/scripts/bundle_macos.sh
           codesign --verify --deep --strict dist/AlterC.app
+          REQ="$(codesign -d -r- dist/AlterC.app 2>&1 | grep -o 'designated => .*' || true)"
+          echo "designated requirement: $REQ"
+          if [[ -n "${ALTERC_SIGN_P12_BASE64:-}" && "$REQ" == *cdhash* ]]; then
+            echo "error: signing secrets are configured but the bundle is still ad-hoc" >&2
+            exit 1
+          fi
           if find dist/AlterC.app/Contents/Resources -type f \( -name '*.tzf.gz' -o -name '*.bin.gz' -o -name '*.onnx.gz' -o -name '*.tzf' -o -name '*.tpar' \) | grep -q .; then
             echo "error: model archive/weight found inside Contents/Resources" >&2
             exit 1

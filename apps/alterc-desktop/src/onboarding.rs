@@ -66,6 +66,44 @@ pub fn process_has_bench_args(args: &[String]) -> bool {
         .any(|arg| arg.starts_with("--bench") || arg == "--t0" || arg == "--tinyasr-worker")
 }
 
+/// Repair the 1.0.2-era stuck state where the wizard had persisted step 3
+/// (Done) without recording completion. Such a config would reopen straight
+/// on Done and skip Welcome/Voice/Shortcut. Audit fixtures can keep the Done
+/// step with `ALTERC_KEEP_ONBOARDING_STEP=1`.
+pub fn normalize_stale_state(config: &mut AppConfig) -> bool {
+    if config.onboarding.version.trim().is_empty()
+        && config.onboarding.step >= 3
+        && std::env::var_os("ALTERC_KEEP_ONBOARDING_STEP").is_none()
+    {
+        config.onboarding.step = 0;
+        return true;
+    }
+    false
+}
+
+/// True when every selected language is covered by the actually installed
+/// TinyASR packs. Onboarding must not trust `voice_state` alone: upgrading or
+/// deleting a pack can leave that flag stale.
+pub fn languages_covered(selected: &[String], installed: &[String]) -> bool {
+    !selected.is_empty()
+        && selected
+            .iter()
+            .all(|language| installed.iter().any(|installed| installed == language))
+}
+
+fn shortcut_error_text(lang: Lang, error: &str) -> String {
+    tr(
+        lang,
+        "Could not register this shortcut. Choose another combination.",
+        "این شورتکات ثبت نشد. ترکیب دیگری انتخاب کن.",
+        "تعذّر تسجيل هذا الاختصار. اختر تركيبة مختلفة.",
+        "无法注册此快捷键，请选择其他组合。",
+    )
+    .to_owned()
+        + " "
+        + error
+}
+
 /// Default selected languages: interface language + English (deduplicated;
 /// English alone for English UI). Unsupported language codes fall back to en.
 pub fn default_languages(ui: Lang) -> Vec<String> {
@@ -170,6 +208,14 @@ fn launch_onboarding(owner_window: freya::winit::window::WindowId, hide_owner: b
                     voice_models::cancel_install();
                     ONBOARDING_OPEN.store(false, Ordering::SeqCst);
                     *ONBOARDING_WINDOW.lock().unwrap() = None;
+                    // Closing from Done counts as finishing the wizard; closing
+                    // earlier resumes at the saved middle step. Never leave an
+                    // empty completion version with step=3 that reopens Done.
+                    let snap = config_store::snapshot();
+                    if snap.onboarding.step >= 3 && !snap.onboarding.completed(CURRENT_VERSION) {
+                        config_store::update(finish_onboarding);
+                        notify_welcome();
+                    }
                     Platform::get().with_window(owner_window, |window| {
                         window.set_visible(true);
                         window.focus_window();
@@ -213,9 +259,11 @@ pub fn maybe_open_onboarding(
     }
     let lang = resolve(config.language);
     let mut cfg = config.clone();
+    let normalized = normalize_stale_state(&mut cfg);
     ensure_default_languages(&mut cfg, lang);
-    if cfg != *config {
+    if normalized || cfg != *config {
         config_store::update(|stored| {
+            normalize_stale_state(stored);
             ensure_default_languages(stored, lang);
         });
     }
@@ -463,6 +511,8 @@ fn onboarding_app() -> impl IntoElement {
                     msg.set(Some(
                         catalog::t("hotkey.reserved_conflict", lang).to_owned(),
                     ));
+                } else if let Err(error) = hotkey::apply_global_hotkey(&combo) {
+                    msg.set(Some(shortcut_error_text(lang, &error)));
                 } else {
                     config_store::update(|cfg| save_shortcut(cfg, combo.clone()));
                     recording.set(false);
@@ -695,8 +745,11 @@ fn onboarding_app() -> impl IntoElement {
                     .replace("{packs}", &amount(selection.total_size))
                     .replace("{total}", &amount(selection.download_size))
             };
-            let installed = config.onboarding.voice_installed();
-            let skipped = config.onboarding.voice_skipped();
+            let installed_languages = voice_models::installed_languages();
+            let actual_installed =
+                voice_models::tinyasr_ready() && languages_covered(&selected, &installed_languages);
+            let installed = actual_installed;
+            let skipped = config.onboarding.voice_skipped() && !actual_installed;
             let installing = voice_models::is_installing() || progress.is_active();
             let failed = progress.phase == TinyAsrPhase::Failed;
 
@@ -796,9 +849,13 @@ fn onboarding_app() -> impl IntoElement {
                     true,
                     p,
                     move |_| {
-                        let next = next_step(1, &config_store::snapshot()).unwrap_or(2);
-                        config_store::update(|cfg| cfg.onboarding.step = next);
-                        next_state.set(next);
+                        config_store::update(|cfg| {
+                            if actual_installed {
+                                cfg.onboarding.voice_state = "installed".to_owned();
+                            }
+                            cfg.onboarding.step = 2;
+                        });
+                        next_state.set(2);
                     },
                 ));
             } else if installing {
@@ -947,9 +1004,17 @@ fn onboarding_app() -> impl IntoElement {
                     .padding(Gaps::new(12., 14., 12., 14.))
                     .on_press(move |_| {
                         let combo = combo_for_press.clone();
-                        config_store::update(move |cfg| save_shortcut(cfg, combo.clone()));
-                        recording.set(false);
-                        hotkey_msg.set(None);
+                        match hotkey::apply_global_hotkey(&combo) {
+                            Ok(()) => {
+                                config_store::update(move |cfg| save_shortcut(cfg, combo.clone()));
+                                recording.set(false);
+                                hotkey_msg.set(None);
+                            }
+                            Err(error) => {
+                                recording.set(false);
+                                hotkey_msg.set(Some(shortcut_error_text(lang, &error)));
+                            }
+                        }
                     })
                     .child(
                         rect()
@@ -1147,11 +1212,10 @@ fn onboarding_app() -> impl IntoElement {
             ));
         }
         _ => {
-            let voice_line = if config.onboarding.voice_installed() {
-                catalog::t("onboarding.voice_line_installed", lang).replace(
-                    "{languages}",
-                    &languages_display(&config.onboarding.languages),
-                )
+            let installed_languages = voice_models::installed_languages();
+            let voice_line = if voice_models::tinyasr_ready() && !installed_languages.is_empty() {
+                catalog::t("onboarding.voice_line_installed", lang)
+                    .replace("{languages}", &languages_display(&installed_languages))
             } else if config.onboarding.voice_skipped() {
                 catalog::t("onboarding.voice_line_skipped", lang).to_owned()
             } else {
@@ -1316,8 +1380,9 @@ mod tests {
         assert!(!should_show_onboarding(&cfg, false, true));
         cfg.onboarding.version = CURRENT_VERSION.to_owned();
         assert!(!should_show_onboarding(&cfg, false, false));
+        // An older completed version also skips onboarding after an upgrade.
         cfg.onboarding.version = "0.9.0".to_owned();
-        assert!(should_show_onboarding(&cfg, false, false));
+        assert!(!should_show_onboarding(&cfg, false, false));
         assert!(process_has_bench_args(&["--bench-docs".to_owned()]));
         assert!(process_has_bench_args(&["--tinyasr-worker".to_owned()]));
         assert!(!process_has_bench_args(&["--help".to_owned()]));
@@ -1411,5 +1476,40 @@ mod tests {
         assert_eq!(cfg.step, 0);
         assert!(!cfg.voice_installed());
         assert!(!cfg.voice_skipped());
+    }
+
+    #[test]
+    fn stale_done_state_without_version_resets_to_welcome() {
+        let mut cfg = temp_config();
+        cfg.onboarding.step = 3;
+        cfg.onboarding.version.clear();
+        assert!(normalize_stale_state(&mut cfg));
+        assert_eq!(cfg.onboarding.step, 0);
+        // Completed older versions are not reset.
+        let mut done = temp_config();
+        done.onboarding.version = "1.0.0".to_owned();
+        done.onboarding.step = 3;
+        assert!(!normalize_stale_state(&mut done));
+        assert_eq!(done.onboarding.step, 3);
+        // Mid-wizard steps resume normally.
+        let mut mid = temp_config();
+        mid.onboarding.step = 2;
+        assert!(!normalize_stale_state(&mut mid));
+        assert_eq!(mid.onboarding.step, 2);
+    }
+
+    #[test]
+    fn selected_languages_require_matching_installed_packs() {
+        let installed = vec!["en".to_owned(), "fa".to_owned()];
+        assert!(languages_covered(
+            &["fa".to_owned(), "en".to_owned()],
+            &installed
+        ));
+        assert!(!languages_covered(
+            &["fa".to_owned(), "en".to_owned(), "ar".to_owned()],
+            &installed
+        ));
+        assert!(!languages_covered(&[], &installed));
+        assert!(!languages_covered(&["fa".to_owned()], &[]));
     }
 }

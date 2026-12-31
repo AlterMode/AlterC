@@ -284,6 +284,17 @@ fn settings_app(initial_section: Option<Section>) -> impl IntoElement {
             if combo.is_reserved() {
                 *SHORTCUT_MSG.lock().unwrap() =
                     Some(crate::catalog::t("hotkey.reserved_conflict", key_lang).to_owned());
+            } else if let Err(error) = hotkey::apply_global_hotkey(&combo) {
+                *SHORTCUT_MSG.lock().unwrap() = Some(format!(
+                    "{} {error}",
+                    crate::i18n::tr(
+                        key_lang,
+                        "Could not register this shortcut. Choose another combination.",
+                        "این شورتکات ثبت نشد. ترکیب دیگری انتخاب کن.",
+                        "تعذّر تسجيل هذا الاختيار. اختر تركيبة مختلفة.",
+                        "无法注册此快捷键，请选择其他组合。",
+                    )
+                ));
             } else {
                 config_store::update(|cfg| {
                     cfg.hotkey = combo.clone();
@@ -1372,7 +1383,24 @@ fn general_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                     .text_align(align)
                     .width(Size::fill()),
             );
-    } else if let Some(msg) = shortcut_msg {
+    } else if let Some(msg) = shortcut_msg.or_else(|| {
+        if config.hotkey.is_set() {
+            hotkey::hotkey_error().map(|err| {
+                format!(
+                    "{} {err}",
+                    crate::i18n::tr(
+                        lang,
+                        "Shortcut unavailable:",
+                        "شورتکات در دسترس نیست:",
+                        "الاختصار غير متاح:",
+                        "快捷键不可用：",
+                    )
+                )
+            })
+        } else {
+            None
+        }
+    }) {
         shortcut_content = shortcut_content.child(
             label()
                 .text(bidi_ui_text(&msg, lang))

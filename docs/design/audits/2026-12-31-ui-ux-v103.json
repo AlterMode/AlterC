@@ -1,0 +1,3529 @@
+{
+  "tool": "alterc ui_ux_audit (ممیز)",
+  "mode": "full",
+  "binary": "/Users/bahmani/Desktop/Projects/alterc/target/debug/alterc-desktop",
+  "generated_at": "2026-12-31T16:28:04+0330",
+  "summary": {
+    "screens": 80,
+    "errors": 0,
+    "warnings": 0
+  },
+  "screens": [
+    {
+      "name": "onboarding-en-light-step0",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/onboarding-en-light-step0.png",
+      "width": 560,
+      "height": 632,
+      "metrics": {
+        "ink_margins": {
+          "left": 28,
+          "top": 28,
+          "right": 28,
+          "bottom": 24,
+          "box": [
+            16,
+            24,
+            504,
+            548
+          ]
+        },
+        "header_alignment": {
+          "text": "AlterC",
+          "box": [
+            20,
+            54,
+            64,
+            25
+          ],
+          "delta_px": -8
+        },
+        "window": [
+          744,
+          340,
+          560,
+          632,
+          "AlterC — Welcome"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "onboarding-en-light-step1",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/onboarding-en-light-step1.png",
+      "width": 560,
+      "height": 632,
+      "metrics": {
+        "ink_margins": {
+          "left": 28,
+          "top": 28,
+          "right": 28,
+          "bottom": 24,
+          "box": [
+            16,
+            24,
+            504,
+            548
+          ]
+        },
+        "header_alignment": {
+          "text": "AlterC",
+          "box": [
+            21,
+            54,
+            63,
+            24
+          ],
+          "delta_px": -7
+        },
+        "window": [
+          744,
+          340,
+          560,
+          632,
+          "AlterC — Welcome"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "onboarding-en-light-step2",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/onboarding-en-light-step2.png",
+      "width": 560,
+      "height": 632,
+      "metrics": {
+        "ink_margins": {
+          "left": 28,
+          "top": 28,
+          "right": 28,
+          "bottom": 24,
+          "box": [
+            16,
+            24,
+            504,
+            548
+          ]
+        },
+        "header_alignment": {
+          "text": "AlterC",
+          "box": [
+            20,
+            54,
+            65,
+            24
+          ],
+          "delta_px": -8
+        },
+        "window": [
+          744,
+          340,
+          560,
+          632,
+          "AlterC — Welcome"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "onboarding-en-light-step3",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/onboarding-en-light-step3.png",
+      "width": 560,
+      "height": 632,
+      "metrics": {
+        "ink_margins": {
+          "left": 28,
+          "top": 28,
+          "right": 28,
+          "bottom": 24,
+          "box": [
+            16,
+            24,
+            504,
+            548
+          ]
+        },
+        "header_alignment": {
+          "text": "AlterC",
+          "box": [
+            20,
+            53,
+            66,
+            26
+          ],
+          "delta_px": -8
+        },
+        "window": [
+          744,
+          340,
+          560,
+          632,
+          "AlterC — Welcome"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "onboarding-fa-light-step0",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/onboarding-fa-light-step0.png",
+      "width": 560,
+      "height": 632,
+      "metrics": {
+        "ink_margins": {
+          "left": 28,
+          "top": 28,
+          "right": 28,
+          "bottom": 24,
+          "box": [
+            16,
+            24,
+            504,
+            548
+          ]
+        },
+        "header_alignment": {
+          "text": "AlterC",
+          "box": [
+            481,
+            55,
+            57,
+            23
+          ],
+          "delta_px": -6
+        },
+        "window": [
+          744,
+          340,
+          560,
+          632,
+          "AlterC — خوش آمدید"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "onboarding-fa-light-step1",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/onboarding-fa-light-step1.png",
+      "width": 560,
+      "height": 632,
+      "metrics": {
+        "ink_margins": {
+          "left": 28,
+          "top": 28,
+          "right": 28,
+          "bottom": 24,
+          "box": [
+            16,
+            24,
+            504,
+            548
+          ]
+        },
+        "header_alignment": {
+          "text": "AlterC",
+          "box": [
+            477,
+            55,
+            61,
+            23
+          ],
+          "delta_px": -6
+        },
+        "window": [
+          744,
+          340,
+          560,
+          632,
+          "AlterC — خوش آمدید"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "onboarding-fa-light-step2",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/onboarding-fa-light-step2.png",
+      "width": 560,
+      "height": 632,
+      "metrics": {
+        "ink_margins": {
+          "left": 28,
+          "top": 28,
+          "right": 28,
+          "bottom": 24,
+          "box": [
+            16,
+            24,
+            504,
+            548
+          ]
+        },
+        "header_alignment": {
+          "text": "AlterC",
+          "box": [
+            478,
+            55,
+            59,
+            22
+          ],
+          "delta_px": -5
+        },
+        "window": [
+          744,
+          340,
+          560,
+          632,
+          "AlterC — خوش آمدید"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "onboarding-fa-light-step3",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/onboarding-fa-light-step3.png",
+      "width": 560,
+      "height": 632,
+      "metrics": {
+        "ink_margins": {
+          "left": 28,
+          "top": 28,
+          "right": 28,
+          "bottom": 24,
+          "box": [
+            16,
+            24,
+            504,
+            548
+          ]
+        },
+        "header_alignment": {
+          "text": "AlterC",
+          "box": [
+            477,
+            54,
+            62,
+            24
+          ],
+          "delta_px": -7
+        },
+        "window": [
+          744,
+          340,
+          560,
+          632,
+          "AlterC — خوش آمدید"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "onboarding-fa-dark-step0",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/onboarding-fa-dark-step0.png",
+      "width": 560,
+      "height": 632,
+      "metrics": {
+        "ink_margins": {
+          "left": 28,
+          "top": 28,
+          "right": 28,
+          "bottom": 24,
+          "box": [
+            16,
+            24,
+            504,
+            548
+          ]
+        },
+        "header_alignment": {
+          "text": "AlterC",
+          "box": [
+            473,
+            52,
+            68,
+            28
+          ],
+          "delta_px": -9
+        },
+        "window": [
+          744,
+          340,
+          560,
+          632,
+          "AlterC — خوش آمدید"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "onboarding-fa-dark-step1",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/onboarding-fa-dark-step1.png",
+      "width": 560,
+      "height": 632,
+      "metrics": {
+        "ink_margins": {
+          "left": 28,
+          "top": 28,
+          "right": 28,
+          "bottom": 24,
+          "box": [
+            16,
+            24,
+            504,
+            548
+          ]
+        },
+        "header_alignment": {
+          "text": "AlterC",
+          "box": [
+            469,
+            52,
+            74,
+            28
+          ],
+          "delta_px": -11
+        },
+        "window": [
+          744,
+          340,
+          560,
+          632,
+          "AlterC — خوش آمدید"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "onboarding-fa-dark-step2",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/onboarding-fa-dark-step2.png",
+      "width": 560,
+      "height": 632,
+      "metrics": {
+        "ink_margins": {
+          "left": 28,
+          "top": 28,
+          "right": 28,
+          "bottom": 24,
+          "box": [
+            16,
+            24,
+            504,
+            548
+          ]
+        },
+        "header_alignment": {
+          "text": "AlterC",
+          "box": [
+            473,
+            53,
+            67,
+            25
+          ],
+          "delta_px": -8
+        },
+        "window": [
+          744,
+          340,
+          560,
+          632,
+          "AlterC — خوش آمدید"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "onboarding-fa-dark-step3",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/onboarding-fa-dark-step3.png",
+      "width": 560,
+      "height": 632,
+      "metrics": {
+        "ink_margins": {
+          "left": 28,
+          "top": 28,
+          "right": 28,
+          "bottom": 24,
+          "box": [
+            16,
+            24,
+            504,
+            548
+          ]
+        },
+        "header_alignment": {
+          "text": "AlterC",
+          "box": [
+            473,
+            52,
+            69,
+            27
+          ],
+          "delta_px": -10
+        },
+        "window": [
+          744,
+          340,
+          560,
+          632,
+          "AlterC — خوش آمدید"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "onboarding-ar-light-step0",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/onboarding-ar-light-step0.png",
+      "width": 560,
+      "height": 632,
+      "metrics": {
+        "ink_margins": {
+          "left": 28,
+          "top": 28,
+          "right": 28,
+          "bottom": 24,
+          "box": [
+            16,
+            24,
+            504,
+            548
+          ]
+        },
+        "header_alignment": {
+          "text": "AlterC",
+          "box": [
+            481,
+            55,
+            57,
+            22
+          ],
+          "delta_px": -6
+        },
+        "window": [
+          744,
+          340,
+          560,
+          632,
+          "AlterC — مرحبًا"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "onboarding-ar-light-step1",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/onboarding-ar-light-step1.png",
+      "width": 560,
+      "height": 632,
+      "metrics": {
+        "ink_margins": {
+          "left": 28,
+          "top": 28,
+          "right": 28,
+          "bottom": 24,
+          "box": [
+            16,
+            24,
+            504,
+            548
+          ]
+        },
+        "header_alignment": {
+          "text": "AlterC",
+          "box": [
+            477,
+            55,
+            61,
+            23
+          ],
+          "delta_px": -6
+        },
+        "window": [
+          744,
+          340,
+          560,
+          632,
+          "AlterC — مرحبًا"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "onboarding-ar-light-step2",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/onboarding-ar-light-step2.png",
+      "width": 560,
+      "height": 632,
+      "metrics": {
+        "ink_margins": {
+          "left": 28,
+          "top": 28,
+          "right": 28,
+          "bottom": 24,
+          "box": [
+            16,
+            24,
+            504,
+            548
+          ]
+        },
+        "header_alignment": {
+          "text": "AlterC",
+          "box": [
+            478,
+            54,
+            60,
+            23
+          ],
+          "delta_px": -6
+        },
+        "window": [
+          744,
+          340,
+          560,
+          632,
+          "AlterC — مرحبًا"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "onboarding-ar-light-step3",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/onboarding-ar-light-step3.png",
+      "width": 560,
+      "height": 632,
+      "metrics": {
+        "ink_margins": {
+          "left": 28,
+          "top": 28,
+          "right": 28,
+          "bottom": 24,
+          "box": [
+            16,
+            24,
+            504,
+            548
+          ]
+        },
+        "header_alignment": {
+          "text": "AlterC",
+          "box": [
+            477,
+            54,
+            61,
+            24
+          ],
+          "delta_px": -6
+        },
+        "window": [
+          744,
+          340,
+          560,
+          632,
+          "AlterC — مرحبًا"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "onboarding-zh-light-step0",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/onboarding-zh-light-step0.png",
+      "width": 560,
+      "height": 632,
+      "metrics": {
+        "ink_margins": {
+          "left": 28,
+          "top": 28,
+          "right": 28,
+          "bottom": 24,
+          "box": [
+            16,
+            24,
+            504,
+            548
+          ]
+        },
+        "header_alignment": {
+          "text": "AlterC",
+          "box": [
+            20,
+            54,
+            63,
+            25
+          ],
+          "delta_px": -8
+        },
+        "window": [
+          744,
+          340,
+          560,
+          632,
+          "AlterC — 欢迎"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "onboarding-zh-light-step1",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/onboarding-zh-light-step1.png",
+      "width": 560,
+      "height": 632,
+      "metrics": {
+        "ink_margins": {
+          "left": 28,
+          "top": 28,
+          "right": 28,
+          "bottom": 24,
+          "box": [
+            16,
+            24,
+            504,
+            548
+          ]
+        },
+        "header_alignment": {
+          "text": "AlterC",
+          "box": [
+            21,
+            54,
+            63,
+            23
+          ],
+          "delta_px": -7
+        },
+        "window": [
+          744,
+          340,
+          560,
+          632,
+          "AlterC — 欢迎"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "onboarding-zh-light-step2",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/onboarding-zh-light-step2.png",
+      "width": 560,
+      "height": 632,
+      "metrics": {
+        "ink_margins": {
+          "left": 28,
+          "top": 28,
+          "right": 28,
+          "bottom": 24,
+          "box": [
+            16,
+            24,
+            504,
+            548
+          ]
+        },
+        "header_alignment": {
+          "text": "AlterC",
+          "box": [
+            21,
+            54,
+            64,
+            24
+          ],
+          "delta_px": -7
+        },
+        "window": [
+          744,
+          340,
+          560,
+          632,
+          "AlterC — 欢迎"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "onboarding-zh-light-step3",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/onboarding-zh-light-step3.png",
+      "width": 560,
+      "height": 632,
+      "metrics": {
+        "ink_margins": {
+          "left": 28,
+          "top": 28,
+          "right": 28,
+          "bottom": 24,
+          "box": [
+            16,
+            24,
+            504,
+            548
+          ]
+        },
+        "header_alignment": {
+          "text": "AlterC",
+          "box": [
+            21,
+            54,
+            62,
+            23
+          ],
+          "delta_px": -7
+        },
+        "window": [
+          744,
+          340,
+          560,
+          632,
+          "AlterC — 欢迎"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "menu-en-light",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/menu-en-light.png",
+      "width": 420,
+      "height": 201,
+      "metrics": {
+        "menu_window": [
+          420,
+          201
+        ],
+        "window": [
+          814,
+          43,
+          420,
+          201,
+          "AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-en-light-general",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-en-light-general.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 16,
+          "top": 28,
+          "right": 32,
+          "bottom": 12,
+          "box": [
+            4,
+            24,
+            832,
+            580
+          ]
+        },
+        "header_alignment": {
+          "text": "General",
+          "box": [
+            238,
+            64,
+            80,
+            20
+          ],
+          "start_edge": 248,
+          "delta_px": -10
+        },
+        "sidebar_numbers": [
+          "02 Models",
+          "03 Voice",
+          "04 Recipes",
+          "05 Permissions",
+          "06 Agents & MCP",
+          "07 History & logs",
+          "08 About"
+        ],
+        "segmented_alignment": {
+          "boxes": [
+            [
+              321,
+              152,
+              59,
+              35
+            ],
+            [
+              244,
+              153,
+              74,
+              34
+            ],
+            [
+              383,
+              153,
+              58,
+              34
+            ]
+          ],
+          "delta_px": -4
+        },
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "AlterC Settings"
+        ]
+      },
+      "issues": [
+        {
+          "severity": "info",
+          "check": "scroll_cutoff",
+          "detail": "5 row(s) continue below the scroll viewport (normal scroll): [('', [246, 614, 38, 36]), ('', [287, 614, 36, 36])]"
+        }
+      ]
+    },
+    {
+      "name": "settings-en-light-general-scroll",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-en-light-general-scroll.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 16,
+          "top": 4,
+          "right": 32,
+          "bottom": 48,
+          "box": [
+            4,
+            0,
+            832,
+            568
+          ]
+        },
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "AlterC Settings"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-en-light-models",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-en-light-models.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 16,
+          "top": 28,
+          "right": 32,
+          "bottom": 19,
+          "box": [
+            4,
+            24,
+            832,
+            573
+          ]
+        },
+        "header_alignment": {
+          "text": "Models",
+          "box": [
+            239,
+            63,
+            75,
+            21
+          ],
+          "start_edge": 248,
+          "delta_px": -9
+        },
+        "sidebar_numbers": [
+          "01 General",
+          "- 02 Models",
+          "03 Voice",
+          "04 Recipes",
+          "05 Permissions",
+          "06 Agents & MCP",
+          "07 History & logs",
+          "08 About"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "AlterC Settings"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-en-light-models-scroll",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-en-light-models-scroll.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 16,
+          "top": 5,
+          "right": 32,
+          "bottom": 32,
+          "box": [
+            4,
+            1,
+            832,
+            583
+          ]
+        },
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "AlterC Settings"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-en-light-voice",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-en-light-voice.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 16,
+          "top": 28,
+          "right": 32,
+          "bottom": 22,
+          "box": [
+            4,
+            24,
+            832,
+            570
+          ]
+        },
+        "header_alignment": {
+          "text": "Voice",
+          "box": [
+            240,
+            63,
+            65,
+            21
+          ],
+          "start_edge": 248,
+          "delta_px": -8
+        },
+        "sidebar_numbers": [
+          "01 General",
+          "02 Models",
+          "- 03 Voice",
+          "04 Recipes",
+          "05 Permissions",
+          "06 Agents & MCP",
+          "07 History & logs",
+          "08 About"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "AlterC Settings"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-en-light-recipes",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-en-light-recipes.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 16,
+          "top": 28,
+          "right": 32,
+          "bottom": 12,
+          "box": [
+            4,
+            24,
+            832,
+            580
+          ]
+        },
+        "header_alignment": {
+          "text": "Recipes",
+          "box": [
+            239,
+            64,
+            81,
+            20
+          ],
+          "start_edge": 248,
+          "delta_px": -9
+        },
+        "sidebar_numbers": [
+          "01 General",
+          "02 Models",
+          "03 Voice",
+          "- 04 Recipes",
+          "05 Permissions",
+          "06 Agents & MCP",
+          "07 History & logs",
+          "08 About"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "AlterC Settings"
+        ]
+      },
+      "issues": [
+        {
+          "severity": "info",
+          "check": "scroll_cutoff",
+          "detail": "2 row(s) continue below the scroll viewport (normal scroll): [('', [236, 619, 615, 33]), ('Test', [797, 627, 53, 25])]"
+        }
+      ]
+    },
+    {
+      "name": "settings-en-light-permissions",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-en-light-permissions.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 16,
+          "top": 28,
+          "right": 32,
+          "bottom": 121,
+          "box": [
+            4,
+            24,
+            832,
+            471
+          ]
+        },
+        "header_alignment": {
+          "text": "Permissions",
+          "box": [
+            238,
+            64,
+            112,
+            20
+          ],
+          "start_edge": 248,
+          "delta_px": -10
+        },
+        "sidebar_numbers": [
+          "01 General",
+          "02 Models",
+          "03 Voice",
+          "04 Recipes",
+          "- 05 Permissions",
+          "06 Agents & MCP",
+          "07 History & logs",
+          "08 About"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "AlterC Settings"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-en-light-mcp",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-en-light-mcp.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 16,
+          "top": 28,
+          "right": 32,
+          "bottom": 121,
+          "box": [
+            4,
+            24,
+            832,
+            471
+          ]
+        },
+        "header_alignment": {
+          "text": "Agents & MCP",
+          "box": [
+            239,
+            62,
+            126,
+            22
+          ],
+          "start_edge": 248,
+          "delta_px": -9
+        },
+        "sidebar_numbers": [
+          "01 General",
+          "02 Models",
+          "03 Voice",
+          "04 Recipes",
+          "05 Permissions",
+          "— 06 Agents & MCP",
+          "07 History & logs",
+          "08 About"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "AlterC Settings"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-en-light-history",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-en-light-history.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 16,
+          "top": 28,
+          "right": 32,
+          "bottom": 12,
+          "box": [
+            4,
+            24,
+            832,
+            580
+          ]
+        },
+        "header_alignment": {
+          "text": "History & logs",
+          "box": [
+            239,
+            63,
+            123,
+            22
+          ],
+          "start_edge": 248,
+          "delta_px": -9
+        },
+        "sidebar_numbers": [
+          "01 General",
+          "02 Models",
+          "03 Voice",
+          "04 Recipes",
+          "05 Permissions",
+          "06 Agents & MCP",
+          "- 07 History & logs",
+          "08 About"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "AlterC Settings"
+        ]
+      },
+      "issues": [
+        {
+          "severity": "info",
+          "check": "scroll_cutoff",
+          "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('TOOL scan_window({\"app\": \"Finder\"}) > error (0.34s): ui-scan exited with exit status: 1 || / ui-scan: no capturable wind...', [256, 614, 567, 37])]"
+        }
+      ]
+    },
+    {
+      "name": "settings-en-light-history-scroll",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-en-light-history-scroll.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 16,
+          "top": 4,
+          "right": 32,
+          "bottom": 48,
+          "box": [
+            4,
+            0,
+            832,
+            568
+          ]
+        },
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "AlterC Settings"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-en-light-about",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-en-light-about.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 16,
+          "top": 28,
+          "right": 32,
+          "bottom": 111,
+          "box": [
+            4,
+            24,
+            832,
+            481
+          ]
+        },
+        "header_alignment": {
+          "text": "About",
+          "box": [
+            237,
+            63,
+            72,
+            21
+          ],
+          "start_edge": 248,
+          "delta_px": -11
+        },
+        "sidebar_numbers": [
+          "01 General",
+          "02 Models",
+          "03 Voice",
+          "04 Recipes",
+          "05 Permissions",
+          "06 Agents & MCP",
+          "07 History & logs",
+          "- 08 About"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "AlterC Settings"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "menu-fa-light",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/menu-fa-light.png",
+      "width": 420,
+      "height": 201,
+      "metrics": {
+        "menu_window": [
+          420,
+          201
+        ],
+        "window": [
+          814,
+          43,
+          420,
+          201,
+          "AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-fa-light-general",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-fa-light-general.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 28,
+          "right": 16,
+          "bottom": 12,
+          "box": [
+            20,
+            24,
+            832,
+            580
+          ]
+        },
+        "header_alignment": {
+          "text": "",
+          "box": [
+            580,
+            65,
+            61,
+            18
+          ],
+          "start_edge": 632,
+          "delta_px": -9
+        },
+        "sidebar_numbers": [
+          "одає 01 -",
+          "Loro 02",
+          "Lo,giws 04",
+          "Lowens 05",
+          "MCP g locial 06",
+          "042 08"
+        ],
+        "segmented_alignment": {
+          "boxes": [
+            [
+              455,
+              153,
+              49,
+              33
+            ],
+            [
+              508,
+              153,
+              57,
+              34
+            ],
+            [
+              570,
+              153,
+              65,
+              33
+            ]
+          ],
+          "delta_px": -3
+        },
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "تنظیمات AlterC"
+        ]
+      },
+      "issues": [
+        {
+          "severity": "info",
+          "check": "scroll_cutoff",
+          "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('', [264, 636, 382, 16])]"
+        }
+      ]
+    },
+    {
+      "name": "settings-fa-light-general-scroll",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-fa-light-general-scroll.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 10,
+          "right": 16,
+          "bottom": 12,
+          "box": [
+            20,
+            6,
+            832,
+            598
+          ]
+        },
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "تنظیمات AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-fa-light-models",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-fa-light-models.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 28,
+          "right": 16,
+          "bottom": 28,
+          "box": [
+            20,
+            24,
+            832,
+            564
+          ]
+        },
+        "header_alignment": {
+          "text": "Loves",
+          "box": [
+            577,
+            61,
+            68,
+            22
+          ],
+          "start_edge": 632,
+          "delta_px": -13
+        },
+        "sidebar_numbers": [
+          "Gogas 01",
+          "Loudo 02 -",
+          "so 03",
+          "Lo,güws 04",
+          "Lousins 05",
+          "MCP g locial 06",
+          "LoSV g agờu, t 07",
+          "042 08"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "تنظیمات AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-fa-light-models-scroll",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-fa-light-models-scroll.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 4,
+          "right": 16,
+          "bottom": 12,
+          "box": [
+            20,
+            0,
+            832,
+            604
+          ]
+        },
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "تنظیمات AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-fa-light-voice",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-fa-light-voice.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 28,
+          "right": 16,
+          "bottom": 13,
+          "box": [
+            20,
+            24,
+            832,
+            579
+          ]
+        },
+        "header_alignment": {
+          "text": "",
+          "box": [
+            597,
+            62,
+            47,
+            19
+          ],
+          "start_edge": 632,
+          "delta_px": -12
+        },
+        "sidebar_numbers": [
+          "Logac 01",
+          "LoUro 02",
+          "12o 03 -",
+          "Lo guns 04",
+          "Lojius 05",
+          "MCP g locial 06",
+          "Lo 3V g agờu, ti 07",
+          "0, 08"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "تنظیمات AlterC"
+        ]
+      },
+      "issues": [
+        {
+          "severity": "info",
+          "check": "scroll_cutoff",
+          "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('', [63, 622, 587, 30])]"
+        }
+      ]
+    },
+    {
+      "name": "settings-fa-light-recipes",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-fa-light-recipes.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 28,
+          "right": 16,
+          "bottom": 12,
+          "box": [
+            20,
+            24,
+            832,
+            580
+          ]
+        },
+        "header_alignment": {
+          "text": "o,gäws",
+          "box": [
+            570,
+            63,
+            73,
+            19
+          ],
+          "start_edge": 632,
+          "delta_px": -11
+        },
+        "sidebar_numbers": [
+          "Logac 01",
+          "LoJeo 02",
+          "Io 03",
+          "Lo,giws 04 -",
+          "Lowjins 05",
+          "MCP g ls cial 06",
+          "Lo SV g dạờu, từ 07",
+          "0,4→ 08"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "تنظیمات AlterC"
+        ]
+      },
+      "issues": [
+        {
+          "severity": "info",
+          "check": "scroll_cutoff",
+          "detail": "2 row(s) continue below the scroll viewport (normal scroll): [('open-sound-settings', [23, 617, 622, 35]), ('viuloji', [31, 626, 68, 27])]"
+        }
+      ]
+    },
+    {
+      "name": "settings-fa-light-permissions",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-fa-light-permissions.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 28,
+          "right": 16,
+          "bottom": 120,
+          "box": [
+            20,
+            24,
+            832,
+            472
+          ]
+        },
+        "header_alignment": {
+          "text": "Louies",
+          "box": [
+            554,
+            62,
+            91,
+            21
+          ],
+          "start_edge": 632,
+          "delta_px": -13
+        },
+        "sidebar_numbers": [
+          "Logas 01",
+          "LoUro 02",
+          "luo 03",
+          "Lo,güws 04",
+          "Lowjiws 05 -",
+          "MCP g Lovial 06",
+          "LoSV g agờu, t 07",
+          "045 08"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "تنظیمات AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-fa-light-mcp",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-fa-light-mcp.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 28,
+          "right": 16,
+          "bottom": 120,
+          "box": [
+            20,
+            24,
+            832,
+            472
+          ]
+        },
+        "header_alignment": {
+          "text": "MCP g Locial",
+          "box": [
+            519,
+            60,
+            123,
+            23
+          ],
+          "start_edge": 632,
+          "delta_px": -10
+        },
+        "sidebar_numbers": [
+          "Logas 01",
+          "LoUro 02",
+          "luo 03",
+          "Lo,güws 04",
+          "Lowins 05",
+          "MCP 9 locial 06 -",
+          "LoSV g agờu, t 07",
+          "045 08"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "تنظیمات AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-fa-light-history",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-fa-light-history.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 28,
+          "right": 16,
+          "bottom": 12,
+          "box": [
+            20,
+            24,
+            832,
+            580
+          ]
+        },
+        "header_alignment": {
+          "text": "",
+          "box": [
+            96,
+            59,
+            549,
+            51
+          ],
+          "start_edge": 632,
+          "delta_px": -13
+        },
+        "sidebar_numbers": [
+          "Logas 01",
+          "LoUro 02",
+          "Lo,guns 04",
+          "Lousins 05",
+          "MCP g Lovicul 06"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "تنظیمات AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-fa-light-history-scroll",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-fa-light-history-scroll.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 4,
+          "right": 16,
+          "bottom": 12,
+          "box": [
+            20,
+            0,
+            832,
+            604
+          ]
+        },
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "تنظیمات AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-fa-light-about",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-fa-light-about.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 28,
+          "right": 16,
+          "bottom": 108,
+          "box": [
+            20,
+            24,
+            832,
+            484
+          ]
+        },
+        "header_alignment": {
+          "text": "",
+          "box": [
+            588,
+            62,
+            56,
+            20
+          ],
+          "start_edge": 632,
+          "delta_px": -12
+        },
+        "sidebar_numbers": [
+          "Gogac 01",
+          "Is 03",
+          "Lo,güws 04",
+          "Lousins 05",
+          "MCP g locial 06",
+          "LoSV g agờu, t 07",
+          "0,4j2 08 -"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "تنظیمات AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "menu-fa-dark",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/menu-fa-dark.png",
+      "width": 420,
+      "height": 201,
+      "metrics": {
+        "menu_window": [
+          420,
+          201
+        ],
+        "window": [
+          814,
+          43,
+          420,
+          201,
+          "AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-fa-dark-general",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-fa-dark-general.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 28,
+          "right": 16,
+          "bottom": 12,
+          "box": [
+            20,
+            24,
+            832,
+            580
+          ]
+        },
+        "header_alignment": {
+          "text": "Logar",
+          "box": [
+            580,
+            64,
+            64,
+            18
+          ],
+          "start_edge": 632,
+          "delta_px": -12
+        },
+        "sidebar_numbers": [
+          "Logar 01",
+          "LOUro 02",
+          "1us 03",
+          "Loggüws 04",
+          "Dujis 05",
+          "MCP 9 locio! 06",
+          "LoV g agay, l 07",
+          "04S 08"
+        ],
+        "segmented_alignment": {
+          "boxes": [
+            [
+              451,
+              152,
+              55,
+              36
+            ],
+            [
+              512,
+              153,
+              50,
+              34
+            ],
+            [
+              570,
+              153,
+              67,
+              33
+            ]
+          ],
+          "delta_px": -5
+        },
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "تنظیمات AlterC"
+        ]
+      },
+      "issues": [
+        {
+          "severity": "info",
+          "check": "scroll_cutoff",
+          "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('', [265, 636, 376, 16])]"
+        }
+      ]
+    },
+    {
+      "name": "settings-fa-dark-general-scroll",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-fa-dark-general-scroll.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 10,
+          "right": 16,
+          "bottom": 12,
+          "box": [
+            20,
+            6,
+            832,
+            598
+          ]
+        },
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "تنظیمات AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-fa-dark-models",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-fa-dark-models.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 28,
+          "right": 16,
+          "bottom": 27,
+          "box": [
+            20,
+            24,
+            832,
+            565
+          ]
+        },
+        "header_alignment": {
+          "text": "",
+          "box": [
+            574,
+            60,
+            72,
+            23
+          ],
+          "start_edge": 632,
+          "delta_px": -14
+        },
+        "sidebar_numbers": [
+          "Gogas 01",
+          "Les/gües 04",
+          "Lowüws 05",
+          "MCP g Locial 06",
+          "LoV g agay, l 07"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "تنظیمات AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-fa-dark-models-scroll",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-fa-dark-models-scroll.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 4,
+          "right": 16,
+          "bottom": 12,
+          "box": [
+            20,
+            0,
+            832,
+            604
+          ]
+        },
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "تنظیمات AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-fa-dark-voice",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-fa-dark-voice.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 28,
+          "right": 16,
+          "bottom": 12,
+          "box": [
+            20,
+            24,
+            832,
+            580
+          ]
+        },
+        "header_alignment": {
+          "text": "Isua",
+          "box": [
+            594,
+            62,
+            52,
+            19
+          ],
+          "start_edge": 632,
+          "delta_px": -14
+        },
+        "sidebar_numbers": [
+          "Logac 01",
+          "LoJro 02",
+          "IJuo 03",
+          "Lo,güs 04",
+          "Louwjüws 05",
+          "MCP g locigul 06",
+          "LoSV g agiu, l 07",
+          "0,4y→ 08"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "تنظیمات AlterC"
+        ]
+      },
+      "issues": [
+        {
+          "severity": "info",
+          "check": "scroll_cutoff",
+          "detail": "2 row(s) continue below the scroll viewport (normal scroll): [('', [45, 612, 608, 40]), ('iśo sglils sg Cygio jº |, ünS vilwyj9,a/uai.cul Apache-2.0 uuiny} 4 g uUo W9-Ho sga düny jo', [61, 623, 593, 30])]"
+        }
+      ]
+    },
+    {
+      "name": "settings-fa-dark-recipes",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-fa-dark-recipes.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 28,
+          "right": 16,
+          "bottom": 12,
+          "box": [
+            20,
+            24,
+            832,
+            580
+          ]
+        },
+        "header_alignment": {
+          "text": "Loggüws",
+          "box": [
+            564,
+            61,
+            82,
+            21
+          ],
+          "start_edge": 632,
+          "delta_px": -14
+        },
+        "sidebar_numbers": [
+          "Gogac 01",
+          "LoJio 02",
+          "Iso 03",
+          "Loggüws 04 -",
+          "@wjüws 05",
+          "MCP g locigu! 06",
+          "LoS V g agsu, l 07",
+          "•yD 08"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "تنظیمات AlterC"
+        ]
+      },
+      "issues": [
+        {
+          "severity": "info",
+          "check": "scroll_cutoff",
+          "detail": "2 row(s) continue below the scroll viewport (normal scroll): [('', [444, 623, 202, 29]), ('vüslaji', [30, 626, 72, 27])]"
+        }
+      ]
+    },
+    {
+      "name": "settings-fa-dark-permissions",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-fa-dark-permissions.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 28,
+          "right": 16,
+          "bottom": 120,
+          "box": [
+            20,
+            24,
+            832,
+            472
+          ]
+        },
+        "header_alignment": {
+          "text": "",
+          "box": [
+            552,
+            61,
+            94,
+            22
+          ],
+          "start_edge": 632,
+          "delta_px": -14
+        },
+        "sidebar_numbers": [
+          "Gogac 01",
+          "LoUro 02",
+          "1uo 03",
+          "Les,güws 04",
+          "Lovejis 05",
+          "MCP g Locio! 06",
+          "LoV g agay, l 07",
+          "0,4,> 08"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "تنظیمات AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-fa-dark-mcp",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-fa-dark-mcp.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 28,
+          "right": 16,
+          "bottom": 120,
+          "box": [
+            20,
+            24,
+            832,
+            472
+          ]
+        },
+        "header_alignment": {
+          "text": "MCP g Locise!",
+          "box": [
+            521,
+            60,
+            122,
+            23
+          ],
+          "start_edge": 632,
+          "delta_px": -11
+        },
+        "sidebar_numbers": [
+          "Logac 01",
+          "LoUro 02",
+          "1uo 03",
+          "Les/güws 04",
+          "Louis 05",
+          "MCP & Locial 06 -",
+          "LoV g agay, l 07",
+          "0,4,> 08"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "تنظیمات AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-fa-dark-history",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-fa-dark-history.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 28,
+          "right": 16,
+          "bottom": 12,
+          "box": [
+            20,
+            24,
+            832,
+            580
+          ]
+        },
+        "header_alignment": {
+          "text": "",
+          "box": [
+            514,
+            59,
+            131,
+            24
+          ],
+          "start_edge": 632,
+          "delta_px": -13
+        },
+        "sidebar_numbers": [
+          "Gogac 01",
+          "LoUro 02",
+          "Is 03",
+          "Les,güws 04",
+          "Lovejius 05",
+          "MCP g Locial 06",
+          "0,4y> 08"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "تنظیمات AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-fa-dark-history-scroll",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-fa-dark-history-scroll.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 4,
+          "right": 16,
+          "bottom": 12,
+          "box": [
+            20,
+            0,
+            832,
+            604
+          ]
+        },
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "تنظیمات AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-fa-dark-about",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-fa-dark-about.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 28,
+          "right": 16,
+          "bottom": 101,
+          "box": [
+            20,
+            24,
+            832,
+            491
+          ]
+        },
+        "header_alignment": {
+          "text": "",
+          "box": [
+            586,
+            62,
+            60,
+            21
+          ],
+          "start_edge": 632,
+          "delta_px": -14
+        },
+        "sidebar_numbers": [
+          "Gogac 01",
+          "LoVro 02",
+          "Isuo 03",
+          "Les/güws 04",
+          "Louwjüws 05",
+          "MCP g lociçul 06",
+          "LoSV g agsu, l 07",
+          "04 08"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "تنظیمات AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "menu-ar-light",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/menu-ar-light.png",
+      "width": 420,
+      "height": 201,
+      "metrics": {
+        "menu_window": [
+          420,
+          201
+        ],
+        "window": [
+          814,
+          43,
+          420,
+          201,
+          "AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-ar-light-general",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-ar-light-general.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 28,
+          "right": 16,
+          "bottom": 12,
+          "box": [
+            20,
+            24,
+            832,
+            580
+          ]
+        },
+        "header_alignment": {
+          "text": "pola",
+          "box": [
+            604,
+            63,
+            39,
+            19
+          ],
+          "start_edge": 632,
+          "delta_px": -11
+        },
+        "sidebar_numbers": [
+          "ple 01 -",
+          "gilaill 02",
+          "Egial 03",
+          "lang| 04",
+          "MCP g =15gl 06",
+          "Moulo Jall 07",
+          "Jo> 08"
+        ],
+        "segmented_alignment": {
+          "boxes": [
+            [
+              466,
+              153,
+              54,
+              33
+            ],
+            [
+              522,
+              153,
+              51,
+              34
+            ],
+            [
+              577,
+              153,
+              58,
+              33
+            ]
+          ],
+          "delta_px": -3
+        },
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "إعدادات AlterC"
+        ]
+      },
+      "issues": [
+        {
+          "severity": "info",
+          "check": "scroll_cutoff",
+          "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('', [208, 635, 433, 17])]"
+        }
+      ]
+    },
+    {
+      "name": "settings-ar-light-general-scroll",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-ar-light-general-scroll.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 4,
+          "right": 16,
+          "bottom": 12,
+          "box": [
+            20,
+            0,
+            832,
+            604
+          ]
+        },
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "إعدادات AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-ar-light-models",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-ar-light-models.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 28,
+          "right": 16,
+          "bottom": 27,
+          "box": [
+            20,
+            24,
+            832,
+            565
+          ]
+        },
+        "header_alignment": {
+          "text": "¿lail",
+          "box": [
+            575,
+            60,
+            71,
+            23
+          ],
+          "start_edge": 632,
+          "delta_px": -14
+        },
+        "sidebar_numbers": [
+          "ple 01",
+          "zilaill 02 -",
+          "\"guall 03",
+          "Slavog| 04",
+          "MCP g = 15g/| 06",
+          "all Jal 07"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "إعدادات AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-ar-light-models-scroll",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-ar-light-models-scroll.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 4,
+          "right": 16,
+          "bottom": 12,
+          "box": [
+            20,
+            0,
+            832,
+            604
+          ]
+        },
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "إعدادات AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-ar-light-voice",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-ar-light-voice.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 28,
+          "right": 16,
+          "bottom": 12,
+          "box": [
+            20,
+            24,
+            832,
+            580
+          ]
+        },
+        "header_alignment": {
+          "text": "Ogia!",
+          "box": [
+            575,
+            61,
+            67,
+            21
+          ],
+          "start_edge": 632,
+          "delta_px": -10
+        },
+        "sidebar_numbers": [
+          "ple 01",
+          "gilaill 02",
+          "Ogiall 03 -",
+          "larog| 04",
+          "Dlgl 05 / MCP g =15g 06",
+          "Mollg Jall 07",
+          "Jo> 08"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "إعدادات AlterC"
+        ]
+      },
+      "issues": [
+        {
+          "severity": "info",
+          "check": "scroll_cutoff",
+          "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('Jựg SHA-256 0 lh tic đjl J ựl/ựl .Apache-2.0 39MB~30 paụ äo 5', [18, 604, 630, 49])]"
+        }
+      ]
+    },
+    {
+      "name": "settings-ar-light-recipes",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-ar-light-recipes.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 28,
+          "right": 16,
+          "bottom": 12,
+          "box": [
+            20,
+            24,
+            832,
+            580
+          ]
+        },
+        "header_alignment": {
+          "text": "\"leog!",
+          "box": [
+            567,
+            62,
+            73,
+            19
+          ],
+          "start_edge": 632,
+          "delta_px": -8
+        },
+        "sidebar_numbers": [
+          "ple 01",
+          "¿laill 02",
+          "giall 03",
+          "lavag/| 04 -",
+          "ClgSVI 05",
+          "MCP g =15g 06",
+          "Maullg Jșml 07",
+          "Jo> 08"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "إعدادات AlterC"
+        ]
+      },
+      "issues": [
+        {
+          "severity": "info",
+          "check": "scroll_cutoff",
+          "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('süsl', [33, 626, 55, 26])]"
+        }
+      ]
+    },
+    {
+      "name": "settings-ar-light-permissions",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-ar-light-permissions.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 28,
+          "right": 16,
+          "bottom": 120,
+          "box": [
+            20,
+            24,
+            832,
+            472
+          ]
+        },
+        "header_alignment": {
+          "text": "OlgSUI",
+          "box": [
+            568,
+            59,
+            73,
+            23
+          ],
+          "start_edge": 632,
+          "delta_px": -9
+        },
+        "sidebar_numbers": [
+          "ple 01",
+          "¿lail 02",
+          "Ügiall 03",
+          "Clarog/l 04",
+          "ligsUl 05 -",
+          "MCP g =15gJl 06",
+          "Mallg Janll 07",
+          "12> 08"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "إعدادات AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-ar-light-mcp",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-ar-light-mcp.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 28,
+          "right": 16,
+          "bottom": 120,
+          "box": [
+            20,
+            24,
+            832,
+            472
+          ]
+        },
+        "header_alignment": {
+          "text": "MCP g $15g 1",
+          "box": [
+            534,
+            60,
+            108,
+            23
+          ],
+          "start_edge": 632,
+          "delta_px": -10
+        },
+        "sidebar_numbers": [
+          "ple 01",
+          "¿slaill 02",
+          "@giall 03",
+          "Clarogll 04",
+          "CligsVl 05",
+          "MCP g = N5g11 06 -",
+          "Mullg Jall 07",
+          "Jºs 08"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "إعدادات AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-ar-light-history",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-ar-light-history.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 28,
+          "right": 16,
+          "bottom": 12,
+          "box": [
+            20,
+            24,
+            832,
+            580
+          ]
+        },
+        "header_alignment": {
+          "text": "",
+          "box": [
+            513,
+            60,
+            133,
+            23
+          ],
+          "start_edge": 632,
+          "delta_px": -14
+        },
+        "sidebar_numbers": [
+          "ple 01",
+          "¿slaill 02",
+          "Ügiall 03",
+          "ClangIl 04",
+          "Cligil 05",
+          "MCP g = 15g/l 06",
+          "bello sal 07 -",
+          "120 08"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "إعدادات AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-ar-light-history-scroll",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-ar-light-history-scroll.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 4,
+          "right": 16,
+          "bottom": 12,
+          "box": [
+            20,
+            0,
+            832,
+            604
+          ]
+        },
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "إعدادات AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-ar-light-about",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-ar-light-about.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 32,
+          "top": 28,
+          "right": 16,
+          "bottom": 120,
+          "box": [
+            20,
+            24,
+            832,
+            472
+          ]
+        },
+        "header_alignment": {
+          "text": "",
+          "box": [
+            594,
+            62,
+            50,
+            22
+          ],
+          "start_edge": 632,
+          "delta_px": -12
+        },
+        "sidebar_numbers": [
+          "ple 01",
+          "¿laill 02",
+          "\"giall 03",
+          "Glávogll 04",
+          "ClgSVI 05",
+          "MCP g =15gJl 06",
+          "tbullg Jaull 07",
+          "Je> 08 -"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "إعدادات AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "menu-zh-light",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/menu-zh-light.png",
+      "width": 420,
+      "height": 201,
+      "metrics": {
+        "menu_window": [
+          420,
+          201
+        ],
+        "window": [
+          814,
+          43,
+          420,
+          201,
+          "AlterC"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-zh-light-general",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-zh-light-general.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 16,
+          "top": 28,
+          "right": 32,
+          "bottom": 17,
+          "box": [
+            4,
+            24,
+            832,
+            575
+          ]
+        },
+        "header_alignment": {
+          "text": "",
+          "box": [
+            237,
+            62,
+            50,
+            23
+          ],
+          "start_edge": 248,
+          "delta_px": -11
+        },
+        "sidebar_numbers": [
+          "- 01",
+          "02 E",
+          "05 *XBB",
+          "06 1t5 MCP",
+          "08 *F"
+        ],
+        "segmented_alignment": {
+          "boxes": [
+            [
+              238,
+              126,
+              50,
+              23
+            ],
+            [
+              246,
+              154,
+              79,
+              33
+            ],
+            [
+              329,
+              154,
+              55,
+              34
+            ],
+            [
+              387,
+              154,
+              55,
+              34
+            ]
+          ],
+          "delta_px": -10
+        },
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "AlterC 设置"
+        ]
+      },
+      "issues": [
+        {
+          "severity": "info",
+          "check": "scroll_cutoff",
+          "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('', [231, 639, 360, 13])]"
+        }
+      ]
+    },
+    {
+      "name": "settings-zh-light-general-scroll",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-zh-light-general-scroll.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 16,
+          "top": 4,
+          "right": 32,
+          "bottom": 49,
+          "box": [
+            4,
+            0,
+            832,
+            567
+          ]
+        },
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "AlterC 设置"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-zh-light-models",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-zh-light-models.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 16,
+          "top": 28,
+          "right": 32,
+          "bottom": 31,
+          "box": [
+            4,
+            24,
+            832,
+            561
+          ]
+        },
+        "header_alignment": {
+          "text": "19E EU",
+          "box": [
+            237,
+            61,
+            56,
+            23
+          ],
+          "start_edge": 248,
+          "delta_px": -11
+        },
+        "sidebar_numbers": [
+          "- 02 BE",
+          "05 *XBB",
+          "06 1tH 5 MCP",
+          "08 *F"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "AlterC 设置"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-zh-light-models-scroll",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-zh-light-models-scroll.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 16,
+          "top": 4,
+          "right": 32,
+          "bottom": 32,
+          "box": [
+            4,
+            0,
+            832,
+            584
+          ]
+        },
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "AlterC 设置"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-zh-light-voice",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-zh-light-voice.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 16,
+          "top": 28,
+          "right": 32,
+          "bottom": 12,
+          "box": [
+            4,
+            24,
+            832,
+            580
+          ]
+        },
+        "header_alignment": {
+          "text": "iã ă",
+          "box": [
+            239,
+            62,
+            51,
+            23
+          ],
+          "start_edge": 248,
+          "delta_px": -9
+        },
+        "sidebar_numbers": [
+          "01 .B",
+          "02 BEL",
+          "- 03 i",
+          "04 7",
+          "05 *XBB",
+          "06 1t5 MCP",
+          "07 M*5E5",
+          "08 *F"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "AlterC 设置"
+        ]
+      },
+      "issues": [
+        {
+          "severity": "info",
+          "check": "scroll_cutoff",
+          "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('TE30-39MB 1 Apache-20. /N F 1 SHA-256', [236, 626, 617, 27])]"
+        }
+      ]
+    },
+    {
+      "name": "settings-zh-light-recipes",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-zh-light-recipes.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 16,
+          "top": 28,
+          "right": 32,
+          "bottom": 12,
+          "box": [
+            4,
+            24,
+            832,
+            580
+          ]
+        },
+        "header_alignment": {
+          "text": "",
+          "box": [
+            239,
+            62,
+            52,
+            23
+          ],
+          "start_edge": 248,
+          "delta_px": -9
+        },
+        "sidebar_numbers": [
+          "- 04 D",
+          "05 *XBE",
+          "06 1t1#5 MCP",
+          "08 *F"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "AlterC 设置"
+        ]
+      },
+      "issues": [
+        {
+          "severity": "info",
+          "check": "scroll_cutoff",
+          "detail": "3 row(s) continue below the scroll viewport (normal scroll): [('', [234, 630, 612, 22]), ('open-sound-settings', [239, 634, 152, 18])]"
+        }
+      ]
+    },
+    {
+      "name": "settings-zh-light-permissions",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-zh-light-permissions.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 16,
+          "top": 28,
+          "right": 32,
+          "bottom": 120,
+          "box": [
+            4,
+            24,
+            832,
+            472
+          ]
+        },
+        "header_alignment": {
+          "text": "*X BEE",
+          "box": [
+            239,
+            62,
+            52,
+            22
+          ],
+          "start_edge": 248,
+          "delta_px": -9
+        },
+        "sidebar_numbers": [
+          "01 .B",
+          "02 BEL",
+          "04 127",
+          "- 05 *XPE",
+          "06 101# 5 MCP",
+          "08 *F"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "AlterC 设置"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-zh-light-mcp",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-zh-light-mcp.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 16,
+          "top": 28,
+          "right": 32,
+          "bottom": 120,
+          "box": [
+            4,
+            24,
+            832,
+            472
+          ]
+        },
+        "header_alignment": {
+          "text": "1t5 MCP",
+          "box": [
+            239,
+            61,
+            110,
+            23
+          ],
+          "start_edge": 248,
+          "delta_px": -9
+        },
+        "sidebar_numbers": [
+          "02 BE!",
+          "04 187",
+          "05 *XBB",
+          "- 06 1tH 5 MCP",
+          "08 *F"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "AlterC 设置"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-zh-light-history",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-zh-light-history.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 16,
+          "top": 28,
+          "right": 32,
+          "bottom": 12,
+          "box": [
+            4,
+            24,
+            832,
+            580
+          ]
+        },
+        "header_alignment": {
+          "text": "",
+          "box": [
+            239,
+            61,
+            104,
+            24
+          ],
+          "start_edge": 248,
+          "delta_px": -9
+        },
+        "sidebar_numbers": [
+          "02 BE",
+          "04 187",
+          "05 *XBE",
+          "06 1t1#5 MCP"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "AlterC 设置"
+        ]
+      },
+      "issues": [
+        {
+          "severity": "info",
+          "check": "scroll_cutoff",
+          "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('TOOL scan_window({\"app\": \"Finder\"}) > error (0.34s): ui-scan exited with exit status: 1 | / ui-scan: no capturable windo...', [258, 617, 566, 35])]"
+        }
+      ]
+    },
+    {
+      "name": "settings-zh-light-history-scroll",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-zh-light-history-scroll.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 16,
+          "top": 4,
+          "right": 32,
+          "bottom": 49,
+          "box": [
+            4,
+            0,
+            832,
+            567
+          ]
+        },
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "AlterC 设置"
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "settings-zh-light-about",
+      "path": "/private/var/folders/d8/c04f45tx5_s2gn67c9jdpsd00000gn/T/opencode/ui-audit-v103-final/settings-zh-light-about.png",
+      "width": 880,
+      "height": 652,
+      "metrics": {
+        "ink_margins": {
+          "left": 16,
+          "top": 28,
+          "right": 32,
+          "bottom": 120,
+          "box": [
+            4,
+            24,
+            832,
+            472
+          ]
+        },
+        "header_alignment": {
+          "text": "",
+          "box": [
+            235,
+            61,
+            58,
+            23
+          ],
+          "start_edge": 248,
+          "delta_px": -13
+        },
+        "sidebar_numbers": [
+          "02 EU",
+          "05 *XBB",
+          "06 1tH 5 MCP",
+          "- 08 *F"
+        ],
+        "window": [
+          584,
+          181,
+          880,
+          652,
+          "AlterC 设置"
+        ]
+      },
+      "issues": []
+    }
+  ],
+  "issues": [
+    {
+      "screen": "settings-en-light-general",
+      "severity": "info",
+      "check": "scroll_cutoff",
+      "detail": "5 row(s) continue below the scroll viewport (normal scroll): [('', [246, 614, 38, 36]), ('', [287, 614, 36, 36])]"
+    },
+    {
+      "screen": "settings-en-light-recipes",
+      "severity": "info",
+      "check": "scroll_cutoff",
+      "detail": "2 row(s) continue below the scroll viewport (normal scroll): [('', [236, 619, 615, 33]), ('Test', [797, 627, 53, 25])]"
+    },
+    {
+      "screen": "settings-en-light-history",
+      "severity": "info",
+      "check": "scroll_cutoff",
+      "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('TOOL scan_window({\"app\": \"Finder\"}) > error (0.34s): ui-scan exited with exit status: 1 || / ui-scan: no capturable wind...', [256, 614, 567, 37])]"
+    },
+    {
+      "screen": "settings-fa-light-general",
+      "severity": "info",
+      "check": "scroll_cutoff",
+      "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('', [264, 636, 382, 16])]"
+    },
+    {
+      "screen": "settings-fa-light-voice",
+      "severity": "info",
+      "check": "scroll_cutoff",
+      "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('', [63, 622, 587, 30])]"
+    },
+    {
+      "screen": "settings-fa-light-recipes",
+      "severity": "info",
+      "check": "scroll_cutoff",
+      "detail": "2 row(s) continue below the scroll viewport (normal scroll): [('open-sound-settings', [23, 617, 622, 35]), ('viuloji', [31, 626, 68, 27])]"
+    },
+    {
+      "screen": "settings-fa-dark-general",
+      "severity": "info",
+      "check": "scroll_cutoff",
+      "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('', [265, 636, 376, 16])]"
+    },
+    {
+      "screen": "settings-fa-dark-voice",
+      "severity": "info",
+      "check": "scroll_cutoff",
+      "detail": "2 row(s) continue below the scroll viewport (normal scroll): [('', [45, 612, 608, 40]), ('iśo sglils sg Cygio jº |, ünS vilwyj9,a/uai.cul Apache-2.0 uuiny} 4 g uUo W9-Ho sga düny jo', [61, 623, 593, 30])]"
+    },
+    {
+      "screen": "settings-fa-dark-recipes",
+      "severity": "info",
+      "check": "scroll_cutoff",
+      "detail": "2 row(s) continue below the scroll viewport (normal scroll): [('', [444, 623, 202, 29]), ('vüslaji', [30, 626, 72, 27])]"
+    },
+    {
+      "screen": "settings-ar-light-general",
+      "severity": "info",
+      "check": "scroll_cutoff",
+      "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('', [208, 635, 433, 17])]"
+    },
+    {
+      "screen": "settings-ar-light-voice",
+      "severity": "info",
+      "check": "scroll_cutoff",
+      "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('Jựg SHA-256 0 lh tic đjl J ựl/ựl .Apache-2.0 39MB~30 paụ äo 5', [18, 604, 630, 49])]"
+    },
+    {
+      "screen": "settings-ar-light-recipes",
+      "severity": "info",
+      "check": "scroll_cutoff",
+      "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('süsl', [33, 626, 55, 26])]"
+    },
+    {
+      "screen": "settings-zh-light-general",
+      "severity": "info",
+      "check": "scroll_cutoff",
+      "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('', [231, 639, 360, 13])]"
+    },
+    {
+      "screen": "settings-zh-light-voice",
+      "severity": "info",
+      "check": "scroll_cutoff",
+      "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('TE30-39MB 1 Apache-20. /N F 1 SHA-256', [236, 626, 617, 27])]"
+    },
+    {
+      "screen": "settings-zh-light-recipes",
+      "severity": "info",
+      "check": "scroll_cutoff",
+      "detail": "3 row(s) continue below the scroll viewport (normal scroll): [('', [234, 630, 612, 22]), ('open-sound-settings', [239, 634, 152, 18])]"
+    },
+    {
+      "screen": "settings-zh-light-history",
+      "severity": "info",
+      "check": "scroll_cutoff",
+      "detail": "1 row(s) continue below the scroll viewport (normal scroll): [('TOOL scan_window({\"app\": \"Finder\"}) > error (0.34s): ui-scan exited with exit status: 1 | / ui-scan: no capturable windo...', [258, 617, 566, 35])]"
+    }
+  ]
+}

@@ -13,7 +13,7 @@ use alterc_core::{
 };
 use freya::prelude::KeyboardEventData;
 use keyboard_types::{Code, Modifiers};
-use tokio::sync::Notify;
+use tokio::sync::{Notify, watch};
 
 use crate::i18n::Lang;
 
@@ -386,13 +386,46 @@ impl Drop for CarbonBackend {
     }
 }
 
+static HOTKEY_ERROR: OnceLock<Mutex<Option<String>>> = OnceLock::new();
+
+fn hotkey_error_slot() -> &'static Mutex<Option<String>> {
+    HOTKEY_ERROR.get_or_init(|| Mutex::new(None))
+}
+
+/// Last global-shortcut registration error, if any. Settings and onboarding
+/// show this instead of silently swallowing a failed registration.
+pub fn hotkey_error() -> Option<String> {
+    hotkey_error_slot()
+        .lock()
+        .ok()
+        .and_then(|guard| guard.clone())
+}
+
 pub fn apply_global_hotkey(config: &HotkeyConfig) -> Result<(), String> {
     static MANAGER: OnceLock<Mutex<HotkeyManager<CarbonBackend>>> = OnceLock::new();
     let manager = MANAGER.get_or_init(|| Mutex::new(HotkeyManager::new(CarbonBackend::default())));
     let mut guard = manager
         .lock()
         .map_err(|_| "Hotkey manager lock poisoned.".to_owned())?;
-    guard.apply(config)
+    let result = guard.apply(config);
+    if let Ok(mut slot) = hotkey_error_slot().lock() {
+        *slot = result.as_ref().err().cloned();
+    }
+    result
+}
+
+/// Keep the Carbon registration in sync with config even while the owner
+/// window is hidden by onboarding or the app was revived from the background.
+pub fn watch_config(mut rx: watch::Receiver<AppConfig>) {
+    tokio::spawn(async move {
+        loop {
+            let config = rx.borrow_and_update().hotkey.clone();
+            let _ = apply_global_hotkey(&config);
+            if rx.changed().await.is_err() {
+                break;
+            }
+        }
+    });
 }
 
 /// Last envelope recorded by a global-shortcut summon. InputEnvelope carries

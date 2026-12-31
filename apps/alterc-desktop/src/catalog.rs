@@ -362,7 +362,7 @@ pub const ENTRIES: &[Entry] = &[
         fa: "متن گفتار به ورودی اضافه شد.",
         ar: "أُضيف النص إلى مربع الإدخال.",
         zh: "转写已加入输入框。",
-        note: "Success notice after voice input; never auto-sends.",
+        note: "Success notice when a voice transcript is appended to existing composer text; a fresh voice command auto-sends.",
     },
     Entry {
         key: "voice.unknown_error",

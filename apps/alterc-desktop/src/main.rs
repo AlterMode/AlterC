@@ -33,6 +33,7 @@ use alterc_core::{
     TextDirection, Tier, Workflow, about_lines, find_recipe, help_lines, normalize_open_target,
     parse_command, recipe_lines, recipe_list_lines, summarize,
 };
+use alterc_llm::Turn;
 use freya::prelude::*;
 use freya::sdk::use_track_watcher;
 use freya::winit::dpi::{LogicalPosition, LogicalSize};
@@ -83,7 +84,11 @@ fn main() {
         .build()
         .expect("tokio runtime");
     let _guard = runtime.enter();
-    config_store::init();
+    let startup_config = config_store::init();
+    // Register the shortcut before any window is shown/hidden by onboarding,
+    // and keep it synced through config_store independently of window redraws.
+    let _ = hotkey::apply_global_hotkey(&startup_config.hotkey);
+    hotkey::watch_config(config_store::subscribe());
 
     launch(
         LaunchConfig::new()
@@ -138,6 +143,7 @@ fn main() {
                         let dock = host::dock_rect(screen, host::DOCK_W_IDLE, host::DOCK_H_SINGLE);
                         window
                             .set_outer_position(LogicalPosition::new(dock.x as f64, dock.y as f64));
+                        native::configure_overlay_window(window);
                     }),
             ),
     );
@@ -174,6 +180,12 @@ enum LogEntry {
     Workflow(String),
 }
 
+#[derive(Clone, Debug, PartialEq)]
+struct ConversationTurn {
+    user: String,
+    assistant: String,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum HostPhase {
     Dock,
@@ -188,6 +200,14 @@ enum HostPhase {
         start: Instant,
         from: HRect,
         target: HRect,
+        /// When set, the flight is returning to the dock and expands into it
+        /// after landing on the mark.
+        dock: Option<HRect>,
+    },
+    Expanding {
+        start: Instant,
+        tile: HRect,
+        dock: HRect,
     },
     Puck,
 }
@@ -348,6 +368,9 @@ struct Handles {
     kick: State<Arc<tokio::sync::Notify>>,
     appeared: State<Instant>,
     menu_index: State<usize>,
+    conversation: State<Vec<ConversationTurn>>,
+    steer: State<Arc<Mutex<Vec<String>>>>,
+    auto_send: State<bool>,
 }
 
 fn kick(handles: Handles) {
@@ -585,6 +608,11 @@ fn ticker_active(handles: &Handles, now: Instant) -> bool {
                 return true;
             }
         }
+        HostPhase::Expanding { start, .. } => {
+            if elapsed_at(start, now) < motion::D_COLLAPSE_MS + 4 {
+                return true;
+            }
+        }
         HostPhase::Dock | HostPhase::Puck => {}
     }
     let phase_now = *handles.phase.read();
@@ -705,25 +733,38 @@ fn advance(mut handles: Handles, now: Instant) {
             ..
         } => {
             if elapsed_at(start, now) >= motion::D_COLLAPSE_MS {
-                if reduced {
-                    handles.phase.set(HostPhase::Flying {
+                // Carry the real tile position into flight; starting from the
+                // target made the window teleport to the saved mini spot.
+                handles.phase.set(HostPhase::Flying {
+                    start: now,
+                    from,
+                    target,
+                    dock: None,
+                });
+            }
+        }
+        HostPhase::Flying {
+            start,
+            target,
+            dock,
+            ..
+        } => {
+            if elapsed_at(start, now) >= flight_ms(reduced) {
+                if let Some(dock) = dock {
+                    handles.phase.set(HostPhase::Expanding {
                         start: now,
-                        from: target,
-                        target,
+                        tile: target,
+                        dock,
                     });
                 } else {
-                    handles.phase.set(HostPhase::Flying {
-                        start: now,
-                        from,
-                        target,
-                    });
+                    handles.phase.set(HostPhase::Puck);
                 }
             }
         }
-        HostPhase::Flying { start, target, .. } => {
-            if elapsed_at(start, now) >= flight_ms(reduced) {
-                handles.phase.set(HostPhase::Puck);
-                let _ = target;
+        HostPhase::Expanding { start, .. } => {
+            if elapsed_at(start, now) >= motion::D_COLLAPSE_MS {
+                handles.phase.set(HostPhase::Dock);
+                handles.appeared.set(now);
             }
         }
         HostPhase::Dock | HostPhase::Puck => {}
@@ -849,17 +890,45 @@ fn request_close_overlay(mut handles: Handles) {
 }
 
 fn return_to_dock(mut handles: Handles, now: Instant) {
-    handles.phase.set(HostPhase::Dock);
+    let phase = *handles.phase.read();
+    let config = config_store::snapshot();
+    let lang = resolve(config.language);
+    let rtl = is_rtl(lang);
+    let screen = handles
+        .puck_screen
+        .read()
+        .unwrap_or(*handles.dock_screen.read());
+    let (screen, puck) = puck_rect_for(&config, screen);
+    let dock = host::dock_rect(screen, host::DOCK_W_IDLE, host::DOCK_H_SINGLE);
+    let (cx, cy) = host::dock_mark_center(dock, rtl);
+    let tile = HRect::new(
+        cx - host::PUCK_SIZE / 2.0,
+        cy - host::PUCK_SIZE / 2.0,
+        host::PUCK_SIZE,
+        host::PUCK_SIZE,
+    );
     handles.overlay.set(Overlay::None);
     handles.closing.set(None);
     reset_outcome(&mut handles);
     handles.running.set(false);
     handles.command.set(String::new());
     handles.notice.set(None);
+    handles.notice_action.set(None);
     handles.context.set(None);
     handles.dock_anchor.set(None);
     handles.hold_opened.set(false);
-    handles.appeared.set(now);
+    handles.dock_screen.set(screen);
+    if matches!(phase, HostPhase::Puck) && !reduce_motion() {
+        handles.phase.set(HostPhase::Flying {
+            start: now,
+            from: puck,
+            target: tile,
+            dock: Some(dock),
+        });
+    } else {
+        handles.phase.set(HostPhase::Dock);
+        handles.appeared.set(now);
+    }
     kick(handles);
 }
 
@@ -997,7 +1066,28 @@ struct TraceCapture {
 
 fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConfig, lang: Lang) {
     let prompt = raw.trim().to_owned();
-    if prompt.is_empty() || *handles.running.read() {
+    if prompt.is_empty() {
+        return;
+    }
+    if *handles.running.read() {
+        let steer_queue = handles.steer.read().clone();
+        if let Ok(mut queue) = steer_queue.lock() {
+            queue.push(prompt);
+        }
+        handles.command.set(String::new());
+        handles.notice.set(Some(Notice {
+            ok: true,
+            text: tr(
+                lang,
+                "Steering the running task at the next step.",
+                "پیام شما در گام بعدی به کار در حال اجرا اضافه می‌شود.",
+                "ستُضاف ملاحظتك إلى المهمة الجارية في الخطوة التالية.",
+                "您的补充指示会在下一步加入当前任务。",
+            )
+            .to_owned(),
+        }));
+        handles.notice_action.set(None);
+        kick(handles);
         return;
     }
     handles.pending_confirmation.set(None);
@@ -1198,6 +1288,7 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
             start: now,
             from: target_rect,
             target: target_rect,
+            dock: None,
         });
     } else {
         handles.phase.set(HostPhase::Collapsing {
@@ -1209,6 +1300,23 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
     }
     kick(handles);
 
+    let history_turns: Vec<Turn> = {
+        let conv = handles.conversation.read();
+        let start = conv.len().saturating_sub(6);
+        conv[start..]
+            .iter()
+            .flat_map(|exchange| {
+                [
+                    Turn::User(exchange.user.clone()),
+                    Turn::Assistant {
+                        text: exchange.assistant.clone(),
+                        tool_calls: Vec::new(),
+                    },
+                ]
+            })
+            .collect()
+    };
+    let steer_queue = handles.steer.read().clone();
     let runtime = ProviderRuntime::new(runtime_provider, api_key);
     #[cfg(feature = "gui-v2")]
     let runtime = runtime.with_gui(config.privacy.share_screenshots, None);
@@ -1232,12 +1340,14 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
     let tts_model = config.voice.tts_model.trim().to_owned();
     let speak_replies = config.voice.speak_replies;
     let prompt_for_task = prompt.clone();
+    let prompt_for_conversation = prompt.clone();
+    let mut conversation_state = handles.conversation;
     let task_started = now;
     let trace_capture = Arc::new(Mutex::new(TraceCapture::default()));
     let trace_events = trace_capture.clone();
 
     spawn_in_window(async move {
-        agent::run_task(
+        agent::run_task_with_history(
             &runtime,
             &prompt_for_task,
             context.as_deref(),
@@ -1343,6 +1453,17 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                         let mut trace = trace_events.lock().unwrap();
                         trace.success = true;
                         trace.summary = summary.clone();
+                    }
+                    {
+                        let mut conv = conversation_state.write();
+                        conv.push(ConversationTurn {
+                            user: prompt_for_conversation.clone(),
+                            assistant: summary.clone(),
+                        });
+                        let excess = conv.len().saturating_sub(6);
+                        if excess > 0 {
+                            conv.drain(0..excess);
+                        }
                     }
                     let last_same = matches!(entries.read().last(), Some(LogEntry::Assistant(text)) if text.trim() == summary.trim());
                     if !last_same && !summary.trim().is_empty() {
@@ -1451,6 +1572,8 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     kick_state.read().notify_one();
                 }
             },
+            history_turns,
+            Some(steer_queue),
         )
         .await;
         progress_state.set(None);
@@ -1998,6 +2121,7 @@ fn voice_notice(_lang: Lang, text: String) -> Notice {
 }
 
 fn start_voice(mut handles: Handles, _config: alterc_core::AppConfig, lang: Lang) {
+    let mut auto_send_state = handles.auto_send;
     if *handles.recording.read() {
         cancel_voice(handles);
         return;
@@ -2246,17 +2370,25 @@ fn start_voice(mut handles: Handles, _config: alterc_core::AppConfig, lang: Lang
                     notice_action.set(None);
                 } else {
                     let existing = command.read().clone();
-                    let joined = if existing.trim().is_empty() {
+                    let was_empty = existing.trim().is_empty();
+                    let joined = if was_empty {
                         transcript
                     } else {
                         format!("{} {}", existing.trim_end(), transcript)
                     };
                     command.set(joined);
-                    notice.set(Some(Notice {
-                        ok: true,
-                        text: crate::catalog::t("notice.transcript_added", lang).to_owned(),
-                    }));
-                    notice_action.set(None);
+                    if was_empty {
+                        // A fresh voice command runs without a second Send press.
+                        notice.set(None);
+                        notice_action.set(None);
+                        auto_send_state.set(true);
+                    } else {
+                        notice.set(Some(Notice {
+                            ok: true,
+                            text: crate::catalog::t("notice.transcript_added", lang).to_owned(),
+                        }));
+                        notice_action.set(None);
+                    }
                 }
             }
             tinyasr_worker::WorkerOutcome::Error { error, .. } => {
@@ -3755,6 +3887,21 @@ fn paragraph_text(line: &str, lang: Lang) -> String {
     content_text(line, lang)
 }
 
+/// Remove presentation-only Markdown markers from plain report lines. The
+/// card renders one text run per paragraph, so raw `**bold**` syntax looked
+/// broken in Persian and English reports.
+fn clean_report_line(line: &str) -> String {
+    let mut cleaned = line.replace("**", "").replace("__", "").replace('`', "");
+    let trimmed = cleaned.trim_start();
+    if trimmed.starts_with('#') {
+        let rest = trimmed.trim_start_matches('#').trim_start();
+        if !rest.is_empty() {
+            cleaned = rest.to_owned();
+        }
+    }
+    cleaned
+}
+
 fn build_report_inner(
     card: HRect,
     visual: HRect,
@@ -3835,9 +3982,10 @@ fn build_report_inner(
                 .height(Size::px(22.))
                 .width(Size::fill())
         } else {
+            let visible = clean_report_line(line);
             label()
-                .text(paragraph_text(line, card_lang))
-                .font_family(text_font(line, card_lang))
+                .text(paragraph_text(&visible, card_lang))
+                .font_family(text_font(&visible, card_lang))
                 .font_size(14.)
                 .line_height(22.0 / 14.0)
                 .color(alpha(p.bone, 255))
@@ -4269,15 +4417,14 @@ fn app() -> impl IntoElement {
         kick: use_state(|| Arc::new(tokio::sync::Notify::new())),
         appeared: use_state(Instant::now),
         menu_index: use_state(|| 0usize),
+        conversation: use_state(Vec::<ConversationTurn>::new),
+        steer: use_state(|| Arc::new(Mutex::new(Vec::<String>::new()))),
+        auto_send: use_state(|| false),
     };
     // First-run onboarding is launched once at startup; bench/test modes skip it.
     let _ = use_hook({
         let startup_config = config.clone();
         move || onboarding::maybe_open_onboarding(main_window_id, &startup_config)
-    });
-    // Keep the global shortcut registration in sync with config.
-    use_side_effect_with_deps(&config.hotkey.clone(), move |hotkey| {
-        let _ = hotkey::apply_global_hotkey(hotkey);
     });
     // Hotkey presses summon and focus the host with source=hotkey envelope.
     use_hook({
@@ -4293,6 +4440,9 @@ fn app() -> impl IntoElement {
                     hh.overlay.set(Overlay::None);
                     kick(hh);
                     Platform::get().with_window(main_window_id, |window| {
+                        native::reveal_app();
+                        native::configure_overlay_window(window);
+                        window.set_minimized(false);
                         window.set_visible(true);
                         window.focus_window();
                     });
@@ -4319,6 +4469,21 @@ fn app() -> impl IntoElement {
                     kick(hh);
                 }
             });
+        }
+    });
+    // A fresh voice command is submitted automatically once the transcript is
+    // placed in an empty composer; text already in the composer stays an edit.
+    let auto_send_now = *handles.auto_send.read();
+    use_side_effect_with_deps(&auto_send_now, move |send| {
+        if *send {
+            let mut h = handles;
+            h.auto_send.set(false);
+            let raw = h.command.read().clone();
+            if !raw.trim().is_empty() {
+                let cfg = config_store::snapshot();
+                let l = resolve(cfg.language);
+                submit_prompt(raw, h, cfg, l);
+            }
         }
     });
     let press = use_hook(|| Arc::new(Mutex::new(PressState::default())));
@@ -4522,6 +4687,7 @@ fn app() -> impl IntoElement {
     let mut menu_rect: Option<HRect> = None;
     let mut puck_draw: Option<(HRect, mark::MarkView, f32)> = None;
     let mut collapse_draw: Option<(HRect, HRect, f32)> = None;
+    let mut expanding_draw: Option<(HRect, HRect, f32)> = None;
 
     match phase {
         HostPhase::Dock => {
@@ -4564,10 +4730,20 @@ fn app() -> impl IntoElement {
             let prog = motion::progress(elapsed_at(start, now), motion::D_COLLAPSE_MS);
             collapse_draw = Some((stored, from, prog));
         }
+        HostPhase::Expanding {
+            start,
+            tile,
+            dock: target_dock,
+        } => {
+            win = target_dock;
+            let prog = motion::progress(elapsed_at(start, now), motion::D_COLLAPSE_MS);
+            expanding_draw = Some((tile, target_dock, prog));
+        }
         HostPhase::Flying {
             start,
             from,
             target,
+            ..
         } => {
             let elapsed = elapsed_at(start, now);
             let (x, y) = motion::spring_flight(
@@ -4654,6 +4830,9 @@ fn app() -> impl IntoElement {
     use_hook(move || {
         spawn(async move {
             tokio::time::sleep(Duration::from_millis(140)).await;
+            Platform::get().with_window(Platform::window_id(), |window| {
+                native::configure_overlay_window(window);
+            });
             apply_window_rect(startup_rect);
         });
     });
@@ -4990,6 +5169,43 @@ fn app() -> impl IntoElement {
         ));
     }
 
+    if let Some((tile, target_dock, prog)) = expanding_draw {
+        // Reverse morph: the puck tile grows into the dock card while the
+        // composer fades/scales in, matching the collapse + flight motion.
+        root = root.child(dock_mark_collapse(
+            handles,
+            lang,
+            p,
+            win,
+            target_dock,
+            tile,
+            1.0 - prog,
+            now,
+        ));
+        let eased_p = eased(prog);
+        let gap = DockGeometry::new(win, target_dock, &text_now, lang, 0, DockMode::Normal);
+        let card = build_dock_card(
+            handles,
+            press.clone(),
+            config.clone(),
+            lang,
+            p,
+            win,
+            target_dock,
+            gap,
+            DockMode::Normal,
+            now,
+            eased_p,
+            motion::lerp(0.96, 1.0, eased_p),
+            ph_phrase,
+            "",
+            &vu,
+            0,
+            true,
+        );
+        root = root.child(card);
+    }
+
     // Puck tile (flying or settled).
     if let Some((r, view, opacity)) = puck_draw {
         let tile = build_puck(handles, press.clone(), win, r, view, opacity);
@@ -5172,4 +5388,37 @@ fn working_meta_only(handles: &Handles, now: Instant, reduced: bool, dims_active
         Needle::Orbit { .. } => {}
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn report_display_strips_inline_markdown_markers() {
+        assert_eq!(
+            clean_report_line("**Top Gun** in **1986**"),
+            "Top Gun in 1986"
+        );
+        assert_eq!(clean_report_line("# Heading"), "Heading");
+        assert_eq!(clean_report_line("`code` and __bold__"), "code and bold");
+    }
+
+    #[test]
+    fn conversation_history_caps_to_recent_exchanges() {
+        let mut conv = Vec::new();
+        for i in 0..9 {
+            conv.push(ConversationTurn {
+                user: format!("u{i}"),
+                assistant: format!("a{i}"),
+            });
+        }
+        let excess = conv.len().saturating_sub(6);
+        if excess > 0 {
+            conv.drain(0..excess);
+        }
+        assert_eq!(conv.len(), 6);
+        assert_eq!(conv[0].user, "u3");
+        assert_eq!(conv[5].assistant, "a8");
+    }
 }

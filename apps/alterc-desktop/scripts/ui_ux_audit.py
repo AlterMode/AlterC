@@ -678,6 +678,9 @@ def audit_onboarding(binary: Path, out: Path, lang: str, theme: str, step: int, 
         {
             "HOME": str(temp_home),
             "ALTERC_SKIP_KEYCHAIN_MIGRATION": "1",
+            # Audit fixtures intentionally open each onboarding step directly,
+            # including the Done step (production resets stale Done-only state).
+            "ALTERC_KEEP_ONBOARDING_STEP": "1",
         }
     )
     proc = AppProcess(binary, env, out / f"onboarding-{lang}-{theme}-{step}.log")

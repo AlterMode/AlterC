@@ -323,8 +323,11 @@ impl Default for PrivacyConfig {
 }
 
 /// Four-step first-run onboarding state. `version` is empty until Done is
-/// pressed; `step` and choices are saved atomically on every change so closing
-/// mid-way resumes at the same step.
+/// pressed and records the last release that completed onboarding; any
+/// non-empty value means onboarding is complete for later upgrades too, so
+/// updates keep the user's chosen languages, shortcut, models and settings
+/// without replaying the wizard. `step` and choices are saved atomically on
+/// every change so closing mid-way resumes at the same step.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct OnboardingConfig {
@@ -352,8 +355,13 @@ impl Default for OnboardingConfig {
 }
 
 impl OnboardingConfig {
-    pub fn completed(&self, current_version: &str) -> bool {
-        !current_version.trim().is_empty() && self.version.trim() == current_version
+    /// Once onboarding has been completed at any release, later versions skip
+    /// it. A fresh install still has an empty `version`, so it starts at
+    /// Welcome. `current_version` is kept in the signature for callers that
+    /// only want to know "completed"; the stored value is the last completed
+    /// release.
+    pub fn completed(&self, _current_version: &str) -> bool {
+        !self.version.trim().is_empty()
     }
 
     pub fn voice_installed(&self) -> bool {
@@ -792,7 +800,8 @@ mod tests {
         done.onboarding.version = "1.0.0".to_owned();
         done.onboarding.step = 3;
         assert!(done.onboarding.completed("1.0.0"));
-        assert!(!done.onboarding.completed("1.0.1"));
+        // Upgrades must not replay onboarding or reset downloaded models.
+        assert!(done.onboarding.completed("1.0.3"));
 
         // Old config without both new objects still deserializes and keeps fields.
         let old = r#"{"theme":"dark","language":"persian","voice":{"tinyasr_languages":["fa"],"tts_model":"tiny-ava","speak_replies":false}}"#;
@@ -801,6 +810,72 @@ mod tests {
         assert_eq!(parsed.voice.tinyasr_languages, vec!["fa".to_owned()]);
         assert_eq!(parsed.onboarding.step, 0);
         assert!(!parsed.hotkey.enabled);
+    }
+
+    #[test]
+    fn v100_config_upgrade_keeps_settings_voice_and_models_state() {
+        let raw = r#"{
+            "theme": "dark",
+            "language": "persian",
+            "active_provider": "commandcode",
+            "active_key": "legacy",
+            "providers": [{
+                "id": "commandcode", "label": "CommandCode", "protocol": "openai",
+                "base_url": "https://api.commandcode.ai/provider/v1",
+                "model": "deepseek/deepseek-v4-flash",
+                "keys": [{"id": "legacy", "title": "Primary key",
+                    "base_url": "https://api.commandcode.ai/provider/v1",
+                    "model": "deepseek/deepseek-v4-flash", "hint": "9X9X"}],
+                "local": false
+            }],
+            "voice": {
+                "tinyasr_languages": ["fa", "en"],
+                "tts_model": "tiny-ava",
+                "speak_replies": true
+            },
+            "mini": {"corner": "bottom_left", "position": {"x": 1561, "y": 156}},
+            "mcp": {"enabled": true},
+            "privacy": {"save_history": true, "show_logs": true},
+            "launch_at_login": true,
+            "ollama_enabled": false,
+            "hotkey": {"enabled": true, "keycode": 8, "modifiers": 6},
+            "onboarding": {
+                "version": "1.0.0", "step": 3, "voice_state": "installed",
+                "shortcut_skipped": false, "languages": ["fa", "en"]
+            }
+        }"#;
+        let (migrated, changed) = migrate_legacy_config(raw);
+        assert!(
+            !changed,
+            "v1.0.0 config must not be rewritten just for migration"
+        );
+        let cfg: AppConfig = serde_json::from_str(&migrated).unwrap();
+        assert_eq!(cfg.theme, ThemeMode::Dark);
+        assert_eq!(cfg.language, UiLanguage::Persian);
+        assert_eq!(cfg.active_provider, "commandcode");
+        assert_eq!(cfg.active_key, "legacy");
+        assert_eq!(cfg.provider("commandcode").unwrap().keys[0].hint, "9X9X");
+        assert_eq!(
+            cfg.voice.tinyasr_languages,
+            vec!["fa".to_owned(), "en".to_owned()]
+        );
+        assert_eq!(cfg.voice.tts_model, "tiny-ava");
+        assert!(cfg.voice.speak_replies);
+        assert_eq!(cfg.mini.corner, MiniCorner::BottomLeft);
+        assert_eq!(cfg.mini.position, Some(MiniPosition { x: 1561, y: 156 }));
+        assert!(cfg.mcp.enabled);
+        assert!(cfg.privacy.show_logs);
+        assert!(!cfg.privacy.share_screenshots);
+        assert!(cfg.launch_at_login);
+        assert_eq!(cfg.hotkey.display(), "⌃⌥C");
+        assert_eq!(cfg.onboarding.version, "1.0.0");
+        assert_eq!(
+            cfg.onboarding.languages,
+            vec!["fa".to_owned(), "en".to_owned()]
+        );
+        assert_eq!(cfg.onboarding.voice_state, "installed");
+        assert!(cfg.onboarding.completed("1.0.3"));
+        assert!(cfg.providers.iter().all(|provider| !provider.vision));
     }
 
     #[test]
