@@ -22,17 +22,23 @@
 
 ## دانلود و نصب
 
-**Homebrew (Apple silicon):**
+مک با Apple silicon (arm64) و macOS 13 Ventura یا جدیدتر لازم است.
+
+**Homebrew:**
 
 ```sh
 brew tap AlterMode/alterc
-brew trust altermode/alterc
+brew trust altermode/alterc   # تأیید tap شخص ثالث در Homebrew 7+
 brew install --cask alterc
 ```
 
-1. [GitHub Releases](https://github.com/AlterMode/alterc/releases/latest) را باز کن و آخرین **DMG** (`AlterC-<version>-macos-arm64.dmg`) یا ZIP را دانلود کن. مک با Apple silicon (macOS arm64) لازم است. هر انتشار `SHA256SUMS-<version>.txt` و آرشیو سورس همان نسخه را هم دارد.
+tap در [AlterMode/homebrew-alterc](https://github.com/AlterMode/homebrew-alterc) قرار دارد. یا با یک دستور نصب کن: `brew install --cask AlterMode/alterc/alterc`. آپدیت با `brew upgrade --cask alterc` و حذف با `brew uninstall --cask alterc` انجام می‌شود (`brew uninstall --zap --cask alterc` علاوه بر اپ، config، history و مدل‌های صوتی دانلودشده را هم پاک می‌کند).
+
+**DMG یا ZIP از GitHub Releases:**
+
+1. [GitHub Releases](https://github.com/AlterMode/alterc/releases/latest) را باز کن و آخرین **DMG** (`AlterC-<version>-macos-arm64.dmg`) یا ZIP را دانلود کن. هر انتشار `SHA256SUMS-<version>.txt` و آرشیو سورس همان نسخه را هم دارد.
 2. DMG را باز کن و **AlterC** را به Applications بکش.
-3. اجرای اول: buildهای عمومی هنوز notarize نشده‌اند، پس ممکن است Gatekeeper جلوی اپ را بگیرد. از **System Settings → Privacy & Security → Open Anyway** استفاده کن یا روی `AlterC.app` راست‌کلیک کن و **Open** را بزن. از نسخهٔ 1.0.3 انتشارها یک هویت امضای ثابت دارند، پس آپدیت‌های بعدی دسترسی‌ها را نگه می‌دارند؛ آپدیت از 1.0.0 تا 1.0.2 ممکن است یک بار دیگر اجازهٔ دسترسی یا یک پیام **Allow** برای Keychain بخواهد.
+3. اجرای اول: buildهای عمومی هنوز notarize نشده‌اند، پس ممکن است Gatekeeper جلوی اپ را بگیرد. از **System Settings → Privacy & Security → Open Anyway** استفاده کن یا روی `AlterC.app` راست‌کلیک کن و **Open** را بزن. نصب Homebrew معمولاً quarantine مرورگر را اعمال نمی‌کند؛ اگر نصب Homebrew هم بلاک شد، یک بار Open Anyway را بزن یا با `brew install --cask --no-quarantine alterc` دوباره نصب کن. از نسخهٔ 1.0.3 انتشارها یک هویت امضای ثابت دارند، پس آپدیت‌های بعدی دسترسی‌ها را نگه می‌دارند؛ آپدیت از 1.0.0 تا 1.0.2 ممکن است یک بار دیگر اجازهٔ دسترسی یا یک پیام **Allow** برای Keychain بخواهد.
 4. onboarding چهارقدمی را دنبال کن: زبان‌های صوتی را برای دانلود انتخاب کن (یا رد کن)، شورتکات سراسری را ضبط کن (⌃⌥C پیشنهاد می‌شود) و AlterC را باز کن. بعداً از `Settings → General → Run welcome again` می‌شود دوباره اجرایش کرد.
 5. در **Settings → Permissions** دسترسی‌های Screen Recording، Accessibility و Microphone را در صورت نیاز بده. Screen Recording بعد از **Relaunch AlterC** اثر می‌کند؛ بعضی workflowها Automation هم می‌خواهند.
 

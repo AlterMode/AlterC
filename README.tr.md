@@ -22,17 +22,23 @@ Mac otomasyonu genelde ya ezberlenmiş kısayollardır ya da körlemesine tıkla
 
 ## İndirme ve kurulum
 
-**Homebrew (Apple silicon):**
+Apple silicon Mac (arm64) ve macOS 13 Ventura veya daha yenisi gerekir.
+
+**Homebrew:**
 
 ```sh
 brew tap AlterMode/alterc
-brew trust altermode/alterc
+brew trust altermode/alterc   # Homebrew 7+ üçüncü taraf tap güven onayı
 brew install --cask alterc
 ```
 
-1. [GitHub Releases](https://github.com/AlterMode/alterc/releases/latest) sayfasını açın ve en son **DMG**'yi (`AlterC-<version>-macos-arm64.dmg`) veya ZIP'i indirin. Apple silicon Mac (macOS arm64) gerekir. Her sürüm ayrıca `SHA256SUMS-<version>.txt` ve ilgili kaynak arşivini içerir.
+Tap deposu: [AlterMode/homebrew-alterc](https://github.com/AlterMode/homebrew-alterc). Tek komutla da kurabilirsiniz: `brew install --cask AlterMode/alterc/alterc`. Güncelleme: `brew upgrade --cask alterc`; kaldırma: `brew uninstall --cask alterc` (`brew uninstall --zap --cask alterc` yapılandırma, geçmiş ve indirilen ses modellerini de siler).
+
+**GitHub Releases'ten DMG veya ZIP:**
+
+1. [GitHub Releases](https://github.com/AlterMode/alterc/releases/latest) sayfasını açın ve en son **DMG**'yi (`AlterC-<version>-macos-arm64.dmg`) veya ZIP'i indirin. Her sürüm ayrıca `SHA256SUMS-<version>.txt` ve ilgili kaynak arşivini içerir.
 2. DMG'yi açın ve **AlterC**'yi Applications klasörüne sürükleyin.
-3. İlk açılış: Genel derlemeler henüz notarize edilmemiştir, bu yüzden Gatekeeper uygulamayı engelleyebilir. **System Settings → Privacy & Security → Open Anyway** yolunu izleyin veya `AlterC.app`'e sağ tıklayıp **Open** seçin. 1.0.3'ten itibaren sürümler tek bir kararlı imzalama kimliği kullanır; böylece sonraki güncellemeler izinlerini korur. 1.0.0–1.0.2'den yükseltme son bir izin veya Anahtar Zinciri için bir kez **Allow** isteyebilir.
+3. İlk açılış: Genel derlemeler henüz notarize edilmemiştir, bu yüzden Gatekeeper uygulamayı engelleyebilir. **System Settings → Privacy & Security → Open Anyway** yolunu izleyin veya `AlterC.app`'e sağ tıklayıp **Open** seçin. Homebrew kurulumlarında normalde tarayıcı karantina bayrağı olmaz; Homebrew kurulumu yine engellenirse bir kez Open Anyway kullanın veya `brew install --cask --no-quarantine alterc` ile yeniden kurun. 1.0.3'ten itibaren sürümler tek bir kararlı imzalama kimliği kullanır; böylece sonraki güncellemeler izinlerini korur. 1.0.0–1.0.2'den yükseltme son bir izin veya Anahtar Zinciri için bir kez **Allow** isteyebilir.
 4. Dört adımlı karşılamayı izleyin: indirilecek ses dillerini seçin (veya atlayın), global kısayolu kaydedin (⌃⌥C önerilir) ve AlterC'yi açın. Daha sonra `Settings → General → Run welcome again` ile tekrar çalıştırabilirsiniz.
 5. **Settings → Permissions** bölümünde gerektiğinde Ekran Kaydı, Erişilebilirlik ve Mikrofon izinlerini verin. Ekran Kaydı **Relaunch AlterC** sonrasında etkin olur; bazı iş akışları Automation izni de ister.
 

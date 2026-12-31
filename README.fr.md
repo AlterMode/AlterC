@@ -22,17 +22,23 @@ L'automatisation du Mac se résume souvent soit à des raccourcis à mémoriser,
 
 ## Télécharger et installer
 
-**Homebrew (Apple silicon):**
+Nécessite un Mac Apple silicon (arm64) sous macOS 13 Ventura ou version ultérieure.
+
+**Homebrew :**
 
 ```sh
 brew tap AlterMode/alterc
-brew trust altermode/alterc
+brew trust altermode/alterc   # validation du tap tiers dans Homebrew 7+
 brew install --cask alterc
 ```
 
-1. Ouvrez [GitHub Releases](https://github.com/AlterMode/alterc/releases/latest) et téléchargez le dernier **DMG** (`AlterC-<version>-macos-arm64.dmg`) ou le ZIP. Nécessite un Mac Apple silicon (macOS arm64). Chaque version inclut aussi `SHA256SUMS-<version>.txt` et l'archive source correspondante.
+Le tap est sur [AlterMode/homebrew-alterc](https://github.com/AlterMode/homebrew-alterc). Vous pouvez aussi installer en une ligne avec `brew install --cask AlterMode/alterc/alterc`. Mettez à jour avec `brew upgrade --cask alterc` ; désinstallez avec `brew uninstall --cask alterc` (`brew uninstall --zap --cask alterc` supprime aussi la config, l'historique et les modèles vocaux téléchargés).
+
+**DMG ou ZIP depuis GitHub Releases :**
+
+1. Ouvrez [GitHub Releases](https://github.com/AlterMode/alterc/releases/latest) et téléchargez le dernier **DMG** (`AlterC-<version>-macos-arm64.dmg`) ou le ZIP. Chaque version inclut aussi `SHA256SUMS-<version>.txt` et l'archive source correspondante.
 2. Ouvrez le DMG et glissez **AlterC** dans Applications.
-3. Premier lancement : les versions publiques ne sont pas encore notariées, Gatekeeper peut donc bloquer l'app. Ouvrez **System Settings → Privacy & Security → Open Anyway**, ou faites un clic droit sur `AlterC.app` puis **Open**. Depuis la 1.0.3, les versions partagent une identité de signature stable : les mises à jour suivantes conservent leurs autorisations ; passer de 1.0.0 à 1.0.2 peut demander une dernière autorisation ou une invite **Allow** du trousseau.
+3. Premier lancement : les versions publiques ne sont pas encore notariées, Gatekeeper peut donc bloquer l'app. Ouvrez **System Settings → Privacy & Security → Open Anyway**, ou faites un clic droit sur `AlterC.app` puis **Open**. Les installations Homebrew n'ont normalement pas l'attribut de quarantaine du navigateur ; si une installation Homebrew reste bloquée, utilisez Open Anyway une fois ou réinstallez avec `brew install --cask --no-quarantine alterc`. Depuis la 1.0.3, les versions partagent une identité de signature stable : les mises à jour suivantes conservent leurs autorisations ; passer de 1.0.0 à 1.0.2 peut demander une dernière autorisation ou une invite **Allow** du trousseau.
 4. Suivez l'accueil en quatre étapes : choisissez les langues vocales à télécharger (ou passez), enregistrez un raccourci global (⌃⌥C est proposé), puis ouvrez AlterC. Vous pouvez le relancer depuis `Settings → General → Run welcome again`.
 5. Dans **Settings → Permissions**, accordez l'enregistrement d'écran, l'accessibilité et le micro si besoin. L'enregistrement d'écran prend effet après **Relaunch AlterC** ; certains workflows demandent aussi Automation.
 

@@ -22,17 +22,23 @@ Mac 自动化通常要么靠记住一堆快捷键，要么靠一个盲目点击�
 
 ## 下载与安装
 
-**Homebrew (Apple silicon):**
+需要 Apple silicon Mac（arm64）并运行 macOS 13 Ventura 或更高版本。
+
+**Homebrew：**
 
 ```sh
 brew tap AlterMode/alterc
-brew trust altermode/alterc
+brew trust altermode/alterc   # Homebrew 7+ 第三方 tap 信任确认
 brew install --cask alterc
 ```
 
-1. 打开 [GitHub Releases](https://github.com/AlterMode/alterc/releases/latest)，下载最新的 **DMG**（`AlterC-<version>-macos-arm64.dmg`）或 ZIP。需要 Apple silicon Mac（macOS arm64）。每个版本还附带 `SHA256SUMS-<version>.txt` 和对应源码包。
+tap 仓库位于 [AlterMode/homebrew-alterc](https://github.com/AlterMode/homebrew-alterc)。也可以用一条命令安装：`brew install --cask AlterMode/alterc/alterc`。更新用 `brew upgrade --cask alterc`；卸载用 `brew uninstall --cask alterc`（`brew uninstall --zap --cask alterc` 还会删除配置、历史记录和已下载的语音模型）。
+
+**从 GitHub Releases 下载 DMG 或 ZIP：**
+
+1. 打开 [GitHub Releases](https://github.com/AlterMode/alterc/releases/latest)，下载最新的 **DMG**（`AlterC-<version>-macos-arm64.dmg`）或 ZIP。每个版本还附带 `SHA256SUMS-<version>.txt` 和对应源码包。
 2. 打开 DMG，把 **AlterC** 拖进 Applications。
-3. 首次启动：公开构建尚未公证，macOS Gatekeeper 可能拦截。进入 **System Settings → Privacy & Security → Open Anyway**，或右键 `AlterC.app` 选择 **Open**。从 1.0.3 起，各版本共用同一稳定签名身份，后续更新会保留权限；从 1.0.0–1.0.2 升级可能需要最后再授权一次，或输入一次钥匙串 **Allow**。
+3. 首次启动：公开构建尚未公证，macOS Gatekeeper 可能拦截。进入 **System Settings → Privacy & Security → Open Anyway**，或右键 `AlterC.app` 选择 **Open**。Homebrew 安装通常不带浏览器的隔离标记；如果 Homebrew 安装仍被拦截，点一次 Open Anyway，或用 `brew install --cask --no-quarantine alterc` 重新安装。从 1.0.3 起，各版本共用同一稳定签名身份，后续更新会保留权限；从 1.0.0–1.0.2 升级可能需要最后再授权一次，或输入一次钥匙串 **Allow**。
 4. 按四步引导操作：选择要下载的语音语言（可跳过）、录制全局快捷键（建议 ⌃⌥C），然后打开 AlterC。之后可在 `Settings → General → Run welcome again` 重新运行。
 5. 在 **Settings → Permissions** 中按需授予屏幕录制、辅助功能和麦克风权限。屏幕录制权限需要点击 **Relaunch AlterC** 后才生效；部分工作流还会请求自动化权限。
 

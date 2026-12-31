@@ -22,17 +22,23 @@ Mac-Automatisierung heißt meistens entweder auswendig gelernte Kurzbefehle oder
 
 ## Herunterladen und installieren
 
-**Homebrew (Apple silicon):**
+Erfordert einen Mac mit Apple silicon (arm64) und macOS 13 Ventura oder neuer.
+
+**Homebrew:**
 
 ```sh
 brew tap AlterMode/alterc
-brew trust altermode/alterc
+brew trust altermode/alterc   # Vertrauensabfrage für Dritt-Taps in Homebrew 7+
 brew install --cask alterc
 ```
 
-1. Öffne [GitHub Releases](https://github.com/AlterMode/alterc/releases/latest) und lade das neueste **DMG** (`AlterC-<version>-macos-arm64.dmg`) oder die ZIP herunter. Erfordert einen Mac mit Apple silicon (macOS arm64). Jede Version enthält außerdem `SHA256SUMS-<version>.txt` und das passende Quellarchiv.
+Der Tap liegt unter [AlterMode/homebrew-alterc](https://github.com/AlterMode/homebrew-alterc). Alternativ in einer Zeile: `brew install --cask AlterMode/alterc/alterc`. Aktualisiere mit `brew upgrade --cask alterc`; deinstalliere mit `brew uninstall --cask alterc` (`brew uninstall --zap --cask alterc` entfernt auch Konfiguration, Verlauf und heruntergeladene Sprachmodelle).
+
+**DMG oder ZIP von GitHub Releases:**
+
+1. Öffne [GitHub Releases](https://github.com/AlterMode/alterc/releases/latest) und lade das neueste **DMG** (`AlterC-<version>-macos-arm64.dmg`) oder die ZIP herunter. Jede Version enthält außerdem `SHA256SUMS-<version>.txt` und das passende Quellarchiv.
 2. Öffne das DMG und ziehe **AlterC** in den Programme-Ordner.
-3. Erster Start: Öffentliche Builds sind noch nicht notarisiert, deshalb kann Gatekeeper die App blockieren. Öffne **System Settings → Privacy & Security → Open Anyway** oder klicke mit der rechten Maustaste auf `AlterC.app` → **Open**. Ab 1.0.3 teilen sich Releases eine stabile Signaturidentität, sodass spätere Updates ihre Berechtigungen behalten; ein Upgrade von 1.0.0–1.0.2 kann eine letzte Berechtigungserteilung oder eine **Allow**-Abfrage für den Schlüsselbund erfordern.
+3. Erster Start: Öffentliche Builds sind noch nicht notarisiert, deshalb kann Gatekeeper die App blockieren. Öffne **System Settings → Privacy & Security → Open Anyway** oder klicke mit der rechten Maustaste auf `AlterC.app` → **Open**. Homebrew-Installationen tragen normalerweise kein Browser-Quarantäne-Flag; wenn eine Homebrew-Installation trotzdem blockiert wird, nutze einmal Open Anyway oder installiere neu mit `brew install --cask --no-quarantine alterc`. Ab 1.0.3 teilen sich Releases eine stabile Signaturidentität, sodass spätere Updates ihre Berechtigungen behalten; ein Upgrade von 1.0.0–1.0.2 kann eine letzte Berechtigungserteilung oder eine **Allow**-Abfrage für den Schlüsselbund erfordern.
 4. Folge der Einrichtung in vier Schritten: Wähle Sprachen zum Herunterladen (oder überspringe sie), nehme einen globalen Kurzbefehl auf (⌃⌥C wird vorgeschlagen) und öffne AlterC. Später kannst du sie über `Settings → General → Run welcome again` erneut starten.
 5. Erteile in **Settings → Permissions** bei Bedarf Bildschirmaufnahme, Bedienungshilfen und Mikrofon. Bildschirmaufnahme wirkt erst nach **Relaunch AlterC**; manche Workflows brauchen zusätzlich Automation.
 

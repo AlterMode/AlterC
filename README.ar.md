@@ -22,17 +22,23 @@
 
 ## التنزيل والتثبيت
 
-**Homebrew (Apple silicon):**
+يتطلب Mac بمعالج Apple silicon (arm64) ونظام macOS 13 Ventura أو أحدث.
+
+**Homebrew:**
 
 ```sh
 brew tap AlterMode/alterc
-brew trust altermode/alterc
+brew trust altermode/alterc   # بوّابة الثقة في Homebrew 7+ للـ taps الخارجية
 brew install --cask alterc
 ```
 
-1. افتح [GitHub Releases](https://github.com/AlterMode/alterc/releases/latest) ونزّل أحدث **DMG** (`AlterC-<version>-macos-arm64.dmg`) أو ملف ZIP. يتطلب Mac بمعالج Apple silicon (macOS arm64). يتضمن كل إصدار أيضًا `SHA256SUMS-<version>.txt` وأرشيف المصدر المقابل.
+يوجد الـ tap في [AlterMode/homebrew-alterc](https://github.com/AlterMode/homebrew-alterc). أو ثبّت بأمر واحد: `brew install --cask AlterMode/alterc/alterc`. حدّث بـ `brew upgrade --cask alterc` وأزل بـ `brew uninstall --cask alterc` (`brew uninstall --zap --cask alterc` يحذف أيضًا الإعدادات والسجل ونماذج الصوت المنزّلة).
+
+**DMG أو ZIP من GitHub Releases:**
+
+1. افتح [GitHub Releases](https://github.com/AlterMode/alterc/releases/latest) ونزّل أحدث **DMG** (`AlterC-<version>-macos-arm64.dmg`) أو ملف ZIP. يتضمن كل إصدار أيضًا `SHA256SUMS-<version>.txt` وأرشيف المصدر المقابل.
 2. افتح ملف DMG واسحب **AlterC** إلى مجلد Applications.
-3. أول تشغيل: الإصدارات العامة غير موثّقة بـ notarization بعد، لذا قد يمنعها Gatekeeper. افتح **System Settings → Privacy & Security → Open Anyway**، أو انقر بزر الماوس الأيمن على `AlterC.app` ثم اختر **Open**. ابتداءً من 1.0.3 تستخدم الإصدارات هوية توقيع ثابتة واحدة فتحافظ التحديثات اللاحقة على أذوناتها؛ أما الترقية من 1.0.0–1.0.2 فقد تتطلب منح إذن مرة أخيرة أو رسالة **Allow** واحدة لـ Keychain.
+3. أول تشغيل: الإصدارات العامة غير موثّقة بـ notarization بعد، لذا قد يمنعها Gatekeeper. افتح **System Settings → Privacy & Security → Open Anyway**، أو انقر بزر الماوس الأيمن على `AlterC.app` ثم اختر **Open**. لا تحمل عمليات تثبيت Homebrew عادةً علامة الحجر الصحي من المتصفح؛ إذا مُنع تثبيت Homebrew أيضًا، استخدم Open Anyway مرة واحدة أو أعد التثبيت بـ `brew install --cask --no-quarantine alterc`. ابتداءً من 1.0.3 تستخدم الإصدارات هوية توقيع ثابتة واحدة فتحافظ التحديثات اللاحقة على أذوناتها؛ أما الترقية من 1.0.0–1.0.2 فقد تتطلب منح إذن مرة أخيرة أو رسالة **Allow** واحدة لـ Keychain.
 4. اتبع التهيئة من أربع خطوات: اختر لغات الصوت لتنزيلها (أو تخطَّها)، وسجّل اختصارًا عامًا (يُقترح ⌃⌥C)، ثم افتح AlterC. يمكنك إعادتها لاحقًا من `Settings → General → Run welcome again`.
 5. في **Settings → Permissions** امنح تسجيل الشاشة وإمكانية الوصول والميكروفون عند الحاجة. يسري تسجيل الشاشة بعد **Relaunch AlterC**؛ وبعض سير العمل يطلب Automation أيضًا.
 

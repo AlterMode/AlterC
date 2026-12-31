@@ -22,17 +22,23 @@ Mac automation usually means either memorized shortcuts or an assistant that cli
 
 ## Download and install
 
-**Homebrew (Apple silicon):**
+Requires a Mac with Apple silicon (arm64) running macOS 13 Ventura or newer.
+
+**Homebrew:**
 
 ```sh
 brew tap AlterMode/alterc
-brew trust altermode/alterc
+brew trust altermode/alterc   # Homebrew 7+ trust gate for third-party taps
 brew install --cask alterc
 ```
 
-1. Open [GitHub Releases](https://github.com/AlterMode/alterc/releases/latest) and download the latest **DMG** (`AlterC-<version>-macos-arm64.dmg`) — or the ZIP. Requires a Mac with Apple silicon (macOS arm64). Every release also includes `SHA256SUMS-<version>.txt` and the corresponding source archive.
+The tap lives at [AlterMode/homebrew-alterc](https://github.com/AlterMode/homebrew-alterc). Or install in one line with `brew install --cask AlterMode/alterc/alterc`. Update with `brew upgrade --cask alterc`; remove with `brew uninstall --cask alterc` (`brew uninstall --zap --cask alterc` also removes config, history and downloaded voice models).
+
+**DMG or ZIP from GitHub Releases:**
+
+1. Open [GitHub Releases](https://github.com/AlterMode/alterc/releases/latest) and download the latest **DMG** (`AlterC-<version>-macos-arm64.dmg`) — or the ZIP. Every release also includes `SHA256SUMS-<version>.txt` and the corresponding source archive.
 2. Open the DMG and drag **AlterC** into Applications.
-3. First launch: public builds are not notarized yet, so macOS Gatekeeper may block the app. Open **System Settings → Privacy & Security → Open Anyway**, or right-click `AlterC.app` → **Open**. From 1.0.3, releases share one stable signing identity so later updates keep their permissions; upgrading from 1.0.0–1.0.2 may require one final permission grant or Keychain **Allow** prompt.
+3. First launch: public builds are not notarized yet, so macOS Gatekeeper may block the app. Open **System Settings → Privacy & Security → Open Anyway**, or right-click `AlterC.app` → **Open**. Homebrew installs normally avoid the browser quarantine flag; if a Homebrew install is still blocked, use Open Anyway once or reinstall with `brew install --cask --no-quarantine alterc`. From 1.0.3, releases share one stable signing identity so later updates keep their permissions; upgrading from 1.0.0–1.0.2 may require one final permission grant or Keychain **Allow** prompt.
 4. Follow the four-step welcome: choose the voice languages to download (or skip), record a global shortcut (⌃⌥C is suggested), and open AlterC. You can rerun it later from Settings → General → **Run welcome again**.
 5. In **Settings → Permissions**, grant Screen Recording, Accessibility and Microphone when needed. Screen Recording takes effect after **Relaunch AlterC**; some workflows also ask for Automation.
 
