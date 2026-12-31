@@ -1,0 +1,29 @@
+[package]
+name = "alterc-gui"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+description = "Desktop observation/action backend contract for AlterC (mock + optional macOS adapter)."
+license.workspace = true
+
+[features]
+default = []
+# Optional real macOS adapter. Default builds (including CI's workspace tests)
+# never compile or link computer-use-rs; CI only runs `cargo check` with it on arm64.
+macos-native = ["dep:computer-use-rs"]
+
+[dependencies]
+serde.workspace = true
+
+# Pinned exactly: young crate (0.3.3, low download counts, partly generated code).
+# Keep its API behind our DesktopBackend trait; never use it in business logic.
+# License: MIT OR Apache-2.0. MSRV 1.89 (CI toolchain is 1.97). macOS 14+.
+# Default input path is accessibility/background; FocusedBackground/SkyLight is opt-in.
+computer-use-rs = { version = "=0.3.3", optional = true }
+
+[[example]]
+name = "macos_smoke"
+path = "examples/macos_smoke.rs"
+required-features = ["macos-native"]

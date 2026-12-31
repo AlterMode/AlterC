@@ -3,7 +3,7 @@
 Generated from `cargo metadata --locked` by `apps/alterc-desktop/scripts/collect_third_party_licenses.py`.
 This inventory covers every registry dependency; it is not a legal opinion and does not replace reading the license texts.
 
-- License text bundle: `docs/third-party-license-texts.tar.gz` (193775 bytes, 1065 files from 576 of 576 crates). Paths inside are `licenses/<crate>-<version>/<original name>`.
+- License text bundle: `docs/third-party-license-texts.tar.gz` (195150 bytes, 1085 files from 584 of 584 crates). Paths inside are `licenses/<crate>-<version>/<original name>`.
 - Crates whose published tarball contains no license file: 0 (listed in `docs/THIRD_PARTY_LICENSE_GAPS.md`). The archive includes upstream license texts from `apps/alterc-desktop/licenses-upstream/<owner>__<repo>/` for the rest; provenance is in its README.
 - Release scan on 2026-12-30 with `cargo-deny 0.22.3` and `deny.toml`: advisories, bans, licenses and sources all pass after zbus 5.19.2 / zvariant 5.15.2 update. `cargo-audit` binary was not available, but cargo-deny uses the RustSec advisory database.
 
@@ -49,8 +49,11 @@ This inventory covers every registry dependency; it is not a legal opinion and d
 | `async-trait` | 0.1.95 | MIT OR Apache-2.0 | https://github.com/dtolnay/async-trait |
 | `atomic-waker` | 1.1.2 | Apache-2.0 OR MIT | https://github.com/smol-rs/atomic-waker |
 | `atspi` | 0.29.0 | Apache-2.0 OR MIT | https://github.com/odilia-app/atspi |
+| `atspi` | 0.30.0 | Apache-2.0 OR MIT | https://github.com/odilia-app/atspi |
 | `atspi-common` | 0.13.0 | Apache-2.0 OR MIT | https://github.com/odilia-app/atspi |
+| `atspi-common` | 0.14.0 | Apache-2.0 OR MIT | https://github.com/odilia-app/atspi |
 | `atspi-proxies` | 0.13.0 | Apache-2.0 OR MIT | https://github.com/odilia-app/atspi |
+| `atspi-proxies` | 0.14.0 | Apache-2.0 OR MIT | https://github.com/odilia-app/atspi |
 | `autocfg` | 1.5.2 | Apache-2.0 OR MIT | https://github.com/cuviper/autocfg |
 | `av-scenechange` | 0.14.1 | MIT | https://github.com/rust-av/av-scenechange |
 | `av1-grain` | 0.2.5 | BSD-2-Clause | https://github.com/rust-av/av1-grain |
@@ -93,6 +96,7 @@ This inventory covers every registry dependency; it is not a legal opinion and d
 | `cocoa-foundation` | 0.1.2 | MIT OR Apache-2.0 | https://github.com/servo/core-foundation-rs |
 | `color_quant` | 1.1.0 | MIT | https://github.com/image-rs/color_quant.git |
 | `compact_str` | 0.9.1 | MIT | https://github.com/ParkMyCar/compact_str |
+| `computer-use-rs` | 0.3.3 | MIT OR Apache-2.0 | https://github.com/The-Best-Codes/computer-use-rs |
 | `concurrent-queue` | 2.5.0 | Apache-2.0 OR MIT | https://github.com/smol-rs/concurrent-queue |
 | `console` | 0.15.11 | MIT | https://github.com/console-rs/console |
 | `copypasta` | 0.10.2 | MIT / Apache-2.0 | https://github.com/alacritty/copypasta |
@@ -296,6 +300,7 @@ This inventory covers every registry dependency; it is not a legal opinion and d
 | `objc2` | 0.6.5 | MIT | https://github.com/madsmtm/objc2 |
 | `objc2-app-kit` | 0.2.2 | MIT | https://github.com/madsmtm/objc2 |
 | `objc2-app-kit` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
+| `objc2-application-services` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-cloud-kit` | 0.2.2 | MIT | https://github.com/madsmtm/objc2 |
 | `objc2-cloud-kit` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-contacts` | 0.2.2 | MIT | https://github.com/madsmtm/objc2 |
@@ -317,6 +322,7 @@ This inventory covers every registry dependency; it is not a legal opinion and d
 | `objc2-metal` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-quartz-core` | 0.2.2 | MIT | https://github.com/madsmtm/objc2 |
 | `objc2-quartz-core` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
+| `objc2-screen-capture-kit` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-symbols` | 0.2.2 | MIT | https://github.com/madsmtm/objc2 |
 | `objc2-ui-kit` | 0.2.2 | MIT | https://github.com/madsmtm/objc2 |
 | `objc2-uniform-type-identifiers` | 0.2.2 | MIT | https://github.com/madsmtm/objc2 |
@@ -553,7 +559,9 @@ This inventory covers every registry dependency; it is not a legal opinion and d
 | `x11-clipboard` | 0.9.3 | MIT | https://github.com/quininer/x11-clipboard |
 | `x11-dl` | 2.21.0 | MIT | https://github.com/AltF02/x11-rs.git |
 | `x11rb` | 0.13.2 | MIT OR Apache-2.0 | https://github.com/psychon/x11rb |
+| `x11rb` | 0.14.0 | MIT OR Apache-2.0 | https://github.com/psychon/x11rb |
 | `x11rb-protocol` | 0.13.2 | MIT OR Apache-2.0 | https://github.com/psychon/x11rb |
+| `x11rb-protocol` | 0.14.0 | MIT OR Apache-2.0 | https://github.com/psychon/x11rb |
 | `xattr` | 1.7.0 | MIT OR Apache-2.0 | https://github.com/Stebalien/xattr |
 | `xcursor` | 0.3.12 | MIT | https://github.com/esposm03/xcursor-rs |
 | `xkbcommon-dl` | 0.4.2 | MIT | https://github.com/rust-windowing/xkbcommon-dl |
@@ -586,4 +594,4 @@ This inventory covers every registry dependency; it is not a legal opinion and d
 | `zvariant_derive` | 5.15.1 | MIT | https://github.com/z-galaxy/zbus/ |
 | `zvariant_utils` | 4.2.1 | MIT | https://github.com/z-galaxy/zbus/ |
 
-Total crates: 576. Crates with bundled license text: 576. Crates without bundled license text: 0.
+Total crates: 584. Crates with bundled license text: 584. Crates without bundled license text: 0.

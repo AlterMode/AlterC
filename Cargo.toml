@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["apps/alterc-desktop", "crates/core", "crates/llm"]
+members = ["apps/alterc-desktop", "crates/core", "crates/gui", "crates/llm"]
 
 [workspace.package]
 version = "1.0.1"
@@ -11,6 +11,7 @@ license = "AGPL-3.0-or-later"
 
 [workspace.dependencies]
 alterc-core = { path = "crates/core" }
+alterc-gui = { path = "crates/gui" }
 alterc-llm = { path = "crates/llm" }
 freya = { version = "0.5.4", features = ["borderless", "sdk-tokio"] }
 serde = { version = "1", features = ["derive"] }

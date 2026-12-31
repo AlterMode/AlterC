@@ -37,6 +37,7 @@ files before a release.
 | Rocuronium detector | Apache-2.0 | Yes | Not in repo; `scripts/install.sh` downloads with pinned digests; notice kept |
 | Vazirmatn, Instrument Sans | SIL OFL 1.1 | Yes (fonts) | Bundled in the app with OFL texts |
 | Rust dependencies | permissive licenses in `deny.toml` | Checked by `cargo-deny` | Compiled in; license bundle generated from `Cargo.lock` |
+| `computer-use-rs` 0.3.3 (`alterc-gui` macOS adapter) | MIT OR Apache-2.0 | Yes | Optional behind `macos-native`; pinned exactly; not in default builds; license text in the third-party bundle |
 | Piper voices | MIT runtime, per-voice model cards | Evaluate each voice | Candidate only; not installed by 1.0.0 |
 | Supertonic weights | OpenRAIL-M | **Not a default** (field-of-use restrictions) | Evaluation only, not installed |
 | Kokoro-82M | Apache-2.0 | Yes | Candidate; no Persian support, not installed |

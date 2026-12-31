@@ -1892,6 +1892,7 @@ impl Component for OllamaCard {
                                         model: "llama3.2".to_owned(),
                                         keys: Vec::new(),
                                         local: true,
+                                        vision: false,
                                     });
                                 }
                             });
@@ -1981,6 +1982,7 @@ impl Component for OllamaCard {
                                                 model: model.clone(),
                                                 keys: Vec::new(),
                                                 local: true,
+                                                vision: false,
                                             });
                                         }
                                         cfg.active_provider = "ollama".to_owned();

@@ -9,6 +9,7 @@ description = "OpenAI-compatible and Anthropic Messages client with tool calling
 
 [dependencies]
 alterc-core.workspace = true
+base64 = "0.22"
 serde.workspace = true
 serde_json.workspace = true
 reqwest.workspace = true

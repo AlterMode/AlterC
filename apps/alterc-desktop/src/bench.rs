@@ -1020,8 +1020,8 @@ async fn bench_learn_replay_report(prompt: &str) -> Result<String, String> {
         crate::config_store::keychain_get_for(&target.provider.id, &key.id)?
             .ok_or("active provider key not found in Keychain".to_owned())?
     };
-    let runtime = crate::agent::ProviderRuntime {
-        provider: alterc_core::ProviderConfig {
+    let runtime = crate::agent::ProviderRuntime::new(
+        alterc_core::ProviderConfig {
             id: target.provider.id.clone(),
             label: target.provider.label.clone(),
             protocol: target.provider.protocol,
@@ -1029,9 +1029,12 @@ async fn bench_learn_replay_report(prompt: &str) -> Result<String, String> {
             model: target.model.clone(),
             keys: Vec::new(),
             local: target.provider.local,
+            vision: target.provider.vision,
         },
         api_key,
-    };
+    );
+    #[cfg(feature = "gui-v2")]
+    let runtime = runtime.with_gui(config.privacy.share_screenshots, None);
     let collector = Arc::new(Mutex::new(ReplayCollector::default()));
     let sink = collector.clone();
     crate::agent::run_task_with_tools(

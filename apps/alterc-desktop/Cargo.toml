@@ -15,8 +15,17 @@ path = "src/main.rs"
 name = "alterc-mcp"
 path = "src/bin/alterc-mcp.rs"
 
+[features]
+default = []
+# GUI v2 observe/act tools and backend-neutral contract. With just this
+# feature, set ALTERC_GUI_BACKEND=mock for manual builds/tests.
+gui-v2 = ["dep:alterc-gui"]
+# Adds the real macOS adapter (computer-use-rs) behind alterc-gui/macos-native.
+gui-v2-native = ["gui-v2", "alterc-gui/macos-native"]
+
 [dependencies]
 alterc-core.workspace = true
+alterc-gui = { workspace = true, optional = true }
 alterc-llm.workspace = true
 freya.workspace = true
 serde.workspace = true

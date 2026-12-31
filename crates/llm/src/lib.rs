@@ -11,6 +11,7 @@
 use std::time::{Duration, Instant};
 
 use alterc_core::Protocol;
+use base64::Engine as _;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -29,6 +30,80 @@ pub struct ToolCall {
     pub arguments: String,
 }
 
+/// Maximum raw image payload accepted in a tool result. Applies to both wire
+/// protocols so an oversized screenshot never leaves the app.
+pub const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024;
+/// Maximum images attached to one tool result turn.
+pub const MAX_IMAGES_PER_TOOL_RESULT: usize = 4;
+
+/// One image attached to a tool result (for example an observe screenshot).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImageAttachment {
+    /// One of `image/png`, `image/jpeg`, `image/webp`.
+    pub media_type: String,
+    pub data: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl ImageAttachment {
+    pub fn png(data: Vec<u8>, width: u32, height: u32) -> Self {
+        Self {
+            media_type: "image/png".to_owned(),
+            data,
+            width,
+            height,
+        }
+    }
+
+    /// Base64 data URL used by OpenAI-compatible image parts.
+    pub fn data_url(&self) -> String {
+        format!(
+            "data:{};base64,{}",
+            self.media_type,
+            base64::engine::general_purpose::STANDARD.encode(&self.data)
+        )
+    }
+
+    pub fn base64_data(&self) -> String {
+        base64::engine::general_purpose::STANDARD.encode(&self.data)
+    }
+}
+
+/// Validate an image attachment before it is serialized into a provider
+/// request: allowed media type, magic bytes, dimensions and size cap.
+pub fn validate_image(image: &ImageAttachment) -> Result<(), String> {
+    if image.data.is_empty() {
+        return Err("image attachment is empty".to_owned());
+    }
+    if image.data.len() > MAX_IMAGE_BYTES {
+        return Err(format!(
+            "image attachment is too large: {} bytes (max {MAX_IMAGE_BYTES})",
+            image.data.len()
+        ));
+    }
+    if image.width == 0 || image.height == 0 {
+        return Err("image attachment has zero dimensions".to_owned());
+    }
+    let magic_ok = match image.media_type.as_str() {
+        "image/png" => image
+            .data
+            .starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]),
+        "image/jpeg" => image.data.starts_with(&[0xFF, 0xD8, 0xFF]),
+        "image/webp" => {
+            image.data.len() >= 12 && &image.data[..4] == b"RIFF" && &image.data[8..12] == b"WEBP"
+        }
+        other => return Err(format!("unsupported image media type: {other}")),
+    };
+    if !magic_ok {
+        return Err(format!(
+            "image bytes do not match declared media type {}",
+            image.media_type
+        ));
+    }
+    Ok(())
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Turn {
     User(String),
@@ -40,7 +115,40 @@ pub enum Turn {
         tool_call_id: String,
         name: String,
         content: String,
+        /// Optional images (screenshots). Empty keeps the historical string
+        /// wire shape; populated turns use provider content-part arrays.
+        images: Vec<ImageAttachment>,
     },
+}
+
+impl Turn {
+    /// Text-only tool result (historical wire shape).
+    pub fn tool_result(
+        tool_call_id: impl Into<String>,
+        name: impl Into<String>,
+        content: impl Into<String>,
+    ) -> Self {
+        Self::ToolResult {
+            tool_call_id: tool_call_id.into(),
+            name: name.into(),
+            content: content.into(),
+            images: Vec::new(),
+        }
+    }
+
+    pub fn tool_result_with_images(
+        tool_call_id: impl Into<String>,
+        name: impl Into<String>,
+        content: impl Into<String>,
+        images: Vec<ImageAttachment>,
+    ) -> Self {
+        Self::ToolResult {
+            tool_call_id: tool_call_id.into(),
+            name: name.into(),
+            content: content.into(),
+            images,
+        }
+    }
 }
 
 /// Provider-reported token usage. Fields stay optional because some
@@ -269,12 +377,28 @@ pub fn openai_payload(model: &str, system: &str, turns: &[Turn], tools: &[ToolSp
             Turn::ToolResult {
                 tool_call_id,
                 content,
+                images,
                 ..
-            } => messages.push(json!({
-                "role": "tool",
-                "tool_call_id": tool_call_id,
-                "content": content
-            })),
+            } => {
+                // Text-only results keep the exact historical string content.
+                let content_value = if images.is_empty() {
+                    Value::String(content.clone())
+                } else {
+                    let mut parts = vec![json!({"type": "text", "text": content})];
+                    for image in images {
+                        parts.push(json!({
+                            "type": "image_url",
+                            "image_url": {"url": image.data_url()}
+                        }));
+                    }
+                    Value::Array(parts)
+                };
+                messages.push(json!({
+                    "role": "tool",
+                    "tool_call_id": tool_call_id,
+                    "content": content_value
+                }));
+            }
         }
     }
 
@@ -355,15 +479,32 @@ pub fn anthropic_payload(
             Turn::ToolResult {
                 tool_call_id,
                 content,
+                images,
                 ..
             } => {
+                let result_content = if images.is_empty() {
+                    Value::String(content.clone())
+                } else {
+                    let mut parts = vec![json!({"type": "text", "text": content})];
+                    for image in images {
+                        parts.push(json!({
+                            "type": "image",
+                            "source": {
+                                "type": "base64",
+                                "media_type": image.media_type,
+                                "data": image.base64_data()
+                            }
+                        }));
+                    }
+                    Value::Array(parts)
+                };
                 push_anthropic_message(
                     &mut messages,
                     "user",
                     vec![json!({
                         "type": "tool_result",
                         "tool_use_id": tool_call_id,
-                        "content": content
+                        "content": result_content
                     })],
                 );
             }
@@ -563,10 +704,28 @@ fn request_parts(
     Ok((body, headers))
 }
 
+fn validate_turn_images(turns: &[Turn]) -> Result<(), String> {
+    for turn in turns {
+        if let Turn::ToolResult { images, .. } = turn {
+            if images.len() > MAX_IMAGES_PER_TOOL_RESULT {
+                return Err(format!(
+                    "too many images in one tool result: {} (max {MAX_IMAGES_PER_TOOL_RESULT})",
+                    images.len()
+                ));
+            }
+            for image in images {
+                validate_image(image)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn validate_request(req: &Request<'_>) -> Result<String, String> {
     if req.model.trim().is_empty() {
         return Err("Model name is empty. Add one in Settings → Models & Providers.".to_owned());
     }
+    validate_turn_images(req.turns)?;
     endpoint(req.protocol, req.base_url)
 }
 
@@ -1161,6 +1320,7 @@ mod tests {
                 tool_call_id: "call_1".to_owned(),
                 name: "scan_window".to_owned(),
                 content: "3 elements".to_owned(),
+                images: Vec::new(),
             },
         ];
         let body = openai_payload("gpt-test", "You are AlterC", &turns, &tools());
@@ -1199,11 +1359,13 @@ mod tests {
                 tool_call_id: "toolu_1".to_owned(),
                 name: "scan_window".to_owned(),
                 content: "a".to_owned(),
+                images: Vec::new(),
             },
             Turn::ToolResult {
                 tool_call_id: "toolu_2".to_owned(),
                 name: "scan_window".to_owned(),
                 content: "b".to_owned(),
+                images: Vec::new(),
             },
         ];
         let body = anthropic_payload("claude-test", "You are AlterC", &turns, &tools(), 1024);
@@ -1539,5 +1701,162 @@ mod tests {
         assert!(!bodies[1].contains("stream_options"));
         assert_eq!(reply.text, "ok");
         assert_eq!(reply.usage.unwrap().total(), Some(6));
+    }
+
+    const TINY_PNG: &[u8] = &[
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F,
+        0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0xF8,
+        0xCF, 0xC0, 0xF0, 0x1F, 0x00, 0x05, 0x00, 0x01, 0xFF, 0x89, 0x99, 0x3D, 0x1D, 0x00, 0x00,
+        0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+    ];
+
+    fn sample_image() -> ImageAttachment {
+        ImageAttachment::png(TINY_PNG.to_vec(), 1, 1)
+    }
+
+    #[test]
+    fn text_only_tool_result_keeps_historical_string_wire_shape() {
+        let turns = vec![
+            Turn::User("observe Notes".to_owned()),
+            Turn::Assistant {
+                text: String::new(),
+                tool_calls: vec![ToolCall {
+                    id: "call_1".to_owned(),
+                    name: "observe".to_owned(),
+                    arguments: r#"{"app":"Notes"}"#.to_owned(),
+                }],
+            },
+            Turn::tool_result("call_1", "observe", "<ui-data>\nok\n</ui-data>"),
+        ];
+        let openai = openai_payload("gpt-test", "system", &turns, &[]);
+        assert!(openai["messages"][3]["content"].is_string());
+        assert_eq!(
+            openai["messages"][3]["content"],
+            "<ui-data>\nok\n</ui-data>"
+        );
+        let anthropic = anthropic_payload("claude-test", "system", &turns, &[], 1024);
+        assert!(anthropic["messages"][2]["content"][0]["content"].is_string());
+        assert_eq!(
+            anthropic["messages"][2]["content"][0]["content"],
+            "<ui-data>\nok\n</ui-data>"
+        );
+    }
+
+    #[test]
+    fn openai_multimodal_tool_result_uses_image_url_content_parts() {
+        let turns = vec![Turn::tool_result_with_images(
+            "call_img",
+            "observe",
+            "snapshot=1 screenshot attached",
+            vec![sample_image()],
+        )];
+        let body = openai_payload("gpt-test", "system", &turns, &[]);
+        let content = body["messages"][1]["content"]
+            .as_array()
+            .expect("content parts array");
+        assert_eq!(content.len(), 2);
+        assert_eq!(content[0]["type"], "text");
+        assert_eq!(content[0]["text"], "snapshot=1 screenshot attached");
+        assert_eq!(content[1]["type"], "image_url");
+        let url = content[1]["image_url"]["url"].as_str().unwrap();
+        assert!(url.starts_with("data:image/png;base64,"));
+        assert!(url.contains(&sample_image().base64_data()));
+        assert_eq!(body["messages"][1]["tool_call_id"], "call_img");
+    }
+
+    #[test]
+    fn anthropic_multimodal_tool_result_uses_image_source_block() {
+        let turns = vec![Turn::tool_result_with_images(
+            "toolu_img",
+            "observe",
+            "snapshot=1 screenshot attached",
+            vec![sample_image()],
+        )];
+        let body = anthropic_payload("claude-test", "system", &turns, &tools(), 1024);
+        let tool_result = &body["messages"][0]["content"][0];
+        assert_eq!(tool_result["type"], "tool_result");
+        assert_eq!(tool_result["tool_use_id"], "toolu_img");
+        let content = tool_result["content"].as_array().expect("content parts");
+        assert_eq!(content.len(), 2);
+        assert_eq!(content[0]["type"], "text");
+        assert_eq!(content[1]["type"], "image");
+        assert_eq!(content[1]["source"]["type"], "base64");
+        assert_eq!(content[1]["source"]["media_type"], "image/png");
+        assert_eq!(content[1]["source"]["data"], sample_image().base64_data());
+    }
+
+    #[test]
+    fn image_validation_enforces_cap_magic_and_media_type() {
+        assert!(validate_image(&sample_image()).is_ok());
+
+        let empty = ImageAttachment::png(Vec::new(), 1, 1);
+        assert!(validate_image(&empty).is_err());
+
+        let too_big = ImageAttachment::png(vec![0u8; MAX_IMAGE_BYTES + 1], 1, 1);
+        let err = validate_image(&too_big).unwrap_err();
+        assert!(err.contains("too large"), "{err}");
+
+        let bad_magic = ImageAttachment::png(b"not a png".to_vec(), 1, 1);
+        assert!(validate_image(&bad_magic).is_err());
+
+        let bad_type = ImageAttachment {
+            media_type: "image/svg+xml".to_owned(),
+            data: TINY_PNG.to_vec(),
+            width: 1,
+            height: 1,
+        };
+        assert!(validate_image(&bad_type).is_err());
+
+        let zero = ImageAttachment::png(TINY_PNG.to_vec(), 0, 1);
+        assert!(validate_image(&zero).is_err());
+    }
+
+    #[test]
+    fn validate_request_rejects_invalid_image_and_too_many_images() {
+        let turns_bad = vec![Turn::tool_result_with_images(
+            "call_1",
+            "observe",
+            "bad",
+            vec![ImageAttachment::png(b"junk".to_vec(), 1, 1)],
+        )];
+        let req = Request {
+            protocol: Protocol::OpenAi,
+            provider_id: "mock",
+            base_url: "http://127.0.0.1:1/v1",
+            api_key: "test",
+            model: "mock-model",
+            system: "system",
+            turns: &turns_bad,
+            tools: &[],
+            session_id: "test",
+        };
+        let err = validate_request(&req).unwrap_err();
+        assert!(err.contains("image"), "{err}");
+
+        let turns_many = vec![Turn::tool_result_with_images(
+            "call_1",
+            "observe",
+            "many",
+            vec![sample_image(); MAX_IMAGES_PER_TOOL_RESULT + 1],
+        )];
+        let req = Request {
+            turns: &turns_many,
+            ..req
+        };
+        let err = validate_request(&req).unwrap_err();
+        assert!(err.contains("too many images"), "{err}");
+
+        let turns_ok = vec![Turn::tool_result_with_images(
+            "call_1",
+            "observe",
+            "ok",
+            vec![sample_image()],
+        )];
+        let req = Request {
+            turns: &turns_ok,
+            ..req
+        };
+        assert!(validate_request(&req).is_ok());
     }
 }

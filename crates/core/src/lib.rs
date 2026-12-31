@@ -21,7 +21,7 @@ pub mod workflow;
 pub use config::{
     AppConfig, McpConfig, MiniConfig, MiniCorner, MiniPosition, OnboardingConfig, PlannerTarget,
     PrivacyConfig, Protocol, ProviderConfig, ProviderKey, ThemeMode, UiLanguage, VoiceConfig,
-    default_providers, migrate_legacy_config,
+    default_providers, migrate_legacy_config, should_attach_screenshot,
 };
 pub use direction::{TextDirection, detect_direction, estimate_lines, summarize};
 pub use hotkey::{HotkeyConfig, MOD_ALT, MOD_CMD, MOD_CTRL, MOD_SHIFT, key_label};

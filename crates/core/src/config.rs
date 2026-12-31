@@ -188,6 +188,10 @@ pub struct ProviderConfig {
     /// Local runtimes such as Ollama do not need an API key; a key never gates them.
     #[serde(default)]
     pub local: bool,
+    /// Provider accepts image parts in tool results (vision model). Off by
+    /// default; screenshots also require `privacy.share_screenshots`.
+    #[serde(default)]
+    pub vision: bool,
 }
 
 /// Voice settings after 1.0.0. Speech recognition is TinyASR-only; the old
@@ -302,6 +306,10 @@ pub struct PrivacyConfig {
     /// When true, Settings → History & Privacy shows the per-request tool/step
     /// log saved with history. Off by default; the floating panel never shows it.
     pub show_logs: bool,
+    /// When true (and the active provider has `vision = true`), observe/act
+    /// may attach GUI screenshots to tool results. Off by default so existing
+    /// and cloud providers never receive screen pixels without both opt-ins.
+    pub share_screenshots: bool,
 }
 
 impl Default for PrivacyConfig {
@@ -309,6 +317,7 @@ impl Default for PrivacyConfig {
         Self {
             save_history: true,
             show_logs: false,
+            share_screenshots: false,
         }
     }
 }
@@ -408,6 +417,7 @@ pub fn default_providers() -> Vec<ProviderConfig> {
             model: "gpt-4o-mini".to_owned(),
             keys: vec![],
             local: false,
+            vision: false,
         },
         ProviderConfig {
             id: "openrouter".to_owned(),
@@ -417,6 +427,7 @@ pub fn default_providers() -> Vec<ProviderConfig> {
             model: "openai/gpt-4o-mini".to_owned(),
             keys: vec![],
             local: false,
+            vision: false,
         },
         ProviderConfig {
             id: "opencode".to_owned(),
@@ -426,6 +437,7 @@ pub fn default_providers() -> Vec<ProviderConfig> {
             model: "deepseek-v4.1-flash".to_owned(),
             keys: vec![],
             local: false,
+            vision: false,
         },
         ProviderConfig {
             id: "commandcode".to_owned(),
@@ -435,6 +447,7 @@ pub fn default_providers() -> Vec<ProviderConfig> {
             model: "deepseek/deepseek-v4-flash".to_owned(),
             keys: vec![],
             local: false,
+            vision: false,
         },
         ProviderConfig {
             id: "anthropic".to_owned(),
@@ -444,6 +457,7 @@ pub fn default_providers() -> Vec<ProviderConfig> {
             model: "claude-sonnet-4-5".to_owned(),
             keys: vec![],
             local: false,
+            vision: false,
         },
         ProviderConfig {
             id: "ollama".to_owned(),
@@ -453,6 +467,7 @@ pub fn default_providers() -> Vec<ProviderConfig> {
             model: "llama3.2".to_owned(),
             keys: vec![],
             local: true,
+            vision: false,
         },
         ProviderConfig {
             id: "custom".to_owned(),
@@ -462,6 +477,7 @@ pub fn default_providers() -> Vec<ProviderConfig> {
             model: "local-model".to_owned(),
             keys: vec![],
             local: false,
+            vision: false,
         },
     ]
 }
@@ -552,6 +568,14 @@ impl AppConfig {
         }?;
         Some((provider, key))
     }
+}
+
+/// Screenshots may be attached only when the user explicitly enabled
+/// screenshot sharing in privacy settings AND the selected provider declares
+/// vision support. `include_screenshot` from the model is necessary but not
+/// sufficient on its own.
+pub fn should_attach_screenshot(config: &AppConfig, provider: &ProviderConfig) -> bool {
+    config.privacy.share_screenshots && provider.vision
 }
 
 #[cfg(test)]
@@ -777,5 +801,42 @@ mod tests {
         assert_eq!(parsed.voice.tinyasr_languages, vec!["fa".to_owned()]);
         assert_eq!(parsed.onboarding.step, 0);
         assert!(!parsed.hotkey.enabled);
+    }
+
+    #[test]
+    fn gui_privacy_and_vision_default_off_and_gate_screenshots() {
+        let cfg = AppConfig::default();
+        assert!(!cfg.privacy.share_screenshots);
+        assert!(cfg.providers.iter().all(|provider| !provider.vision));
+        let provider = cfg.provider("openai").unwrap().clone();
+
+        assert!(!should_attach_screenshot(&cfg, &provider));
+
+        let mut share_only = cfg.clone();
+        share_only.privacy.share_screenshots = true;
+        let mut non_vision = provider.clone();
+        non_vision.vision = false;
+        // sharing on + provider vision off -> still no screenshots
+        assert!(!should_attach_screenshot(&share_only, &non_vision));
+
+        let mut vision_only = cfg.clone();
+        vision_only.privacy.share_screenshots = false;
+        let mut vision = provider.clone();
+        vision.vision = true;
+        // vision on + sharing off -> still no screenshots
+        assert!(!should_attach_screenshot(&vision_only, &vision));
+
+        share_only.privacy.share_screenshots = true;
+        assert!(should_attach_screenshot(&share_only, &vision));
+
+        let json = serde_json::to_string(&share_only).unwrap();
+        let back: AppConfig = serde_json::from_str(&json).unwrap();
+        assert!(back.privacy.share_screenshots);
+        assert!(back.provider("openai").unwrap().vision == false);
+        // Old config without either field defaults both false.
+        let old = r#"{"privacy":{"save_history":true},"providers":[{"id":"openai","label":"OpenAI","protocol":"openai","base_url":"https://api.openai.com/v1","model":"gpt-4o-mini"}]}"#;
+        let parsed: AppConfig = serde_json::from_str(old).unwrap();
+        assert!(!parsed.privacy.share_screenshots);
+        assert!(!parsed.provider("openai").unwrap().vision);
     }
 }

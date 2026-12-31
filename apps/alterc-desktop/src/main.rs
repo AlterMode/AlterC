@@ -1112,6 +1112,7 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
         model: planner.model.clone(),
         keys: Vec::new(),
         local: provider_base.local,
+        vision: provider_base.vision,
     };
     let api_key = if provider_base.local {
         // Ollama and other local runtimes do not use API keys.
@@ -1208,10 +1209,9 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
     }
     kick(handles);
 
-    let runtime = ProviderRuntime {
-        provider: runtime_provider,
-        api_key,
-    };
+    let runtime = ProviderRuntime::new(runtime_provider, api_key);
+    #[cfg(feature = "gui-v2")]
+    let runtime = runtime.with_gui(config.privacy.share_screenshots, None);
     let mut entries = handles.entries;
     let mut running = handles.running;
     let mut cancel_state = handles.cancel;

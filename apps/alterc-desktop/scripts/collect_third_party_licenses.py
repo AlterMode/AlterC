@@ -77,7 +77,16 @@ def build_archive(selections: list[tuple[str, Path]]) -> bytes:
 def main() -> int:
     meta = json.loads(
         subprocess.run(
-            ["cargo", "metadata", "--format-version", "1", "--locked", "--manifest-path", str(ROOT / "Cargo.toml")],
+            [
+                "cargo",
+                "metadata",
+                "--format-version",
+                "1",
+                "--locked",
+                "--all-features",
+                "--manifest-path",
+                str(ROOT / "Cargo.toml"),
+            ],
             check=True,
             capture_output=True,
             text=True,

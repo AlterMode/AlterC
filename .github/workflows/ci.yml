@@ -76,6 +76,12 @@ jobs:
       - name: Tests (locked)
         run: cargo test --workspace --locked
 
+      - name: Tests (gui-v2 mock tools)
+        run: cargo test -p alterc-desktop --features gui-v2 --locked
+
+      - name: Check macOS GUI adapter compiles
+        run: cargo check -p alterc-gui --features macos-native --target aarch64-apple-darwin
+
       - name: Install pinned cargo-audit and cargo-deny
         run: |
           set -euo pipefail
