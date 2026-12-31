@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   release-macos-arm64:
-    runs-on: macos-26
+    runs-on: macos-15
     environment: release
     permissions:
       contents: write
@@ -114,6 +114,8 @@ jobs:
           export PATH="$HOME/.local/bin:$PATH"
           cargo fmt --all -- --check
           cargo test --workspace --locked
+          cargo test -p alterc-desktop --features gui-v2 --locked
+          cargo check -p alterc-gui --features macos-native --target aarch64-apple-darwin
           tmp="$(mktemp -d)"
           curl -fsSL "https://github.com/rustsec/rustsec/releases/download/cargo-audit/v${CARGO_AUDIT_VERSION}/cargo-audit-aarch64-apple-darwin-v${CARGO_AUDIT_VERSION}.tgz" -o "$tmp/cargo-audit.tgz"
           echo "84101204e5b8013c9a8d7251766aebdef3e7fa1a3ef040cde44d65b48b8c4056  $tmp/cargo-audit.tgz" | shasum -a 256 -c -

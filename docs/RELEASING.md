@@ -1,4 +1,4 @@
-# Release checklist (first public release v1.0.0; current patch v1.0.1)
+# Release checklist (first public release v1.0.0; current patch v1.0.2)
 
 This file documents the 1.0.0 first-release setup and remains the release
 checklist. Current patch releases use their own notes file
@@ -18,7 +18,7 @@ cargo deny check advisories bans licenses sources
 cargo audit
 ```
 
-The workspace version and crate lock must both read the release version (1.0.1 for the current patch):
+The workspace version and crate lock must both read the release version (1.0.2 for the current patch):
 
 ```bash
 grep '^version' Cargo.toml
@@ -106,9 +106,11 @@ any `--bench*` mode is active.
 ## 5. GitHub Actions and release
 
 Workflows live in `.github/workflows/ci.yml` and `.github/workflows/release.yml`.
-They target the standard arm64 `macos-26` runner label and assert
-`uname -m == arm64` before doing anything (`macos-15` was also exercised in the
-first dry-run; Intel labels are rejected). All actions are pinned to commit
+They target the standard arm64 `macos-15` runner label and assert
+`uname -m == arm64` before doing anything. `macos-26` was tried while it had
+hosted-runner capacity problems and often sat queued until the 15-minute limit;
+`macos-15` is the working hosted label for release builds (Intel labels are
+still rejected). All actions are pinned to commit
 SHAs, `permissions` are minimal, and PR runs never receive secrets. CI asserts `uname -m == arm64`, builds the bundle in
 ad-hoc mode, checks that no model archives are in `Resources`, and uploads a
 smoke artifact. Release workflow runs on `v*` tags (first: `v1.0.0`) or manual
