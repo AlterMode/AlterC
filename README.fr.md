@@ -22,6 +22,14 @@ L'automatisation du Mac se résume souvent soit à des raccourcis à mémoriser,
 
 ## Télécharger et installer
 
+**Homebrew (Apple silicon):**
+
+```sh
+brew tap AlterMode/alterc
+brew trust altermode/alterc
+brew install --cask alterc
+```
+
 1. Ouvrez [GitHub Releases](https://github.com/AlterMode/alterc/releases/latest) et téléchargez le dernier **DMG** (`AlterC-<version>-macos-arm64.dmg`) ou le ZIP. Nécessite un Mac Apple silicon (macOS arm64). Chaque version inclut aussi `SHA256SUMS-<version>.txt` et l'archive source correspondante.
 2. Ouvrez le DMG et glissez **AlterC** dans Applications.
 3. Premier lancement : les versions publiques ne sont pas encore notariées, Gatekeeper peut donc bloquer l'app. Ouvrez **System Settings → Privacy & Security → Open Anyway**, ou faites un clic droit sur `AlterC.app` puis **Open**. Depuis la 1.0.3, les versions partagent une identité de signature stable : les mises à jour suivantes conservent leurs autorisations ; passer de 1.0.0 à 1.0.2 peut demander une dernière autorisation ou une invite **Allow** du trousseau.

@@ -22,6 +22,14 @@
 
 ## التنزيل والتثبيت
 
+**Homebrew (Apple silicon):**
+
+```sh
+brew tap AlterMode/alterc
+brew trust altermode/alterc
+brew install --cask alterc
+```
+
 1. افتح [GitHub Releases](https://github.com/AlterMode/alterc/releases/latest) ونزّل أحدث **DMG** (`AlterC-<version>-macos-arm64.dmg`) أو ملف ZIP. يتطلب Mac بمعالج Apple silicon (macOS arm64). يتضمن كل إصدار أيضًا `SHA256SUMS-<version>.txt` وأرشيف المصدر المقابل.
 2. افتح ملف DMG واسحب **AlterC** إلى مجلد Applications.
 3. أول تشغيل: الإصدارات العامة غير موثّقة بـ notarization بعد، لذا قد يمنعها Gatekeeper. افتح **System Settings → Privacy & Security → Open Anyway**، أو انقر بزر الماوس الأيمن على `AlterC.app` ثم اختر **Open**. ابتداءً من 1.0.3 تستخدم الإصدارات هوية توقيع ثابتة واحدة فتحافظ التحديثات اللاحقة على أذوناتها؛ أما الترقية من 1.0.0–1.0.2 فقد تتطلب منح إذن مرة أخيرة أو رسالة **Allow** واحدة لـ Keychain.

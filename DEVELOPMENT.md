@@ -1,6 +1,6 @@
 # Developing AlterC
 
-This file covers building, testing, packaging and releasing the app. For the contributor rules (DCO sign-off, license of new dependencies) see [`CONTRIBUTING.md`](CONTRIBUTING.md). Release signing and notarization steps live in [`docs/RELEASING.md`](docs/RELEASING.md); why permissions, Keychain and models survive upgrades is in [`docs/SIGNING_AND_UPDATES.md`](docs/SIGNING_AND_UPDATES.md). End-user guides are in the [AlterC Wiki](https://github.com/AlterMode/alterc/wiki).
+This file covers building, testing, packaging and releasing the app. For the contributor rules (DCO sign-off, license of new dependencies) see [`CONTRIBUTING.md`](CONTRIBUTING.md). Release signing and notarization steps live in [`docs/RELEASING.md`](docs/RELEASING.md); why permissions, Keychain and models survive upgrades is in [`docs/SIGNING_AND_UPDATES.md`](docs/SIGNING_AND_UPDATES.md); Homebrew tap install/update automation is in [`docs/HOMEBREW.md`](docs/HOMEBREW.md). End-user guides are in the [AlterC Wiki](https://github.com/AlterMode/alterc/wiki).
 
 ## Requirements
 

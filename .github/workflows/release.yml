@@ -233,6 +233,50 @@ jobs:
           fi
           gh release view "$TAG" --json url,assets --jq '{url: .url, assets: [.assets[] | {name, size, state}]}'
 
+      - name: Update Homebrew tap cask
+        if: ${{ env.DRY_RUN != 'true' }}
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${HOMEBREW_TAP_TOKEN:-}" ]]; then
+            echo "warning: HOMEBREW_TAP_TOKEN is not configured; skipping immediate tap update (hourly Sync cask workflow will reconcile)." >&2
+            exit 0
+          fi
+          export GH_TOKEN="$HOMEBREW_TAP_TOKEN"
+          python3 apps/alterc-desktop/scripts/update_homebrew_cask.py \
+            --version "$VERSION" \
+            --checksums "dist/SHA256SUMS-${VERSION}.txt" \
+            --output "$RUNNER_TEMP/alterc.rb"
+          CONTENT_B64="$(base64 < "$RUNNER_TEMP/alterc.rb" | tr -d '\n')"
+          for attempt in 1 2 3; do
+            SHA="$(gh api repos/AlterMode/homebrew-alterc/contents/Casks/alterc.rb --jq '.sha' 2>/dev/null || true)"
+            if [[ -n "$SHA" ]]; then
+              REMOTE_B64="$(gh api repos/AlterMode/homebrew-alterc/contents/Casks/alterc.rb --jq '.content' | tr -d '\n')"
+              if [[ "$REMOTE_B64" == "$CONTENT_B64" ]]; then
+                echo "Homebrew cask already current for ${VERSION}"
+                exit 0
+              fi
+              if gh api --method PUT repos/AlterMode/homebrew-alterc/contents/Casks/alterc.rb \
+                -f message="Update AlterC cask to ${VERSION}" \
+                -f content="$CONTENT_B64" -f sha="$SHA" -f branch=main >/dev/null; then
+                echo "updated Homebrew cask to ${VERSION}"
+                exit 0
+              fi
+            else
+              if gh api --method PUT repos/AlterMode/homebrew-alterc/contents/Casks/alterc.rb \
+                -f message="Update AlterC cask to ${VERSION}" \
+                -f content="$CONTENT_B64" -f branch=main >/dev/null; then
+                echo "created Homebrew cask for ${VERSION}"
+                exit 0
+              fi
+            fi
+            echo "tap update attempt ${attempt} failed; retrying"
+            sleep $((attempt * 2))
+          done
+          echo "error: could not update Homebrew tap after 3 attempts" >&2
+          exit 1
+
       - name: Upload dry-run artifacts
         if: ${{ env.DRY_RUN == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

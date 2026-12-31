@@ -22,6 +22,14 @@ Mac otomasyonu genelde ya ezberlenmiş kısayollardır ya da körlemesine tıkla
 
 ## İndirme ve kurulum
 
+**Homebrew (Apple silicon):**
+
+```sh
+brew tap AlterMode/alterc
+brew trust altermode/alterc
+brew install --cask alterc
+```
+
 1. [GitHub Releases](https://github.com/AlterMode/alterc/releases/latest) sayfasını açın ve en son **DMG**'yi (`AlterC-<version>-macos-arm64.dmg`) veya ZIP'i indirin. Apple silicon Mac (macOS arm64) gerekir. Her sürüm ayrıca `SHA256SUMS-<version>.txt` ve ilgili kaynak arşivini içerir.
 2. DMG'yi açın ve **AlterC**'yi Applications klasörüne sürükleyin.
 3. İlk açılış: Genel derlemeler henüz notarize edilmemiştir, bu yüzden Gatekeeper uygulamayı engelleyebilir. **System Settings → Privacy & Security → Open Anyway** yolunu izleyin veya `AlterC.app`'e sağ tıklayıp **Open** seçin. 1.0.3'ten itibaren sürümler tek bir kararlı imzalama kimliği kullanır; böylece sonraki güncellemeler izinlerini korur. 1.0.0–1.0.2'den yükseltme son bir izin veya Anahtar Zinciri için bir kez **Allow** isteyebilir.

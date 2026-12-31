@@ -143,6 +143,12 @@ publishes:
 - SBOM (`AlterC-1.0.0-sbom.cdx.json` generated from `cargo metadata`)
 - build provenance attestations for the ZIP/DMG when the repository is public
 
+The release workflow also updates the public Homebrew tap
+(`AlterMode/homebrew-alterc`, `Casks/alterc.rb`) from the verified DMG SHA-256
+using the `HOMEBREW_TAP_TOKEN` secret; the tap's hourly Sync workflow reconciles
+it if that step is skipped. See `docs/HOMEBREW.md` for tap layout, Homebrew 7
+`brew trust` requirements and manual verification commands.
+
 The source archive is required by AGPL-3.0-or-later: it contains the tagged
 source, build scripts, vendored patches, `LICENSE`, `NOTICE` and
 `THIRD_PARTY_NOTICES.md`; the release body also links

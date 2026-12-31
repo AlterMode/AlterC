@@ -22,6 +22,14 @@
 
 ## دانلود و نصب
 
+**Homebrew (Apple silicon):**
+
+```sh
+brew tap AlterMode/alterc
+brew trust altermode/alterc
+brew install --cask alterc
+```
+
 1. [GitHub Releases](https://github.com/AlterMode/alterc/releases/latest) را باز کن و آخرین **DMG** (`AlterC-<version>-macos-arm64.dmg`) یا ZIP را دانلود کن. مک با Apple silicon (macOS arm64) لازم است. هر انتشار `SHA256SUMS-<version>.txt` و آرشیو سورس همان نسخه را هم دارد.
 2. DMG را باز کن و **AlterC** را به Applications بکش.
 3. اجرای اول: buildهای عمومی هنوز notarize نشده‌اند، پس ممکن است Gatekeeper جلوی اپ را بگیرد. از **System Settings → Privacy & Security → Open Anyway** استفاده کن یا روی `AlterC.app` راست‌کلیک کن و **Open** را بزن. از نسخهٔ 1.0.3 انتشارها یک هویت امضای ثابت دارند، پس آپدیت‌های بعدی دسترسی‌ها را نگه می‌دارند؛ آپدیت از 1.0.0 تا 1.0.2 ممکن است یک بار دیگر اجازهٔ دسترسی یا یک پیام **Allow** برای Keychain بخواهد.
