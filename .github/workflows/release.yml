@@ -26,7 +26,6 @@ concurrency:
 jobs:
   release-macos-arm64:
     runs-on: macos-15
-    environment: release
     permissions:
       contents: write
       id-token: write
