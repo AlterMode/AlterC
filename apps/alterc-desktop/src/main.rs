@@ -18,6 +18,7 @@ mod onboarding;
 mod orchestrator;
 mod palette;
 mod progress_ui;
+mod reminders;
 mod router;
 #[cfg(feature = "gui-v2")]
 mod session_runtime;
@@ -275,6 +276,8 @@ enum HostPhase {
 enum NoticeAction {
     Voice,
     Models,
+    Permissions,
+    Continue,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -430,6 +433,7 @@ struct Handles {
     conversation: State<Vec<ConversationTurn>>,
     steer: State<Arc<Mutex<Vec<String>>>>,
     auto_send: State<bool>,
+    run_control: State<Option<Arc<agent::RunControl>>>,
 }
 
 fn kick(handles: Handles) {
@@ -1141,19 +1145,239 @@ struct TraceCapture {
     summary: String,
 }
 
-fn is_chess_hands_free_request(prompt: &str) -> bool {
-    let lower = prompt.to_lowercase();
-    let mentions = lower.contains("chess") || lower.contains("شطرنج");
-    let intent = lower.contains("play")
-        || lower.contains("start")
-        || lower.contains("open")
-        || lower.contains("باز")
-        || lower.contains("بازی")
-        || lower.contains("شروع")
-        || lower.contains("بدأ")
-        || lower.contains("开始")
-        || lower.contains("玩");
-    mentions && intent
+fn start_native_reminder(
+    prompt: String,
+    request: alterc_core::reminder::ReminderRequest,
+    mut handles: Handles,
+    lang: Lang,
+) {
+    handles.command.set(String::new());
+    handles.overlay.set(Overlay::None);
+    handles.closing.set(None);
+    handles.notice.set(None);
+    handles.notice_action.set(None);
+    handles.outcome.set(Outcome::Working);
+    handles.outcome_at.set(None);
+    handles.task_started.set(Some(Instant::now()));
+    handles.progress.set(None);
+    handles.final_peek_ready.set(false);
+    {
+        let mut entries = handles.entries.write();
+        entries.clear();
+        entries.push(LogEntry::User(prompt.clone()));
+        entries.push(LogEntry::Workflow(format!(
+            "ROUTE intent=reminders_native source=rule planner_calls=0 due_in_minutes={}",
+            request.due_in_minutes
+        )));
+    }
+    let cancel_flag = Arc::new(AtomicBool::new(false));
+    handles.cancel.set(cancel_flag);
+    handles.running.set(true);
+    kick(handles);
+
+    let mut entries = handles.entries;
+    let mut running = handles.running;
+    let mut overlay = handles.overlay;
+    let mut closing = handles.closing;
+    let mut notice = handles.notice;
+    let mut notice_action = handles.notice_action;
+    let mut outcome_state = handles.outcome;
+    let mut outcome_at = handles.outcome_at;
+    let mut kick_state = handles.kick;
+    let mut final_peek = handles.final_peek_ready;
+    let prompt_for_history = prompt.clone();
+    let title = request.title.clone();
+    let due = request.due_in_minutes;
+    spawn_in_window(async move {
+        let result = tokio::task::spawn_blocking(move || {
+            let mut store = reminders::MacReminderStore;
+            reminders::execute_reminder_request(&request, &mut store)
+        })
+        .await;
+        let started = Instant::now();
+        let (ok, message, permission_error) = match result {
+            Ok(Ok(created)) => (
+                true,
+                tr(
+                    lang,
+                    "Created reminder",
+                    "یادآور ساخته شد",
+                    "تم إنشاء التذكير",
+                    "已创建提醒",
+                )
+                .to_owned()
+                    + &format!(
+                        ": \"{}\" — due in {} min (id {})",
+                        created.title, created.due_in_minutes, created.identifier
+                    ),
+                false,
+            ),
+            Ok(Err(err)) => (false, err.user_message(), err.is_permission_error()),
+            Err(join_err) => (false, format!("Reminders task failed: {join_err}"), false),
+        };
+        {
+            let mut list = entries.write();
+            list.push(LogEntry::Tool {
+                name: "native.reminders".to_owned(),
+                args: format!("title=\"{title}\" due_in_minutes={due}"),
+                started_at: Some(started),
+                duration_ms: Some(0),
+                result: Some((ok, vec![message.clone()])),
+            });
+            list.push(LogEntry::Assistant(message.clone()));
+        }
+        running.set(false);
+        closing.set(None);
+        overlay.set(Overlay::None);
+        final_peek.set(false);
+        outcome_state.set(if ok { Outcome::Done } else { Outcome::Failed });
+        outcome_at.set(Some(Instant::now()));
+        if permission_error {
+            notice.set(Some(Notice {
+                ok: false,
+                text: message.clone(),
+            }));
+            notice_action.set(Some((message.clone(), NoticeAction::Permissions)));
+        } else if ok {
+            notice_action.set(None);
+        } else {
+            notice.set(Some(Notice {
+                ok: false,
+                text: message.clone(),
+            }));
+            notice_action.set(None);
+        }
+        kick_state.read().notify_one();
+        let lines = entries_to_history_lines(&entries.read());
+        let summary = summarize(&message, 160);
+        config_store::append_history(&prompt_for_history, &summary, lines, 0);
+    });
+}
+
+fn show_chess_typed_help(prompt: String, message: String, handles: Handles) {
+    let mut handles = handles;
+    {
+        let mut entries = handles.entries.write();
+        entries.clear();
+        entries.push(LogEntry::User(prompt));
+        entries.push(LogEntry::Workflow(
+            "ROUTE intent=chess_skill source=typed planner_calls=0".to_owned(),
+        ));
+        entries.push(LogEntry::Assistant(message));
+    }
+    handles.outcome.set(Outcome::None);
+    handles.outcome_at.set(None);
+    handles.task_started.set(None);
+    handles.closing.set(None);
+    handles.notice.set(None);
+    handles.running.set(false);
+    show_local_report(handles);
+}
+
+#[cfg(feature = "gui-v2")]
+fn start_chess_typed_move(
+    prompt: String,
+    movement: alterc_core::chess::ChessMove,
+    mut handles: Handles,
+    config: alterc_core::AppConfig,
+    lang: Lang,
+) {
+    let now = Instant::now();
+    handles.command.set(String::new());
+    handles.overlay.set(Overlay::None);
+    handles.closing.set(None);
+    handles.notice.set(None);
+    handles.notice_action.set(None);
+    handles.outcome.set(Outcome::Working);
+    handles.outcome_at.set(None);
+    handles.task_started.set(Some(now));
+    handles.progress.set(None);
+    handles.final_peek_ready.set(false);
+    {
+        let mut entries = handles.entries.write();
+        entries.clear();
+        entries.push(LogEntry::User(prompt.clone()));
+        entries.push(LogEntry::Workflow(format!(
+            "ROUTE intent=chess_move source=typed planner_calls=0 move={}",
+            movement.compact()
+        )));
+    }
+    let Some(backend) = agent::standalone_gui_backend() else {
+        let message = "GUI backend unavailable for the typed Chess skill. Rebuild with --features gui-v2-native or use ALTERC_GUI_BACKEND=mock for tests.".to_owned();
+        handles
+            .entries
+            .write()
+            .push(LogEntry::Assistant(message.clone()));
+        handles.notice.set(Some(Notice {
+            ok: false,
+            text: message,
+        }));
+        handles.outcome.set(Outcome::Failed);
+        handles.running.set(false);
+        kick(handles);
+        return;
+    };
+    let cancel_flag = Arc::new(AtomicBool::new(false));
+    handles.cancel.set(cancel_flag);
+    handles.running.set(true);
+    kick(handles);
+    let allow_region = config.privacy.share_screenshots
+        && config
+            .active_provider()
+            .map(|provider| provider.vision)
+            .unwrap_or(false);
+    let mut entries = handles.entries;
+    let mut running = handles.running;
+    let mut outcome_state = handles.outcome;
+    let mut outcome_at = handles.outcome_at;
+    let mut notice = handles.notice;
+    let mut kick_state = handles.kick;
+    let mut final_peek = handles.final_peek_ready;
+    let prompt_for_history = prompt.clone();
+    let started_at = Instant::now();
+    spawn_in_window(async move {
+        let result = tokio::task::spawn_blocking(move || {
+            let launched = backend.launch_app("com.apple.Chess", 8000);
+            if let Err(err) = launched {
+                return Err(format!("Could not open Chess: {err}"));
+            }
+            session_runtime::execute_chess_move_once(backend, movement, None, allow_region)
+        })
+        .await;
+        let (ok, message) = match result {
+            Ok(Ok(message)) => (true, message),
+            Ok(Err(err)) => (false, err),
+            Err(join_err) => (false, format!("Chess skill task failed: {join_err}")),
+        };
+        {
+            let mut list = entries.write();
+            list.push(LogEntry::Tool {
+                name: "skill.chess".to_owned(),
+                args: format!("move={}", movement.compact()),
+                started_at: Some(started_at),
+                duration_ms: Some(started_at.elapsed().as_millis() as u64),
+                result: Some((ok, vec![message.clone()])),
+            });
+            list.push(LogEntry::Assistant(message.clone()));
+        }
+        running.set(false);
+        outcome_state.set(if ok { Outcome::Done } else { Outcome::Failed });
+        outcome_at.set(Some(Instant::now()));
+        notice.set(if ok {
+            None
+        } else {
+            Some(Notice {
+                ok: false,
+                text: message.clone(),
+            })
+        });
+        final_peek.set(false);
+        kick_state.read().notify_one();
+        let lines = entries_to_history_lines(&entries.read());
+        let summary = summarize(&message, 160);
+        config_store::append_history(&prompt_for_history, &summary, lines, 0);
+        let _ = lang;
+    });
 }
 
 #[cfg(feature = "gui-v2")]
@@ -1430,23 +1654,86 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
     handles.pending_confirmation.set(None);
     let ui_lang = resolve(config.language);
 
-    if config.voice.hands_free && is_chess_hands_free_request(&prompt) {
-        #[cfg(feature = "gui-v2")]
-        {
-            start_chess_session(prompt, handles, config, lang);
-            return;
+    // Chess is routed deterministically regardless of voice.hands_free:
+    // a concrete move uses the calibrated typed skill (no mic/planner), a
+    // play intent starts the mic-optional hands-free session only when enabled
+    // or explains calibration/skill usage without burning planner steps.
+    match alterc_core::chess::classify_chess_prompt(&prompt) {
+        alterc_core::chess::ChessPrompt::Move(movement) => {
+            #[cfg(feature = "gui-v2")]
+            {
+                start_chess_typed_move(prompt, movement, handles, config, lang);
+                return;
+            }
+            #[cfg(not(feature = "gui-v2"))]
+            {
+                handles.command.set(String::new());
+                let _ = lang;
+                show_local_message(
+                    prompt,
+                    "Typed Chess skill moves need the gui-v2-native build (cargo build --features gui-v2-native).".to_owned(),
+                    handles,
+                );
+                return;
+            }
         }
-        #[cfg(not(feature = "gui-v2"))]
-        {
-            handles.command.set(String::new());
-            let _ = lang;
-            show_local_message(
-                prompt,
-                "Hands-free Chess needs the gui-v2-native build (cargo build --features gui-v2-native).".to_owned(),
-                handles,
-            );
-            return;
+        alterc_core::chess::ChessPrompt::SkillWithoutMove => {
+            if config.voice.hands_free {
+                #[cfg(feature = "gui-v2")]
+                {
+                    start_chess_session(prompt, handles, config, lang);
+                    return;
+                }
+                #[cfg(not(feature = "gui-v2"))]
+                {
+                    handles.command.set(String::new());
+                    let _ = lang;
+                    show_local_message(
+                        prompt,
+                        "Hands-free Chess needs the gui-v2-native build (cargo build --features gui-v2-native)."
+                            .to_owned(),
+                        handles,
+                    );
+                    return;
+                }
+            } else {
+                let (profile, warning) = config_store::load_chess_profile();
+                if let Some(warning) = warning {
+                    eprintln!("chess profile warning: {warning}");
+                }
+                let message = if profile.calibrated() {
+                    tr(
+                        lang,
+                        "Chess skill is calibrated. Type a move like \"e2 to e4\" (no microphone or planner call needed).",
+                        "مهارت شطرنج کالیبره است. حرکتی مثل «e2 به e4» را تایپ کن (بدون نیاز به میکروفون یا مدل برنامه‌ریز).",
+                        "مهارة الشطرنج مُعايرة. اكتب حركة مثل \"e2 إلى e4\" (بدون ميكروفون أو استدعاء المخطط).",
+                        "国际象棋技能已校准。直接输入走法，例如“e2 到 e4”（不需要麦克风或规划器）。",
+                    )
+                    .to_owned()
+                } else {
+                    tr(
+                        lang,
+                        "Chess skill needs a one-time board calibration: run `AlterC --calibrate-chess <x> <y> <w> <h>` with the board's normalized window rect, then type a move like \"e2 to e4\".",
+                        "مهارت شطرنج به یک کالیبراسیون یک‌بارهٔ صفحه نیاز دارد: دستور `AlterC --calibrate-chess <x> <y> <w> <h>` را با مختصات نرمال‌شدهٔ صفحه اجرا کن، سپس حرکتی مثل «e2 به e4» را تایپ کن.",
+                        "تحتاج مهارة الشطرنج إلى معايرة لوحة لمرة واحدة: شغّل `AlterC --calibrate-chess <x> <y> <w> <h>` بمستطيل اللوحة النسبي للنافذة، ثم اكتب حركة مثل \"e2 إلى e4\".",
+                        "国际象棋技能需要一次性棋盘校准：用棋盘在窗口内的归一化矩形运行 `AlterC --calibrate-chess <x> <y> <w> <h>`，然后输入走法，例如“e2 到 e4”。",
+                    )
+                    .to_owned()
+                };
+                if !profile.calibrated() {
+                    eprintln!(
+                        "ROUTE intent=chess_skill source=typed planner_calls=0 calibrated=false"
+                    );
+                } else {
+                    eprintln!(
+                        "ROUTE intent=chess_skill source=typed planner_calls=0 calibrated=true"
+                    );
+                }
+                show_chess_typed_help(prompt, message, handles);
+                return;
+            }
         }
+        alterc_core::chess::ChessPrompt::NotChess => {}
     }
 
     let target = config.planner_target();
@@ -1504,6 +1791,22 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
             start_local_workflow(prompt, *workflow, params, tier, handles, lang, config);
             return;
         }
+        orchestrator::LocalRoute::Reminder { request } => {
+            handles.command.set(String::new());
+            handles.overlay.set(Overlay::None);
+            handles.closing.set(None);
+            handles.notice.set(None);
+            start_native_reminder(prompt, request, handles, lang);
+            return;
+        }
+        orchestrator::LocalRoute::NeedsClarification { message } => {
+            handles.command.set(String::new());
+            handles.overlay.set(Overlay::None);
+            handles.closing.set(None);
+            handles.notice.set(None);
+            show_local_message(prompt, message, handles);
+            return;
+        }
         orchestrator::LocalRoute::NeedsConfirmation { candidates } => {
             handles.command.set(String::new());
             handles.overlay.set(Overlay::None);
@@ -1559,6 +1862,7 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
         keys: Vec::new(),
         local: provider_base.local,
         vision: provider_base.vision,
+        tuning: provider_base.tuning.clone(),
     };
     let api_key = if provider_base.local {
         // Ollama and other local runtimes do not use API keys.
@@ -1673,13 +1977,18 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
             .collect()
     };
     let steer_queue = handles.steer.read().clone();
-    let runtime = ProviderRuntime::new(runtime_provider, api_key);
+    let run_control = Arc::new(agent::RunControl::new());
+    handles.run_control.set(Some(run_control.clone()));
+    let runtime = ProviderRuntime::new(runtime_provider, api_key)
+        .with_budget(config.planner_budget.clone())
+        .with_control(Some(run_control.clone()));
     #[cfg(feature = "gui-v2")]
     let runtime = runtime.with_gui(config.privacy.share_screenshots, None);
     let mut entries = handles.entries;
     let mut running = handles.running;
     let mut cancel_state = handles.cancel;
     let mut notice_state = handles.notice;
+    let mut notice_action_state = handles.notice_action;
     let mut outcome_state = handles.outcome;
     let mut outcome_at_state = handles.outcome_at;
     let mut needle_state = handles.needle;
@@ -1698,6 +2007,7 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
     let prompt_for_task = prompt.clone();
     let prompt_for_conversation = prompt.clone();
     let mut conversation_state = handles.conversation;
+    let mut run_control_state = handles.run_control;
     let task_started = now;
     let trace_capture = Arc::new(Mutex::new(TraceCapture::default()));
     let trace_events = trace_capture.clone();
@@ -1804,6 +2114,33 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                         });
                     }
                 }
+                AgentEvent::Usage {
+                    usage,
+                    ttft_ms,
+                    elapsed_ms,
+                } => {
+                    let line = format!(
+                        "USAGE prompt_tokens={:?} completion_tokens={:?} total_tokens={:?} reasoning_tokens={:?} cached_tokens={:?} ttft_ms={:?} elapsed_ms={:?}",
+                        usage.prompt_tokens,
+                        usage.completion_tokens,
+                        usage.total_tokens,
+                        usage.reasoning_tokens,
+                        usage.cached_tokens,
+                        ttft_ms,
+                        elapsed_ms
+                    );
+                    entries.write().push(LogEntry::Workflow(line));
+                }
+                AgentEvent::Paused { summary, .. } => {
+                    progress_state.set(None);
+                    entries.write().push(LogEntry::Workflow(format!("PAUSED {summary}")));
+                    notice_state.set(Some(Notice {
+                        ok: true,
+                        text: summary.clone(),
+                    }));
+                    notice_action_state.set(Some((summary, NoticeAction::Continue)));
+                    kick_state.read().notify_one();
+                }
                 AgentEvent::Finished(summary) => {
                     {
                         let mut trace = trace_events.lock().unwrap();
@@ -1838,6 +2175,7 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     cancel_state.set(fresh);
                     running.set(false);
                     outcome_state.set(Outcome::Done);
+                    run_control_state.set(None);
                     outcome_at_state.set(Some(now));
                     overlay_state.set(Overlay::None);
                     closing_state.set(None);
@@ -1878,6 +2216,7 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     cancel_state.set(fresh);
                     running.set(false);
                     outcome_state.set(Outcome::Stopped);
+                    run_control_state.set(None);
                     outcome_at_state.set(Some(now));
                     overlay_state.set(Overlay::None);
                     closing_state.set(None);
@@ -1916,6 +2255,7 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     cancel_state.set(fresh);
                     running.set(false);
                     outcome_state.set(Outcome::Failed);
+                    run_control_state.set(None);
                     outcome_at_state.set(Some(now));
                     overlay_state.set(Overlay::None);
                     closing_state.set(None);
@@ -3617,11 +3957,25 @@ fn build_dock_card(
                             NoticeAction::Models => {
                                 crate::catalog::t("action.open_settings", lang).to_owned()
                             }
+                            NoticeAction::Permissions => tr(
+                                lang,
+                                "Open Permissions",
+                                "باز کردن دسترسی‌ها",
+                                "فتح الأذونات",
+                                "打开权限",
+                            )
+                            .to_owned(),
+                            NoticeAction::Continue => {
+                                tr(lang, "Continue", "ادامه", "متابعة", "继续").to_owned()
+                            }
                         };
                         Some((
                             label,
                             Box::new(move |_: Event<PressEventData>| {
                                 let mut h = action_handles;
+                                if let Some(control) = h.run_control.read().clone() {
+                                    control.request_continue();
+                                }
                                 h.notice.set(None);
                                 h.notice_action.set(None);
                                 kick(h);
@@ -3634,6 +3988,10 @@ fn build_dock_card(
                                         Platform::window_id(),
                                         action_config.clone(),
                                     ),
+                                    NoticeAction::Permissions => {
+                                        let _ = sidecars::open_permission_settings("reminders");
+                                    }
+                                    NoticeAction::Continue => {}
                                 }
                             })
                                 as Box<dyn Fn(Event<PressEventData>) + 'static>,
@@ -4780,6 +5138,7 @@ fn app() -> impl IntoElement {
         conversation: use_state(Vec::<ConversationTurn>::new),
         steer: use_state(|| Arc::new(Mutex::new(Vec::<String>::new()))),
         auto_send: use_state(|| false),
+        run_control: use_state(|| None::<Arc<agent::RunControl>>),
     };
     // First-run onboarding is launched once at startup; bench/test modes skip it.
     let _ = use_hook({

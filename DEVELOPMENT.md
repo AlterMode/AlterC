@@ -51,6 +51,16 @@ The microphone is captured in-process with `cpal` and `AVCaptureDevice` authoriz
 
 Screenshots remain off by default: both `privacy.share_screenshots` and the active provider's `vision` must be true, and `include_screenshot=true` must be requested. `backend_skill_backend` only asks for a screenshot for an explicit region check and only when both flags are true. See [`docs/GUI_BACKEND.md`](docs/GUI_BACKEND.md) for the contract and known limits.
 
+## Planner budget, context and routing (2.1)
+
+`crates/core/src/budget.rs` owns the planner budget and repair limits. Defaults are 14 base steps, 4-step extensions up to 4 automatic extensions, hard cap 40, 90 s soft / 60 s extension / 600 s hard time, token cap off, no-progress pause after 2 unchanged state cards, repairs 5 total and 2 per `ErrorClass`, and `auto_continue=false`. `agent.rs` emits `AgentEvent::Usage` (persisted as `USAGE ...` log lines) and `AgentEvent::Paused`; the host UI wires the notice to `RunControl::request_continue`, and the planner waits without polling the provider until Continue or cancel. Non-interactive callers with no `RunControl` stop cleanly on a soft limit. Do not remove the hard caps when adding tools.
+
+`observe` returns a delta/state card after the first observation of an app/window unless `full=true`; unchanged refs are intentionally omitted and the card says so. Do not assume an old ref survives a new snapshot. `compact_turns_for_context` keeps assistant tool calls paired with their tool results, keeps the newest UI observation readable, caps one result at 6,000 characters, and caps total tool-result text at 36,000 characters. `repair_hint` classifies errors and returns class-specific fallback guidance; stale snapshots must re-observe, never replay the old plan. `crates/gui/src/macos.rs` retries AXError -25200/`CannotComplete` presses with pointer delivery before Return/Space.
+
+Deterministic, callback-free intent rules live in `apps/alterc-desktop/src/router.rs` (`rule_workflow_id` / `route_rules`). They are the primary T1 path for parameterless settings/appearance paraphrases in EN/FA/AR/ZH and need no model. The optional Blink static router loads only when installed and logs `ROUTER_ROUTE source=...`. Native Reminders parsing is in `crates/core/src/reminder.rs`; EventKit creation and its fake-store tests are in `apps/alterc-desktop/src/reminders.rs`. Reminder prompts never call the planner.
+
+The local judge scaffold (`crates/core/src/judge.rs`) is `NoJudge` only in 2.1.0; `JudgeConfig` defaults to `Off`. See [`docs/JUDGE_BENCHMARK.md`](docs/JUDGE_BENCHMARK.md) before adding any model, runtime or download. Do not add judge weights to the bundle.
+
 ## Sessions, skills and Chess calibration
 
 `docs/SESSIONS_AND_SKILLS.md` describes `TaskSession`, watcher conditions, the JSON skill schema (`Draft`/`Verified`/`Disabled`), Teach mode, verify-before-store, and the hands-free Chess loop. A few practical notes:
@@ -58,7 +68,8 @@ Screenshots remain off by default: both `privacy.share_screenshots` and the acti
 - History files from 1.0.3 load unchanged; missing fields default and old sessions upgrade to `TaskSession` views. `privacy.save_history=false` prevents writes.
 - Skills live in `~/Library/Application Support/AlterC/skills/*.json`; demos in `traces/`; AppMap caches in `appmaps/`; calibrated profiles in `profiles/`. Secure fields are never recorded as text and demo traces are redacted before saving.
 - Hands-free sessions are opt-in: Settings → Voice → **Hands-free sessions**. The microphone opens only in `Listening`; while `Waiting` it is closed and no planner model is called. The transcript is parsed locally for moves like `e2 to e4`, `e2 به e4`, `pawn e2 e4`; an unsupported phrase returns a clarification request instead of acting.
-- Chess geometry is not guessed. Until you calibrate the board, the Chess profile has `regions.board: null` and hands-free Chess reports that calibration is required. Calibrate once with the measured normalized window-relative board rect:
+- Typed Chess routing is independent of `voice.hands_free`. A concrete move runs the calibrated `chess-play` `BoardMove` once with no microphone and no planner call; a play request without a move answers with the calibrated skill state or the calibration command. If Chess exposes AX piece labels (`white pawn, e2`), the source square and side to move are checked before dragging; absent labels keep the calibrated geometry path. Hands-free voice remains opt-in.
+- Chess geometry is not guessed. Until you calibrate the board, the Chess profile has `regions.board: null` and Chess reports that calibration is required. Calibrate once with the measured normalized window-relative board rect:
 
 ```bash
 "dist/AlterC.app/Contents/MacOS/AlterC" --calibrate-chess 0.12 0.14 0.76 0.76
@@ -74,12 +85,13 @@ Settings → Permissions shows the executable path, bundle id, version, whether 
 - Screen Recording: `CGPreflightScreenCaptureAccess` plus a one-frame `CGDisplayCreateImage` capture.
 - Microphone: `AVCaptureDevice.authorizationStatus` plus a 300 ms capture probe on explicit Refresh/Test or right after granting; background polling never opens the microphone.
 - Input Monitoring: `CGPreflightListenEventAccess` and `CGRequestListenEventAccess` for Teach mode.
+- Reminders: `EKEventStore.authorizationStatusForEntityType(Reminder)` in-process (full access or write-only counts as writable; not-determined requests access once from a blocked task; denied/restricted show a clear **Open Permissions** notice). The Info.plist carries `NSRemindersFullAccessUsageDescription`, `NSRemindersUsageDescription` and `NSAppleEventsUsageDescription`; the AppleScript fallback passes title and minutes via argv, never string interpolation, and is skipped when permission is denied.
 
 Buttons open deep links (`x-apple.systempreferences:...Privacy_Accessibility`, etc.) with a fallback to the Privacy & Security root if macOS rejects a pane URL, and **Reset & Re-grant** runs `tccutil reset` only for the app's own bundle id before relaunching. Status and probes refresh on a 900 ms timer and whenever the app becomes active; do not rely on pane titles across macOS 27+.
 
 ## UI auditor
 
-The visual auditor launches AlterC against isolated temporary HOME/data fixtures, captures onboarding and the nine Settings sections (including Skills) in EN/FA/AR/ZH and light/dark, scans each PNG with `ui-scan`, and checks margins, clipping, sidebar alignment and RTL/LTR geometry:
+The visual auditor launches AlterC against isolated temporary HOME/data fixtures, captures onboarding and the nine Settings sections (including Skills and the Reminders row in Permissions) in EN/FA/AR/ZH and light/dark, scans each PNG with `ui-scan`, and checks margins, clipping, sidebar alignment and RTL/LTR geometry. Run `--mode full` after any UI change and keep the report under `docs/design/audits/`; the gate is 0 errors and 0 warnings:
 
 ```bash
 cargo build -p alterc-desktop
@@ -106,8 +118,8 @@ Public builds are not notarized with an Apple Developer ID yet. 1.0.3+ release b
 
 | Path | Contents |
 |---|---|
-| `apps/alterc-desktop/` | Freya 0.5.4 app: `main.rs`, `session_runtime.rs`, `audio.rs`, `teach.rs`, `sidecars.rs`, `settings.rs`, `agent.rs`, `voice_models.rs`, `config_store.rs`, `native.rs`, `palette.rs`, `icons.rs`, assets and scripts; `alterc-mcp.rs` stdio server |
-| `crates/core/` | Config/onboarding, policy/outcomes, session/watch models, skill schema/runtime/compiler, Chess profile/move parser, AppMap/menu parser, pattern matcher, recipes, workflow runner, learned compiler, TinyASR/TTS manifests |
+| `apps/alterc-desktop/` | Freya 0.5.4 app: `main.rs`, `session_runtime.rs`, `reminders.rs` (EventKit), `audio.rs`, `teach.rs`, `sidecars.rs`, `settings.rs`, `agent.rs`, `router.rs`, `voice_models.rs`, `config_store.rs`, `native.rs`, `palette.rs`, `icons.rs`, assets and scripts; `alterc-mcp.rs` stdio server |
+| `crates/core/` | Config/onboarding, policy/outcomes, session/watch models (including Paused), budget/repair manager, reminder parser, judge scaffold, skill schema/runtime/compiler, Chess profile/move parser, AppMap/menu parser, pattern matcher, recipes, workflow runner, learned compiler, TinyASR/TTS manifests |
 | `crates/gui/` | Observation/action contract, `MockDesktop`, macOS adapter (`macos.rs` + in-process AX menu helpers), examples and smoke script support |
 | `crates/llm/` | Streaming/non-streaming OpenAI-compatible and Anthropic clients, tool calling, images, Ollama listing, usage metrics |
 | `scripts/` | Legacy local-eyes sidecars (`ui-*`), `install.sh` for `ALTERC_LEGACY_UI=1`, `gui-smoke.sh`, TTS-only `voice_worker.py` |

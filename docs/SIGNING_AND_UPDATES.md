@@ -124,3 +124,17 @@ items remain valid because the designated requirement is unchanged; the
 microphone and AX/menu actions now run in the app process rather than through
 helper binaries. The release bundle requires macOS 14 Sonoma or newer and
 contains no sidecars or model weights.
+
+
+## 2.1.0 release
+
+AlterC 2.1.0 keeps the same stable self-signed `AlterC Release Signing`
+identity, bundle id (`xyz.altermode.alterc`), designated requirement, macOS 14
+minimum and data locations as 2.0.0. Existing grants and Keychain items remain
+valid. The app bundle adds Reminders usage strings
+(`NSRemindersFullAccessUsageDescription`, `NSRemindersUsageDescription`) and
+`NSAppleEventsUsageDescription` to Info.plist; macOS shows a new Reminders TCC
+row the first time a reminder is requested. If it was denied, use Settings →
+Permissions → Reminders → Open Settings or Reset Reminders, which resets only
+AlterC's own bundle id. No model weights, judge runtime or helper binaries are
+added to the bundle.

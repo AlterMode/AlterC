@@ -161,6 +161,12 @@ pub struct TokenUsage {
     pub completion_tokens: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub total_tokens: Option<u64>,
+    /// Provider-reported reasoning/thinking tokens when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_tokens: Option<u64>,
+    /// Provider-reported cached prompt tokens when present.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cached_tokens: Option<u64>,
 }
 
 impl TokenUsage {
@@ -182,6 +188,12 @@ impl TokenUsage {
         if other.total_tokens.is_some() {
             self.total_tokens = other.total_tokens;
         }
+        if other.reasoning_tokens.is_some() {
+            self.reasoning_tokens = other.reasoning_tokens;
+        }
+        if other.cached_tokens.is_some() {
+            self.cached_tokens = other.cached_tokens;
+        }
     }
 }
 
@@ -200,10 +212,23 @@ pub struct ModelReply {
 
 fn usage_from_object(obj: &Value) -> TokenUsage {
     let num = |key: &str| obj.get(key).and_then(Value::as_u64);
+    let reasoning = obj
+        .pointer("/completion_tokens_details/reasoning_tokens")
+        .and_then(Value::as_u64)
+        .or_else(|| num("reasoning_tokens"))
+        .or_else(|| num("reasoning_output_tokens"));
+    let cached = obj
+        .pointer("/prompt_tokens_details/cached_tokens")
+        .and_then(Value::as_u64)
+        .or_else(|| num("cached_tokens"))
+        .or_else(|| num("cache_read_input_tokens"))
+        .or_else(|| num("cache_creation_input_tokens"));
     TokenUsage {
         prompt_tokens: num("input_tokens").or_else(|| num("prompt_tokens")),
         completion_tokens: num("output_tokens").or_else(|| num("completion_tokens")),
         total_tokens: num("total_tokens"),
+        reasoning_tokens: reasoning,
+        cached_tokens: cached,
     }
 }
 
@@ -216,7 +241,9 @@ pub fn parse_openai_usage(value: &Value) -> Option<TokenUsage> {
     let usage = usage_from_object(obj);
     (usage.prompt_tokens.is_some()
         || usage.completion_tokens.is_some()
-        || usage.total_tokens.is_some())
+        || usage.total_tokens.is_some()
+        || usage.reasoning_tokens.is_some()
+        || usage.cached_tokens.is_some())
     .then_some(usage)
 }
 
@@ -229,7 +256,9 @@ pub fn parse_anthropic_usage(value: &Value) -> Option<TokenUsage> {
     let usage = usage_from_object(obj);
     (usage.prompt_tokens.is_some()
         || usage.completion_tokens.is_some()
-        || usage.total_tokens.is_some())
+        || usage.total_tokens.is_some()
+        || usage.reasoning_tokens.is_some()
+        || usage.cached_tokens.is_some())
     .then_some(usage)
 }
 
@@ -246,6 +275,8 @@ fn merge_usage(slot: &mut Option<TokenUsage>, incoming: Option<TokenUsage>) {
     if incoming.prompt_tokens.is_none()
         && incoming.completion_tokens.is_none()
         && incoming.total_tokens.is_none()
+        && incoming.reasoning_tokens.is_none()
+        && incoming.cached_tokens.is_none()
     {
         return;
     }
@@ -316,6 +347,8 @@ pub struct Request<'a> {
     pub turns: &'a [Turn],
     pub tools: &'a [ToolSpec],
     pub session_id: &'a str,
+    /// Optional planner transport tuning; default preserves historical payloads.
+    pub tuning: alterc_core::ProviderTuning,
 }
 
 pub fn endpoint(protocol: Protocol, base_url: &str) -> Result<String, String> {
@@ -349,6 +382,22 @@ pub fn endpoint(protocol: Protocol, base_url: &str) -> Result<String, String> {
 }
 
 pub fn openai_payload(model: &str, system: &str, turns: &[Turn], tools: &[ToolSpec]) -> Value {
+    openai_payload_with(
+        model,
+        system,
+        turns,
+        tools,
+        &alterc_core::ProviderTuning::default(),
+    )
+}
+
+pub fn openai_payload_with(
+    model: &str,
+    system: &str,
+    turns: &[Turn],
+    tools: &[ToolSpec],
+    tuning: &alterc_core::ProviderTuning,
+) -> Value {
     let mut messages = vec![json!({"role": "system", "content": system})];
     for turn in turns {
         match turn {
@@ -423,7 +472,57 @@ pub fn openai_payload(model: &str, system: &str, turns: &[Turn], tools: &[ToolSp
         body["tools"] = Value::Array(tool_values);
         body["tool_choice"] = Value::String("auto".to_owned());
     }
+    apply_provider_tuning(&mut body, tuning);
     body
+}
+
+fn apply_provider_tuning(body: &mut Value, tuning: &alterc_core::ProviderTuning) {
+    let Some(obj) = body.as_object_mut() else {
+        return;
+    };
+    if let Some(max_completion) = tuning.max_completion_tokens {
+        obj.insert("max_completion_tokens".to_owned(), json!(max_completion));
+    } else if let Some(max_tokens) = tuning.max_tokens {
+        obj.insert("max_tokens".to_owned(), json!(max_tokens));
+    }
+    if let Some(effort) = tuning
+        .reasoning_effort
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        obj.insert("reasoning_effort".to_owned(), json!(effort));
+    }
+    if let Some(temp) = tuning.temperature {
+        obj.insert("temperature".to_owned(), json!(temp));
+    }
+    if tuning.disable_thinking {
+        // Ollama-compatible OpenAI endpoints accept `think: false`.
+        obj.insert("think".to_owned(), Value::Bool(false));
+    }
+    if let Some(extra) = tuning.extra_body.as_ref().and_then(Value::as_object) {
+        // Structural/protected fields cannot be overridden by vendor extras;
+        // every other vendor field is merged.
+        const PROTECTED: &[&str] = &[
+            "model",
+            "messages",
+            "tools",
+            "tool_choice",
+            "stream",
+            "stream_options",
+            "max_tokens",
+            "max_completion_tokens",
+            "reasoning_effort",
+            "temperature",
+            "think",
+            "system",
+        ];
+        for (key, value) in extra {
+            if !PROTECTED.contains(&key.as_str()) {
+                obj.insert(key.clone(), value.clone());
+            }
+        }
+    }
 }
 
 fn push_anthropic_message(messages: &mut Vec<Value>, role: &str, blocks: Vec<Value>) {
@@ -448,6 +547,27 @@ pub fn anthropic_payload(
     turns: &[Turn],
     tools: &[ToolSpec],
     max_tokens: u32,
+) -> Value {
+    anthropic_payload_with(
+        model,
+        system,
+        turns,
+        tools,
+        max_tokens,
+        &alterc_core::ProviderTuning::default(),
+        false,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn anthropic_payload_with(
+    model: &str,
+    system: &str,
+    turns: &[Turn],
+    tools: &[ToolSpec],
+    default_max_tokens: u32,
+    tuning: &alterc_core::ProviderTuning,
+    prompt_caching: bool,
 ) -> Value {
     let mut messages: Vec<Value> = Vec::new();
     for turn in turns {
@@ -511,14 +631,24 @@ pub fn anthropic_payload(
         }
     }
 
+    let max_tokens = tuning.max_tokens.unwrap_or(default_max_tokens);
+    let system_value = if prompt_caching {
+        json!([{
+            "type": "text",
+            "text": system,
+            "cache_control": {"type": "ephemeral"}
+        }])
+    } else {
+        json!(system)
+    };
     let mut body = json!({
         "model": model,
         "max_tokens": max_tokens,
-        "system": system,
+        "system": system_value,
         "messages": messages
     });
     if !tools.is_empty() {
-        let tool_values: Vec<Value> = tools
+        let mut tool_values: Vec<Value> = tools
             .iter()
             .map(|tool| {
                 json!({
@@ -528,7 +658,35 @@ pub fn anthropic_payload(
                 })
             })
             .collect();
+        if prompt_caching && let Some(last) = tool_values.last_mut() {
+            last["cache_control"] = json!({"type": "ephemeral"});
+        }
         body["tools"] = Value::Array(tool_values);
+    }
+    if let Some(temp) = tuning.temperature {
+        body["temperature"] = json!(temp);
+    }
+    if tuning.disable_thinking {
+        body["thinking"] = json!({"type": "disabled"});
+    }
+    if let Some(extra) = tuning.extra_body.as_ref().and_then(Value::as_object) {
+        if let Some(obj) = body.as_object_mut() {
+            const PROTECTED: &[&str] = &[
+                "model",
+                "system",
+                "messages",
+                "tools",
+                "max_tokens",
+                "stream",
+                "temperature",
+                "thinking",
+            ];
+            for (key, value) in extra {
+                if !PROTECTED.contains(&key.as_str()) {
+                    obj.insert(key.clone(), value.clone());
+                }
+            }
+        }
     }
     body
 }
@@ -674,7 +832,7 @@ fn request_parts(
                 );
             }
             (
-                openai_payload(req.model, req.system, req.turns, req.tools),
+                openai_payload_with(req.model, req.system, req.turns, req.tools, &req.tuning),
                 headers,
             )
         }
@@ -690,7 +848,15 @@ fn request_parts(
                 HeaderValue::from_static("2023-06-01"),
             );
             (
-                anthropic_payload(req.model, req.system, req.turns, req.tools, 2048),
+                anthropic_payload_with(
+                    req.model,
+                    req.system,
+                    req.turns,
+                    req.tools,
+                    2048,
+                    &req.tuning,
+                    true,
+                ),
                 headers,
             )
         }
@@ -725,6 +891,7 @@ fn validate_request(req: &Request<'_>) -> Result<String, String> {
     if req.model.trim().is_empty() {
         return Err("Model name is empty. Add one in Settings → Models & Providers.".to_owned());
     }
+    req.tuning.validate()?;
     validate_turn_images(req.turns)?;
     endpoint(req.protocol, req.base_url)
 }
@@ -1254,6 +1421,7 @@ pub async fn test_connection(
         turns: &turns,
         tools: &[],
         session_id: "alterc-settings-test",
+        tuning: alterc_core::ProviderTuning::default(),
     })
     .await?;
     if reply.text.trim().is_empty() {
@@ -1302,6 +1470,81 @@ mod tests {
             "https://api.commandcode.ai/provider/v1/messages"
         );
         assert!(endpoint(Protocol::OpenAi, "ftp://bad").is_err());
+    }
+
+    #[test]
+    fn provider_tuning_changes_openai_and_anthropic_payloads_safely() {
+        use alterc_core::ProviderTuning;
+        let turns = vec![Turn::User("hi".to_owned())];
+        let tool = ToolSpec {
+            name: "t".to_owned(),
+            description: "d".to_owned(),
+            parameters: json!({"type":"object","properties":{}}),
+        };
+        let tuning = ProviderTuning {
+            max_tokens: Some(512),
+            max_completion_tokens: Some(640),
+            reasoning_effort: Some("low".to_owned()),
+            disable_thinking: true,
+            temperature: Some(0.25),
+            extra_body: Some(json!({
+                "provider": {"order": ["a"]},
+                "model": "hijack",
+                "messages": [],
+                "think": true
+            })),
+        };
+        tuning.validate().unwrap();
+        let openai = openai_payload_with("m", "sys", &turns, &[tool.clone()], &tuning);
+        assert_eq!(openai["max_completion_tokens"], json!(640));
+        assert!(openai.get("max_tokens").is_none());
+        assert_eq!(openai["reasoning_effort"], json!("low"));
+        assert_eq!(openai["temperature"], json!(0.25));
+        assert_eq!(openai["think"], json!(false));
+        assert_eq!(openai["provider"], json!({"order": ["a"]}));
+        assert_eq!(openai["model"], json!("m"));
+        assert!(openai["messages"].is_array());
+
+        let anthropic = anthropic_payload_with("m", "sys", &turns, &[tool], 2048, &tuning, true);
+        assert_eq!(anthropic["max_tokens"], json!(512));
+        assert_eq!(anthropic["temperature"], json!(0.25));
+        assert_eq!(anthropic["thinking"], json!({"type": "disabled"}));
+        assert_eq!(
+            anthropic["system"][0]["cache_control"]["type"],
+            json!("ephemeral")
+        );
+        assert_eq!(
+            anthropic["tools"][0]["cache_control"]["type"],
+            json!("ephemeral")
+        );
+        assert_eq!(anthropic["provider"], json!({"order": ["a"]}));
+        assert_eq!(anthropic["model"], json!("m"));
+
+        let mut invalid = tuning.clone();
+        invalid.max_tokens = Some(0);
+        assert!(invalid.validate().is_err());
+        invalid = tuning;
+        invalid.temperature = Some(2.5);
+        assert!(invalid.validate().is_err());
+    }
+
+    #[test]
+    fn usage_parses_reasoning_and_cached_token_details() {
+        let openai = json!({"usage":{
+            "prompt_tokens":200,"completion_tokens":40,"total_tokens":240,
+            "completion_tokens_details":{"reasoning_tokens":15},
+            "prompt_tokens_details":{"cached_tokens":120}
+        }});
+        let usage = parse_openai_usage(&openai).unwrap();
+        assert_eq!(usage.reasoning_tokens, Some(15));
+        assert_eq!(usage.cached_tokens, Some(120));
+        let anthropic = json!({"usage":{
+            "input_tokens":200,"output_tokens":40,
+            "cache_read_input_tokens":100,"cache_creation_input_tokens":20
+        }});
+        let usage = parse_anthropic_usage(&anthropic).unwrap();
+        assert_eq!(usage.cached_tokens, Some(100));
+        assert_eq!(usage.total(), Some(240));
     }
 
     #[test]
@@ -1532,6 +1775,7 @@ mod tests {
             turns: &turns,
             tools: &[],
             session_id: "test",
+            tuning: alterc_core::ProviderTuning::default(),
         };
         let mut deltas: Vec<String> = Vec::new();
         let reply = complete_streaming(&req, |delta| deltas.push(delta.to_owned()))
@@ -1629,6 +1873,7 @@ mod tests {
             turns: &turns,
             tools: &[],
             session_id: "test",
+            tuning: alterc_core::ProviderTuning::default(),
         };
         let reply = complete_streaming(&req, |_| {}).await.unwrap();
         server.join().unwrap();
@@ -1692,6 +1937,7 @@ mod tests {
             turns: &turns,
             tools: &[],
             session_id: "test",
+            tuning: alterc_core::ProviderTuning::default(),
         };
         let reply = complete_streaming(&req, |_| {}).await.unwrap();
         server.join().unwrap();
@@ -1830,6 +2076,7 @@ mod tests {
             turns: &turns_bad,
             tools: &[],
             session_id: "test",
+            tuning: alterc_core::ProviderTuning::default(),
         };
         let err = validate_request(&req).unwrap_err();
         assert!(err.contains("image"), "{err}");

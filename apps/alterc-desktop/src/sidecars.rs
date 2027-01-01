@@ -1107,6 +1107,10 @@ pub fn permission_settings_anchor(service: &str) -> (&'static str, &'static str)
             "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
             "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension",
         ),
+        "reminders" => (
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders",
+            "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension",
+        ),
         _ => (
             "x-apple.systempreferences:com.apple.preference.security?Privacy",
             "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension",
@@ -1146,6 +1150,7 @@ pub fn reset_tcc_and_relaunch(service: &str) -> Result<(), String> {
         "screen_recording" | "screen_capture" => "ScreenCapture",
         "microphone" | "mic" => "Microphone",
         "input_monitoring" => "ListenEvent",
+        "reminders" => "Reminders",
         other => return Err(format!("Unknown TCC service `{other}`.")),
     };
     let output = Command::new("/usr/bin/tccutil")
@@ -1249,6 +1254,24 @@ pub fn permission_doctor_with_mic_probe(probe_mic: bool) -> serde_json::Value {
         })
     };
     permissions.insert("input_monitoring".to_owned(), input);
+    let reminders = {
+        let raw = crate::reminders::authorization_raw();
+        let auth = crate::reminders::ReminderAuth::from_raw(raw);
+        serde_json::json!({
+            "service": "reminders",
+            "raw": raw,
+            "probe_ok": auth.can_write(),
+            "detail": match raw {
+                0 => "EventKit Reminders permission not requested yet".to_owned(),
+                1 => "EventKit Reminders status restricted".to_owned(),
+                2 => "EventKit Reminders status denied".to_owned(),
+                3 => "EventKit Reminders full access".to_owned(),
+                4 => "EventKit Reminders write-only access".to_owned(),
+                other => format!("EventKit Reminders status {other}"),
+            },
+        })
+    };
+    permissions.insert("reminders".to_owned(), reminders);
     let raw_screen = ui_permissions().screen_recording;
     let raw_ax = ui_permissions().accessibility;
     let raw_input = {
@@ -1266,6 +1289,7 @@ pub fn permission_doctor_with_mic_probe(probe_mic: bool) -> serde_json::Value {
         "accessibility": raw_ax,
         "microphone": crate::audio::mic_authorization(),
         "input_monitoring": raw_input,
+        "reminders": crate::reminders::authorization_raw(),
         "identity": identity,
         "permissions": permissions,
         "warnings": identity.warnings,
@@ -1327,6 +1351,7 @@ mod tests {
             "screen_recording",
             "microphone",
             "input_monitoring",
+            "reminders",
         ] {
             let (primary, fallback) = permission_settings_anchor(service);
             assert!(primary.contains("x-apple.systempreferences:"));

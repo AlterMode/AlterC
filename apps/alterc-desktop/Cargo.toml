@@ -44,7 +44,8 @@ cpal = "0.18"
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6.5"
 objc2-app-kit = { version = "0.3.2", features = ["NSScreen", "NSEvent", "NSApplication", "NSWindow", "NSView"] }
-objc2-foundation = { version = "0.3.2", features = ["NSArray", "NSGeometry", "NSProcessInfo"] }
+objc2-foundation = { version = "0.3.2", features = ["NSArray", "NSGeometry", "NSProcessInfo", "NSDate", "NSCalendar", "NSError", "NSString", "NSURL", "NSTimeZone"] }
 objc2-av-foundation = { version = "0.3.2", features = ["AVCaptureDevice", "AVMediaFormat", "block2"] }
+objc2-event-kit = { version = "0.3.2", features = ["EKEventStore", "EKReminder", "EKCalendar", "EKCalendarItem", "EKTypes", "EKObject", "block2"] }
 block2 = "0.6"
 dispatch2 = "0.3"

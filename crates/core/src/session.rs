@@ -24,6 +24,7 @@ pub enum SessionState {
     Waiting,
     NeedsInput,
     NeedsConfirmation,
+    Paused,
     Done(OutcomeStatus),
     Failed,
 }
@@ -45,7 +46,7 @@ impl SessionState {
     pub fn can_resume(&self) -> bool {
         matches!(
             self,
-            Self::Waiting | Self::NeedsInput | Self::NeedsConfirmation
+            Self::Waiting | Self::NeedsInput | Self::NeedsConfirmation | Self::Paused
         )
     }
 
@@ -62,6 +63,7 @@ impl SessionState {
             Self::Waiting => "waiting".to_owned(),
             Self::NeedsInput => "needs_input".to_owned(),
             Self::NeedsConfirmation => "needs_confirmation".to_owned(),
+            Self::Paused => "paused".to_owned(),
             Self::Done(status) => format!("done:{status:?}").to_lowercase(),
             Self::Failed => "failed".to_owned(),
         }
@@ -158,11 +160,21 @@ pub fn transition_allowed(from: &SessionState, to: &SessionState) -> bool {
     match from {
         Idle => matches!(to, Listening | Planning | Waiting | NeedsInput),
         Listening => matches!(to, Planning | Waiting | NeedsInput | Idle),
-        Planning => matches!(to, Acting | Waiting | NeedsInput | NeedsConfirmation),
-        Acting => matches!(to, Planning | Waiting | NeedsInput | NeedsConfirmation),
-        Waiting => matches!(to, Listening | Planning | NeedsInput | NeedsConfirmation),
-        NeedsInput => matches!(to, Listening | Planning | Idle),
-        NeedsConfirmation => matches!(to, Planning | Acting | Idle),
+        Planning => matches!(
+            to,
+            Acting | Waiting | NeedsInput | NeedsConfirmation | Paused
+        ),
+        Acting => matches!(
+            to,
+            Planning | Waiting | NeedsInput | NeedsConfirmation | Paused
+        ),
+        Waiting => matches!(
+            to,
+            Listening | Planning | NeedsInput | NeedsConfirmation | Paused
+        ),
+        NeedsInput => matches!(to, Listening | Planning | Idle | Paused),
+        NeedsConfirmation => matches!(to, Planning | Acting | Idle | Paused),
+        Paused => matches!(to, Planning | Listening | NeedsInput | Idle),
         Done(_) | Failed => false,
     }
 }
@@ -601,6 +613,22 @@ mod tests {
         assert_eq!(record.summary, "waiting updated");
         assert!(record.can_resume());
         assert_eq!(file.state_counts().get("waiting"), Some(&1));
+    }
+
+    #[test]
+    fn paused_sessions_pause_resume_and_roundtrip() {
+        let mut session = TaskSession::new("p1", "long task", None, 1);
+        session.transition(SessionState::Planning, 2).unwrap();
+        session.transition(SessionState::Paused, 3).unwrap();
+        assert_eq!(session.state.label(), "paused");
+        assert!(session.state.can_resume());
+        session.resume(SessionState::Planning, 4).unwrap();
+        assert_eq!(session.state, SessionState::Planning);
+        session.transition(SessionState::Paused, 5).unwrap();
+        let restored = HistorySession::from_task(&session, "paused", vec!["paused".to_owned()]);
+        let back = restored.to_task_session(6);
+        assert_eq!(back.state, SessionState::Paused);
+        assert!(back.state.can_resume());
     }
 
     #[test]

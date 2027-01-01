@@ -2181,6 +2181,7 @@ impl Component for OllamaCard {
                                         keys: Vec::new(),
                                         local: true,
                                         vision: false,
+                                        tuning: alterc_core::ProviderTuning::default(),
                                     });
                                 }
                             });
@@ -2271,6 +2272,7 @@ impl Component for OllamaCard {
                                                 keys: Vec::new(),
                                                 local: true,
                                                 vision: false,
+                                                tuning: alterc_core::ProviderTuning::default(),
                                             });
                                         }
                                         cfg.active_provider = "ollama".to_owned();
@@ -4091,6 +4093,22 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
         .get("input_monitoring")
         .and_then(Value::as_bool)
         .unwrap_or(false);
+    let reminders_raw = value.get("reminders").and_then(Value::as_i64).unwrap_or(0);
+    let reminders_label = match reminders_raw {
+        0 => tr(
+            lang,
+            "Not requested yet",
+            "هنوز درخواست نشده",
+            "لم يُطلب بعد",
+            "尚未请求",
+        )
+        .to_owned(),
+        1 => tr(lang, "Restricted", "محدود", "مقيّد", "受限").to_owned(),
+        2 => tr(lang, "Denied", "رد شده", "مرفوض", "已拒绝").to_owned(),
+        3 => tr(lang, "Full access", "دسترسی کامل", "وصول كامل", "完全访问").to_owned(),
+        4 => tr(lang, "Write only", "فقط نوشتن", "كتابة فقط", "仅写入").to_owned(),
+        other => format!("status {other}"),
+    };
     let probe_ok = |service: &str| {
         value
             .pointer(&format!("/permissions/{service}/probe_ok"))
@@ -4334,6 +4352,40 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
             let _ = sidecars::request_input_monitoring();
             let _ = sidecars::open_permission_settings("input_monitoring");
         },
+    );
+    let reminders_button = action_button(
+        tr(
+            lang,
+            "Open Settings",
+            "باز کردن تنظیمات",
+            "فتح الإعدادات",
+            "打开设置",
+        ),
+        false,
+        p,
+        move |_| {
+            let _ = sidecars::open_permission_settings("reminders");
+        },
+    );
+    let mut reminder_reset_hint = hint;
+    let reminder_reset_row = action_row(
+        rtl,
+        8.,
+        vec![action_button(
+            tr(
+                lang,
+                "Reset Reminders",
+                "بازنشانی یادآورها",
+                "إعادة تعيين التذكيرات",
+                "重置提醒事项",
+            ),
+            false,
+            p,
+            move |_| match sidecars::reset_or_regrant("reminders") {
+                Ok(()) => {}
+                Err(err) => reminder_reset_hint.set(Some((false, err))),
+            },
+        )],
     );
     let mut reset_hint = hint;
     let reset_row = action_row(
@@ -4633,17 +4685,30 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
             lang,
             input_button,
         ))
+        .child(permission_row(
+            "Reminders",
+            reminders_label,
+            matches!(reminders_raw, 3 | 4),
+            p,
+            lang,
+            reminders_button,
+        ))
         .child(reset_row)
+        .child(reminder_reset_row)
         .child(
             card(p).spacing(4.).child(
                 label()
                     .text(bidi_ui_text(
                         &format!(
-                            "accessibility: {}\nscreen_recording: {}\nmicrophone: {}\ninput_monitoring: {}",
+                            "accessibility: {}\nscreen_recording: {}\nmicrophone: {}\ninput_monitoring: {}\nreminders: {}",
                             probe_detail("accessibility"),
                             probe_detail("screen_recording"),
                             probe_detail("microphone"),
                             probe_detail("input_monitoring"),
+                            value
+                                .pointer("/permissions/reminders/detail")
+                                .and_then(Value::as_str)
+                                .unwrap_or(""),
                         ),
                         lang,
                     ))

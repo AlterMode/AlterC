@@ -518,3 +518,241 @@ mod tests {
         assert!(profile.validate().is_err());
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChessColor {
+    White,
+    Black,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChessPieceKind {
+    Pawn,
+    Knight,
+    Bishop,
+    Rook,
+    Queen,
+    King,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ChessPiece {
+    pub color: ChessColor,
+    pub kind: ChessPieceKind,
+    pub square: Square,
+}
+
+/// Parse AX labels such as `black pawn, e5` / `white knight, c6`.
+pub fn parse_ax_piece_label(label: &str) -> Option<ChessPiece> {
+    let lower = label.to_lowercase();
+    let color = if lower.contains("white") || lower.contains("سفید") {
+        ChessColor::White
+    } else if lower.contains("black") || lower.contains("سیاه") {
+        ChessColor::Black
+    } else {
+        return None;
+    };
+    let kind = if lower.contains("pawn") || lower.contains("پیاده") {
+        ChessPieceKind::Pawn
+    } else if lower.contains("knight")
+        || lower.contains("اسب")
+        || lower.contains("نايت")
+        || lower.contains("نایت")
+    {
+        ChessPieceKind::Knight
+    } else if lower.contains("bishop") || lower.contains("فیل") {
+        ChessPieceKind::Bishop
+    } else if lower.contains("rook") || lower.contains("قلعه") || lower.contains("رخ") {
+        ChessPieceKind::Rook
+    } else if lower.contains("queen") || lower.contains("وزیر") {
+        ChessPieceKind::Queen
+    } else if lower.contains("king") || lower.contains("شاه") {
+        ChessPieceKind::King
+    } else {
+        return None;
+    };
+    // Last square-looking token anywhere in the label.
+    let square = label
+        .split(|ch: char| !ch.is_ascii_alphanumeric())
+        .rev()
+        .find_map(Square::parse)?;
+    Some(ChessPiece {
+        color,
+        kind,
+        square,
+    })
+}
+
+/// Validate a move against AX-observed pieces (when available): the source
+/// square must contain a piece of the side to move. If AX does not expose
+/// pieces at all, the check is inconclusive and returns Ok so the calibrated
+/// profile drag path can still run. Ambiguity/wrong color asks for clarification.
+pub fn validate_move_with_ax_pieces(
+    pieces: &[ChessPiece],
+    chess_move: ChessMove,
+    user_is_white: bool,
+) -> Result<(), String> {
+    if pieces.is_empty() {
+        return Ok(());
+    }
+    let expected = if user_is_white {
+        ChessColor::White
+    } else {
+        ChessColor::Black
+    };
+    let Some(source) = pieces.iter().find(|piece| piece.square == chess_move.from) else {
+        return Err(format!(
+            "The source square {} has no piece in the AX board view; ask the user to repeat the move (board may be stale or still animating).",
+            chess_move.from.label()
+        ));
+    };
+    if source.color != expected {
+        return Err(format!(
+            "{} is a {} piece but it is {}'s turn; ask the user to choose one of their own pieces.",
+            chess_move.from.label(),
+            if source.color == ChessColor::White {
+                "white"
+            } else {
+                "black"
+            },
+            if user_is_white { "white" } else { "black" }
+        ));
+    }
+    Ok(())
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ChessPrompt {
+    NotChess,
+    /// Mentions chess/play-chess intent without a concrete move; deterministic
+    /// skill routing should answer/calibrate without calling the planner.
+    SkillWithoutMove,
+    /// A concrete move in the prompt (e.g. "e2 to e4").
+    Move(ChessMove),
+}
+
+/// Classify typed/voice chess prompts independently of voice.hands_free.
+/// Opening the Chess app alone remains T0 (`open Chess`), which already has a
+/// verifier and never invokes the planner.
+pub fn classify_chess_prompt(input: &str) -> ChessPrompt {
+    let lower = input.to_lowercase();
+    let mentions = lower.contains("chess")
+        || lower.contains("شطرنج")
+        || lower.contains("国际象棋")
+        || lower.contains("象棋");
+    if !mentions {
+        return ChessPrompt::NotChess;
+    }
+    if let Ok(chess_move) = parse_spoken_move(input) {
+        return ChessPrompt::Move(chess_move);
+    }
+    // A move may be embedded in a chess instruction ("شطرنج بازی کن e2 به e4").
+    let remainder = [
+        "chess",
+        "شطرنج",
+        "بازی",
+        "کن",
+        "کنیم",
+        "کنم",
+        "بکن",
+        "play",
+        "start",
+        "with",
+        "me",
+        "please",
+        "لطفا",
+        "لطفاً",
+    ]
+    .iter()
+    .fold(lower.clone(), |acc, word| acc.replace(word, " "));
+    if let Ok(chess_move) = parse_spoken_move(&remainder) {
+        return ChessPrompt::Move(chess_move);
+    }
+    let play_intent = [
+        "play",
+        "start",
+        "بازی",
+        "شروع",
+        "بیا",
+        "بریم",
+        "باز کن",
+        "بازکن",
+        "العب",
+        "ابدأ",
+        "بدأ",
+        "لعب",
+        "开始",
+        "下棋",
+        "玩",
+    ]
+    .iter()
+    .any(|word| lower.contains(word));
+    if play_intent {
+        ChessPrompt::SkillWithoutMove
+    } else {
+        ChessPrompt::NotChess
+    }
+}
+
+#[cfg(test)]
+mod ax_parser_tests {
+    use super::*;
+
+    #[test]
+    fn parses_ax_piece_labels_and_validates_source_and_turn() {
+        let pieces = vec![
+            parse_ax_piece_label("white pawn, e2").unwrap(),
+            parse_ax_piece_label("black pawn, e5").unwrap(),
+            parse_ax_piece_label("black knight, c6").unwrap(),
+        ];
+        assert_eq!(pieces[0].square, Square::parse("e2").unwrap());
+        assert_eq!(pieces[0].color, ChessColor::White);
+        assert_eq!(pieces[2].kind, ChessPieceKind::Knight);
+        let mv = parse_spoken_move("e2 to e4").unwrap();
+        assert!(validate_move_with_ax_pieces(&pieces, mv, true).is_ok());
+        let wrong_turn = parse_spoken_move("e5 to e4").unwrap();
+        assert!(validate_move_with_ax_pieces(&pieces, wrong_turn, true).is_err());
+        let empty_source = parse_spoken_move("d2 to d4").unwrap();
+        assert!(validate_move_with_ax_pieces(&pieces, empty_source, true).is_err());
+        // No pieces exposed: inconclusive, geometry path allowed.
+        assert!(validate_move_with_ax_pieces(&[], mv, true).is_ok());
+        assert!(parse_ax_piece_label("Save button").is_none());
+    }
+
+    #[test]
+    fn classifies_chess_prompts_without_hands_free_config() {
+        assert_eq!(
+            classify_chess_prompt("بیا شطرنج بازی کنیم"),
+            ChessPrompt::SkillWithoutMove
+        );
+        assert_eq!(
+            classify_chess_prompt("play chess with me"),
+            ChessPrompt::SkillWithoutMove
+        );
+        match classify_chess_prompt("شطرنج بازی کن e2 به e4") {
+            ChessPrompt::Move(mv) => assert_eq!(mv.compact(), "e2e4"),
+            other => panic!("expected move, got {other:?}"),
+        }
+        assert_eq!(classify_chess_prompt("open Chess"), ChessPrompt::NotChess);
+        assert_eq!(classify_chess_prompt("open notes"), ChessPrompt::NotChess);
+        assert_eq!(
+            classify_chess_prompt("باز کن شطرنج"),
+            ChessPrompt::SkillWithoutMove
+        );
+        assert_eq!(
+            classify_chess_prompt("العب شطرنج معي"),
+            ChessPrompt::SkillWithoutMove
+        );
+        assert_eq!(
+            classify_chess_prompt("开始下棋"),
+            ChessPrompt::NotChess,
+            "Chinese without chess mention stays outside the Chess skill"
+        );
+        assert_eq!(
+            classify_chess_prompt("开始国际象棋"),
+            ChessPrompt::SkillWithoutMove
+        );
+    }
+}

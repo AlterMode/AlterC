@@ -176,6 +176,60 @@ impl ProviderKey {
     }
 }
 
+/// Optional planner transport tuning. Every field defaults to the historical
+/// request shape so existing providers keep working unchanged.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProviderTuning {
+    /// Generic max output tokens; OpenAI-compatible providers receive
+    /// `max_tokens`, Anthropic uses it for `max_tokens` (fallback 2048).
+    pub max_tokens: Option<u32>,
+    /// OpenAI-compatible `max_completion_tokens` (takes precedence when set).
+    pub max_completion_tokens: Option<u32>,
+    /// OpenAI `reasoning_effort` / compatible providers.
+    pub reasoning_effort: Option<String>,
+    /// Ask the provider to disable thinking when supported (Anthropic
+    /// `thinking.type=disabled`, Ollama `think=false`).
+    pub disable_thinking: bool,
+    pub temperature: Option<f32>,
+    /// Vendor-specific top-level JSON fields merged into the request body
+    /// (structural fields such as model/messages/tools are protected).
+    pub extra_body: Option<serde_json::Value>,
+}
+
+impl ProviderTuning {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.max_tokens == Some(0) || self.max_completion_tokens == Some(0) {
+            return Err("max_tokens/max_completion_tokens must be greater than zero".to_owned());
+        }
+        if let Some(temp) = self.temperature
+            && (!temp.is_finite() || !(0.0..=2.0).contains(&temp))
+        {
+            return Err("temperature must be between 0 and 2".to_owned());
+        }
+        if let Some(effort) = &self.reasoning_effort {
+            let lower = effort.trim().to_ascii_lowercase();
+            if !lower.is_empty()
+                && !matches!(
+                    lower.as_str(),
+                    "minimal" | "low" | "medium" | "high" | "none"
+                )
+            {
+                return Err(
+                    "reasoning_effort must be minimal, low, medium, high, none or empty".to_owned(),
+                );
+            }
+        }
+        if let Some(extra) = &self.extra_body
+            && !extra.is_null()
+            && !extra.is_object()
+        {
+            return Err("extra_body must be a JSON object".to_owned());
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ProviderConfig {
     pub id: String,
@@ -192,6 +246,10 @@ pub struct ProviderConfig {
     /// default; screenshots also require `privacy.share_screenshots`.
     #[serde(default)]
     pub vision: bool,
+    /// Transport tuning (max tokens, reasoning effort, thinking, temperature,
+    /// vendor fields). Defaults preserve the historical payload.
+    #[serde(default)]
+    pub tuning: ProviderTuning,
 }
 
 /// Voice settings after 1.0.0. Speech recognition is TinyASR-only; the old
@@ -400,6 +458,13 @@ pub struct AppConfig {
     pub ollama_enabled: bool,
     pub hotkey: crate::HotkeyConfig,
     pub onboarding: OnboardingConfig,
+    /// Adaptive planner step/time/token budget and repair limits.
+    #[serde(default)]
+    pub planner_budget: crate::budget::BudgetConfig,
+    /// Optional local decision judge (off by default; no model is bundled in
+    /// 2.1.0; only the abstaining NoJudge scaffold exists until benchmark).
+    #[serde(default)]
+    pub judge: crate::judge::JudgeConfig,
 }
 
 impl Default for AppConfig {
@@ -418,6 +483,8 @@ impl Default for AppConfig {
             ollama_enabled: false,
             hotkey: crate::HotkeyConfig::default(),
             onboarding: OnboardingConfig::default(),
+            planner_budget: crate::budget::BudgetConfig::default(),
+            judge: crate::judge::JudgeConfig::default(),
         }
     }
 }
@@ -433,6 +500,7 @@ pub fn default_providers() -> Vec<ProviderConfig> {
             keys: vec![],
             local: false,
             vision: false,
+            tuning: ProviderTuning::default(),
         },
         ProviderConfig {
             id: "openrouter".to_owned(),
@@ -443,6 +511,7 @@ pub fn default_providers() -> Vec<ProviderConfig> {
             keys: vec![],
             local: false,
             vision: false,
+            tuning: ProviderTuning::default(),
         },
         ProviderConfig {
             id: "opencode".to_owned(),
@@ -453,6 +522,7 @@ pub fn default_providers() -> Vec<ProviderConfig> {
             keys: vec![],
             local: false,
             vision: false,
+            tuning: ProviderTuning::default(),
         },
         ProviderConfig {
             id: "commandcode".to_owned(),
@@ -463,6 +533,7 @@ pub fn default_providers() -> Vec<ProviderConfig> {
             keys: vec![],
             local: false,
             vision: false,
+            tuning: ProviderTuning::default(),
         },
         ProviderConfig {
             id: "anthropic".to_owned(),
@@ -473,6 +544,7 @@ pub fn default_providers() -> Vec<ProviderConfig> {
             keys: vec![],
             local: false,
             vision: false,
+            tuning: ProviderTuning::default(),
         },
         ProviderConfig {
             id: "ollama".to_owned(),
@@ -483,6 +555,7 @@ pub fn default_providers() -> Vec<ProviderConfig> {
             keys: vec![],
             local: true,
             vision: false,
+            tuning: ProviderTuning::default(),
         },
         ProviderConfig {
             id: "custom".to_owned(),
@@ -493,6 +566,7 @@ pub fn default_providers() -> Vec<ProviderConfig> {
             keys: vec![],
             local: false,
             vision: false,
+            tuning: ProviderTuning::default(),
         },
     ]
 }

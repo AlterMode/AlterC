@@ -49,6 +49,20 @@ pub fn run_t0(prompt: &str) -> i32 {
             );
             2
         }
+        LocalRoute::Reminder { request } => {
+            println!(
+                "{}",
+                serde_json::json!({"status":"native_reminder","title":request.title,"due_in_minutes":request.due_in_minutes})
+            );
+            2
+        }
+        LocalRoute::NeedsClarification { message } => {
+            println!(
+                "{}",
+                serde_json::json!({"status":"needs_clarification","message":message})
+            );
+            2
+        }
         LocalRoute::None => {
             println!("{}", serde_json::json!({"status":"no_local_match"}));
             2
@@ -525,6 +539,7 @@ async fn mock_t2_row() -> Result<BenchT2Row, String> {
         turns: &turns,
         tools: &tools,
         session_id: "alterc-bench-t2-mock",
+        tuning: alterc_core::ProviderTuning::default(),
     };
     let reply = complete_streaming(&req, |_| {}).await?;
     let _ = server.join();
@@ -634,6 +649,7 @@ async fn real_t2_row() -> BenchT2Row {
         turns: &turns,
         tools: &tools,
         session_id: "alterc-bench-t2-real",
+        tuning: alterc_core::ProviderTuning::default(),
     };
     match complete_streaming(&req, |_| {}).await {
         Ok(reply) => {
@@ -1030,6 +1046,7 @@ async fn bench_learn_replay_report(prompt: &str) -> Result<String, String> {
             keys: Vec::new(),
             local: target.provider.local,
             vision: target.provider.vision,
+            tuning: alterc_core::ProviderTuning::default(),
         },
         api_key,
     );

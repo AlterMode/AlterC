@@ -141,6 +141,12 @@ cat > "$BUNDLE/Contents/Info.plist" <<PLIST
   <true/>
   <key>NSMicrophoneUsageDescription</key>
   <string>AlterC records your voice so spoken commands can be transcribed into the composer.</string>
+  <key>NSRemindersFullAccessUsageDescription</key>
+  <string>AlterC creates reminders you ask for (for example “remind me in 15 minutes to call Ali”) in your Reminders lists.</string>
+  <key>NSRemindersUsageDescription</key>
+  <string>AlterC creates reminders you ask for in your Reminders lists.</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>AlterC uses System Events or Reminders automation only for commands you request, such as switching appearance or creating a reminder when the primary API is unavailable.</string>
   <key>NSHumanReadableCopyright</key>
   <string>© 2026 Morteza Bahmani (@mortezabahmani), AlterMode. Licensed under AGPL-3.0-or-later.</string>
   <key>NSPrincipalClass</key>

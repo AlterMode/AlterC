@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Instant;
 
 use alterc_core::{T0Match, WorkflowRegistry, normalize_text};
 use futures_util::StreamExt;
@@ -519,17 +518,243 @@ fn cosine(a: &[f32], b: &[f32]) -> f32 {
     }
 }
 
-/// Lazy route: returns None unless the optional model is installed and valid.
+fn has_any(haystack: &str, needles: &[&str]) -> bool {
+    needles.iter().any(|needle| {
+        let norm = normalize_text(needle).to_lowercase();
+        !norm.is_empty() && haystack.contains(&norm)
+    })
+}
+
+/// Deterministic multilingual intent rules for the small, safe set of
+/// parameterless system-settings workflows. These run without any model or
+/// download and are the primary T1 path; Blink similarity remains the
+/// fallback for paraphrases the rules do not cover.
+pub fn rule_workflow_id(input: &str) -> Option<&'static str> {
+    let q = normalize_text(input).to_lowercase();
+    if q.is_empty() {
+        return None;
+    }
+    let dark = [
+        "dark mode",
+        "dark appearance",
+        "dark theme",
+        "night mode",
+        "night theme",
+        "حالت شب",
+        "حالت تیره",
+        "حالت تاریک",
+        "دارک مود",
+        "الوضع الداكن",
+        "الوضع الليلي",
+        "الوضع المظلم",
+        "深色模式",
+        "深色外观",
+        "暗色模式",
+        "夜间模式",
+    ];
+    let appearance_context = [
+        "appearance",
+        "theme",
+        "mode",
+        "ظاهر",
+        "حالت",
+        "المظهر",
+        "الوضع",
+        "模式",
+        "外观",
+        "主题",
+    ];
+    if has_any(&q, &dark)
+        || (has_any(&q, &["深色", "暗色", "夜间", "مظلم", "داكن"])
+            && has_any(&q, &appearance_context))
+    {
+        return Some("set-appearance-dark");
+    }
+    let light = [
+        "light mode",
+        "light appearance",
+        "light theme",
+        "day mode",
+        "حالت روشن",
+        "حالت روز",
+        "الوضع الفاتح",
+        "الوضع النهاري",
+        "浅色模式",
+        "浅色外观",
+        "日间模式",
+    ];
+    if has_any(&q, &light)
+        || (has_any(&q, &["浅色", "亮色", "日间", "فاتح", "نهاري"])
+            && has_any(&q, &appearance_context))
+    {
+        return Some("set-appearance-light");
+    }
+    let open_intent = [
+        "open",
+        "show",
+        "where",
+        "find",
+        "change",
+        "switch",
+        "panel",
+        "controls",
+        "settings",
+        "preferences",
+        "page",
+        "باز",
+        "نشان",
+        "کجا",
+        "تغییر",
+        "پنل",
+        "تنظیمات",
+        "افتح",
+        "فتح",
+        "أظهر",
+        "أين",
+        "غيّر",
+        "إعدادات",
+        "打开",
+        "显示",
+        "哪里",
+        "更改",
+        "设置",
+        "页面",
+    ];
+    if !has_any(&q, &open_intent) {
+        return None;
+    }
+    let panes: &[(&str, &[&str])] = &[
+        (
+            "open-privacy-settings",
+            &[
+                "privacy",
+                "private controls",
+                "حریم خصوصی",
+                "الخصوصية",
+                "الخصوصیه",
+                "隐私",
+            ],
+        ),
+        (
+            "open-keyboard-settings",
+            &["keyboard", "کیبورد", "صفحه کلید", "لوحة المفاتيح", "键盘"],
+        ),
+        (
+            "open-network-settings",
+            &[
+                "wifi",
+                "wi-fi",
+                "wireless",
+                "network",
+                "وای فای",
+                "شبکه",
+                "الشبكة",
+                "واي فاي",
+                "网络",
+                "无线",
+            ],
+        ),
+        (
+            "open-sound-settings",
+            &[
+                "sound",
+                "audio",
+                "output volume",
+                "صدا",
+                "بلندی صدا",
+                "الصوت",
+                "声音",
+                "音量",
+            ],
+        ),
+        (
+            "open-accessibility-settings",
+            &[
+                "accessibility",
+                "دسترسی پذیری",
+                "إمكانية الوصول",
+                "辅助功能",
+            ],
+        ),
+        (
+            "open-microphone-settings",
+            &["microphone", "میکروفون", "الميكروفون", "麦克风"],
+        ),
+        (
+            "open-display-settings",
+            &["display", "monitor", "نمایشگر", "الشاشة", "显示器", "屏幕"],
+        ),
+        (
+            "open-appearance-settings",
+            &["appearance", "theme", "ظاهر", "المظهر", "外观", "主题"],
+        ),
+    ];
+    for (workflow_id, needles) in panes {
+        if has_any(&q, needles) {
+            return Some(workflow_id);
+        }
+    }
+    None
+}
+
+/// Rules-first T1 matching against an explicit registry; no model needed.
+pub fn route_rules(input: &str, registry: &WorkflowRegistry) -> T1Match {
+    let Some(workflow_id) = rule_workflow_id(input) else {
+        return T1Match::None;
+    };
+    match registry
+        .find(workflow_id)
+        .filter(|workflow| workflow.enabled)
+    {
+        Some(workflow) if workflow.validate().is_ok() => T1Match::One {
+            workflow_id: workflow.id.clone(),
+            score: 1.0,
+        },
+        _ => T1Match::None,
+    }
+}
+
+fn log_route(source: &str, result: &T1Match) {
+    match result {
+        T1Match::One { workflow_id, score } => {
+            eprintln!("ROUTER_ROUTE source={source} workflow={workflow_id} score={score:.3}");
+        }
+        T1Match::Ambiguous { candidates } => {
+            eprintln!("ROUTER_ROUTE source={source} ambiguous={candidates:?}");
+        }
+        T1Match::None => {
+            eprintln!("ROUTER_ROUTE source={source} outcome=none");
+        }
+    }
+}
+
+/// Lazy routes-first T1 route: deterministic rules always run, then the
+/// optional installed model (never downloaded here) is used as fallback.
 pub fn route(input: &str, registry: &WorkflowRegistry) -> T1Match {
+    let by_rule = route_rules(input, registry);
+    if !matches!(by_rule, T1Match::None) {
+        log_route("rule", &by_rule);
+        return by_rule;
+    }
+    if !is_installed() {
+        log_route("none", &T1Match::None);
+        return T1Match::None;
+    }
     let model = match load_cached() {
         Ok(Some(model)) => model,
-        Ok(None) => return T1Match::None,
+        Ok(None) => {
+            log_route("none", &T1Match::None);
+            return T1Match::None;
+        }
         Err(err) => {
-            eprintln!("optional router unavailable: {err}");
+            eprintln!("optional router unavailable, using planner fallback: {err}");
+            log_route("none", &T1Match::None);
             return T1Match::None;
         }
     };
-    route_with_model(&model, input, registry)
+    let result = route_with_model(&model, input, registry);
+    log_route("blink", &result);
+    result
 }
 
 pub fn route_with_model(model: &StaticModel, input: &str, registry: &WorkflowRegistry) -> T1Match {
@@ -587,7 +812,7 @@ pub fn route_with_model(model: &StaticModel, input: &str, registry: &WorkflowReg
 }
 
 /// Registry-level helper used by the orchestrator. Keeps T0 exact matching
-/// first; T1 only runs when no exact/legacy rule fired.
+/// first; rules run without any model, and Blink is an optional fallback.
 pub fn t1_route(input: &str) -> T1Match {
     let (registry, _) = orchestrator::load_registry();
     route(input, &registry)
@@ -596,6 +821,7 @@ pub fn t1_route(input: &str) -> T1Match {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Instant;
 
     #[test]
     fn cosine_is_bounded_and_handles_shape_mismatch() {
@@ -606,11 +832,68 @@ mod tests {
     }
 
     #[test]
-    fn no_router_model_means_no_t1_route() {
-        // On a clean build machine this is None; if the developer installed it,
-        // the call still must never panic or assert a fake match.
+    fn deterministic_rules_cover_multilingual_paraphrases_without_a_model() {
         let registry = WorkflowRegistry::builtin();
-        let _ = route("switch macOS to night theme", &registry);
+        let cases: &[(&str, Option<&str>)] = &[
+            (
+                "please open the appearance panel",
+                Some("open-appearance-settings"),
+            ),
+            (
+                "show me where the privacy controls live",
+                Some("open-privacy-settings"),
+            ),
+            (
+                "تنظیمات ظاهر را برایم باز کن",
+                Some("open-appearance-settings"),
+            ),
+            ("می‌خواهم حالت شب را روشن کنم", Some("set-appearance-dark")),
+            ("حالت روز را فعال کن", Some("set-appearance-light")),
+            (
+                "افتح إعدادات الخصوصية من فضلك",
+                Some("open-privacy-settings"),
+            ),
+            (
+                "قم بتبديل المظهر إلى الوضع الداكن",
+                Some("set-appearance-dark"),
+            ),
+            ("请帮我把外观切换到浅色", Some("set-appearance-light")),
+            ("打开键盘设置页面", Some("open-keyboard-settings")),
+            ("open sound preferences", Some("open-sound-settings")),
+            ("where do i change my wifi", Some("open-network-settings")),
+            ("turn on dark appearance", Some("set-appearance-dark")),
+            ("switch macOS to night theme", Some("set-appearance-dark")),
+            ("open display settings", Some("open-display-settings")),
+            (
+                "write an email to my manager about the quarterly report",
+                None,
+            ),
+            ("find a good italian restaurant near me", None),
+            ("خرید شیر و نان از سوپرمارکت", None),
+            ("لخّص لي هذا المقال الطويل", None),
+            ("帮我写一段 Python 代码", None),
+        ];
+        for (input, expected) in cases {
+            let got = route_rules(input, &registry);
+            let got_id = match &got {
+                T1Match::One { workflow_id, .. } => Some(workflow_id.as_str()),
+                _ => None,
+            };
+            assert_eq!(got_id, *expected, "rule route for {input:?}");
+        }
+    }
+
+    #[test]
+    fn no_router_model_means_no_t1_route_locally_but_rules_still_work() {
+        // Rules are local and model-free; without an installed model only the
+        // rule corpus matches, never unrelated text.
+        let registry = WorkflowRegistry::builtin();
+        let ruled = route("switch macOS to night theme", &registry);
+        assert!(
+            matches!(ruled, T1Match::One { workflow_id, .. } if workflow_id == "set-appearance-dark")
+        );
+        let fallback = route("summarize the quarterly report", &registry);
+        assert_eq!(fallback, T1Match::None);
     }
 
     #[test]

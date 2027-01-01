@@ -6,15 +6,18 @@
 //! that touches the OS lives outside this crate so it stays testable everywhere.
 
 pub mod appmap;
+pub mod budget;
 pub mod chess;
 pub mod config;
 pub mod direction;
 pub mod hotkey;
 pub mod intent;
+pub mod judge;
 pub mod learned;
 pub mod pattern;
 pub mod policy;
 pub mod recipe;
+pub mod reminder;
 pub mod runner;
 pub mod session;
 pub mod skill;
@@ -24,10 +27,13 @@ pub mod tts;
 pub mod watch;
 pub mod workflow;
 
+pub use budget::{
+    BudgetConfig, BudgetManager, BudgetVerdict, ErrorClass, PauseReason, UsageTotals,
+};
 pub use config::{
     AppConfig, McpConfig, MiniConfig, MiniCorner, MiniPosition, OnboardingConfig, PlannerTarget,
-    PrivacyConfig, Protocol, ProviderConfig, ProviderKey, ThemeMode, UiLanguage, VoiceConfig,
-    default_providers, migrate_legacy_config, should_attach_screenshot,
+    PrivacyConfig, Protocol, ProviderConfig, ProviderKey, ProviderTuning, ThemeMode, UiLanguage,
+    VoiceConfig, default_providers, migrate_legacy_config, should_attach_screenshot,
 };
 pub use direction::{TextDirection, detect_direction, estimate_lines, summarize};
 pub use hotkey::{HotkeyConfig, MOD_ALT, MOD_CMD, MOD_CTRL, MOD_SHIFT, key_label};

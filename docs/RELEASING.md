@@ -1,4 +1,4 @@
-# Release checklist (first public release v1.0.0; current release v2.0.0)
+# Release checklist (first public release v1.0.0; current release v2.1.0)
 
 This file documents the 1.0.0 first-release setup and remains the release
 checklist. Current patch releases use their own notes file
@@ -18,7 +18,7 @@ cargo deny check advisories bans licenses sources
 cargo audit
 ```
 
-The workspace version and crate lock must both read the release version (2.0.0 for the current release):
+The workspace version and crate lock must both read the release version (2.1.0 for the current release):
 
 ```bash
 grep '^version' Cargo.toml
@@ -105,7 +105,13 @@ The bench is isolated with `ALTERC_DATA_DIR` and writes a temp report. On
 release bundle verified 253/253 (243 Docs Pack + 8 Settings panes + 2
 appearance toggles), 0 failed, 0 skipped in 482,655 ms (`bench/docs-pack-bench.md`).
 The bundle smoke test `apps/alterc-desktop/scripts/menu_settings_smoke.sh`
-passed on the v1.0.0 bundle (mark menu -> Settings window).
+passed on the v1.0.0 bundle (mark menu -> Settings window). For 2.1.0 the full
+UI audit is saved at `docs/design/audits/2027-01-01-ui-ux-v2.1.md` (85 screens,
+0 errors, 0 warnings);
+the release bundle must still pass `check_release_hygiene.sh`, the UI audit and
+the `gui-v2-native` compile check. See `docs/RELEASE-v2.1.0.md` for the test
+counts and deferred items (real TCC Reminders/Chess checks and the unrun local
+judge benchmark).
 
 TinyASR baseline and release-bundle checks are recorded in
 `bench/tinyasr-bench.md`. Tests never download real models in CI; the mock

@@ -16,6 +16,10 @@ mod sidecars;
 #[allow(dead_code)]
 mod audio;
 
+#[path = "../reminders.rs"]
+#[allow(dead_code)]
+mod reminders;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, BufRead, Write};

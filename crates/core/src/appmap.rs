@@ -273,6 +273,11 @@ fn walk_menu(
         .as_deref()
         .map(str::trim)
         .filter(|title| !title.is_empty());
+    // The Apple/system menu is global noise for app tasks; drop its subtree.
+    if path.is_empty() && !is_root && title.is_some_and(|title| title.eq_ignore_ascii_case("Apple"))
+    {
+        return;
+    }
     let is_item = role.eq_ignore_ascii_case("AXMenuItem") || node.shortcut_char.is_some();
     if is_item {
         if let Some(title) = title {
@@ -342,6 +347,16 @@ impl AppMap {
         let limit = limit.clamp(1, MAX_QUERY_LIMIT);
         let mut scored: Vec<(u8, usize, &MenuAction)> = Vec::new();
         for (index, action) in self.menus.iter().enumerate() {
+            if action
+                .menu_path
+                .first()
+                .is_some_and(|top| top.eq_ignore_ascii_case("Apple"))
+            {
+                continue;
+            }
+            if needle.is_empty() && !action.enabled {
+                continue;
+            }
             let title = action.title.to_lowercase();
             let path_text = action
                 .menu_path
@@ -354,12 +369,14 @@ impl AppMap {
                 0
             } else if title == needle {
                 0
-            } else if title.contains(&needle) {
+            } else if title.starts_with(&needle) {
                 1
-            } else if path_text.contains(&needle) {
+            } else if title.contains(&needle) {
                 2
-            } else if shortcut.contains(&needle) {
+            } else if path_text.contains(&needle) {
                 3
+            } else if shortcut.contains(&needle) {
+                4
             } else {
                 continue;
             };
@@ -542,5 +559,51 @@ mod tests {
         assert_eq!(map.menus.len(), 1);
         assert_eq!(map.url_schemes, vec!["chess"]);
         assert_eq!(map.profile_id.as_deref(), Some("chess"));
+    }
+}
+
+#[cfg(test)]
+mod apple_noise_tests {
+    use super::*;
+
+    #[test]
+    fn apple_menu_subtree_is_ignored_and_empty_query_returns_no_matches_when_empty() {
+        let root = RawMenuNode {
+            role: Some("AXMenuBar".to_owned()),
+            children: vec![
+                RawMenuNode {
+                    role: Some("AXMenuBarItem".to_owned()),
+                    title: Some("Apple".to_owned()),
+                    children: vec![RawMenuNode {
+                        role: Some("AXMenuItem".to_owned()),
+                        title: Some("About This Mac".to_owned()),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                RawMenuNode {
+                    role: Some("AXMenuBarItem".to_owned()),
+                    title: Some("File".to_owned()),
+                    children: vec![RawMenuNode {
+                        role: Some("AXMenuItem".to_owned()),
+                        title: Some("Save".to_owned()),
+                        shortcut_char: Some("s".to_owned()),
+                        shortcut_modifiers: Some("0".to_owned()),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let actions = mine_menu_actions(&root);
+        assert_eq!(actions.len(), 1);
+        assert_eq!(actions[0].title, "Save");
+        let mut map = AppMap::new("com.example.App", "App", AppSource::default());
+        map.replace_mined(actions, vec![]);
+        assert!(map.query_actions("does-not-exist", 12).is_empty());
+        let hit = map.query_actions("save", 12);
+        assert_eq!(hit.len(), 1);
+        assert_eq!(hit[0].shortcut.as_deref(), Some("cmd+s"));
     }
 }

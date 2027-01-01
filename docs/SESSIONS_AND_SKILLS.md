@@ -8,7 +8,10 @@ can be tested without TCC, a microphone or a network provider.
 
 `crates/core/src/session.rs` defines `TaskSession`, `SessionState`
 (`Idle`, `Listening`, `Planning`, `Acting`, `Waiting`, `NeedsInput`,
-`NeedsConfirmation`, `Done(OutcomeStatus)`, `Failed`) and `SessionTurn`.
+`NeedsConfirmation`, `Paused`, `Done(OutcomeStatus)`, `Failed`) and
+`SessionTurn`. `Paused` can resume to `Planning`, `Listening`, `NeedsInput` or
+`Idle`, and `can_resume()` includes it so a paused planner task stays
+resumable in the same process without pretending it is terminal.
 `transition_allowed` encodes the legal edges; in particular
 `Waiting -> Acting` is rejected so a watcher trigger must go through
 `Listening` or `Planning`. `Waiting` and `NeedsInput` are the only states
@@ -115,11 +118,21 @@ normalized window-relative board rect:
 ```
 
 The command validates the rect, writes `profiles/com.apple.Chess.json` in the
-app data directory (or `ALTERC_DATA_DIR`), and prints the saved path. Setting
-`voice.hands_free=true` in Settings → Voice (off by default) enables the
-hands-free path. A prompt containing Chess/شطرنج plus open/play/start launches
-`com.apple.Chess` via the in-process backend, checks microphone authorization
-through `AVCaptureDevice.requestAccess`, and runs `chess-play`:
+app data directory (or `ALTERC_DATA_DIR`), and prints the saved path. Chess
+intent is classified before the planner in all builds (`classify_chess_prompt`),
+independently of `voice.hands_free`:
+
+- A prompt with a concrete move (`e2 to e4`, `e2 به e4`, `شطرنج بازی کن e2 به
+  e4`) launches Chess and runs one calibrated `BoardMove` with no microphone and
+  no planner call. If Chess exposes AX piece labels (`white pawn, e2`), the
+  source square and side to move are validated first; no labels leaves the
+  calibrated geometry path unchanged. Missing calibration returns a clear
+  `--calibrate-chess` message rather than sending the move to the planner.
+- A play request without a move opens the calibrated skill message (or the
+  calibration instruction) when hands-free is off. When `voice.hands_free=true`
+  in Settings → Voice (off by default), it starts the hands-free session: it
+  launches `com.apple.Chess` via the in-process backend, checks microphone
+  authorization through `AVCaptureDevice.requestAccess`, and runs `chess-play`:
 
 1. `listen` (max 8 s) is the only state that opens the microphone. The
    transcript is parsed locally by `parse_spoken_move`:
@@ -153,3 +166,23 @@ watcher timeout fallback.
 - Real-game Chess calibration and hands-free smoke on the user's Chess app were
   not performed in this build environment; the profile intentionally requires
   explicit calibration.
+
+
+## Native Reminders
+
+Reminder prompts are parsed locally in `crates/core/src/reminder.rs`
+(`parse_reminder_request`) and routed before T0/T1/T2. Supported requests carry
+an explicit create word, a title marker or colon, and a relative time in
+minutes/hours (Persian, Arabic and Chinese digits accepted). Missing time uses
+the 15-minute default; absolute dates like “tomorrow” or ambiguous clock times
+return a clarification instead of guessing; titles are capped at 180 characters.
+
+`apps/alterc-desktop/src/reminders.rs` defines the `ReminderStore` trait and
+`execute_reminder_request`: not-determined asks once, full access and
+write-only create, denied/restricted return actionable errors with the
+**Open Permissions** action. `MacReminderStore` uses EventKit in-process
+(`EKEventStore`, default list, `EKReminder` due-date components in the local
+timezone). Only when EventKit fails for a non-permission reason does it fall
+back to `osascript` with the title and minutes passed through `argv` (never
+string interpolation). Tests use `FakeStore`; real TCC rows are not touched by
+tests. Settings → Permissions shows the raw EventKit status and reset action.

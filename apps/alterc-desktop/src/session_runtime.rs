@@ -8,7 +8,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use alterc_core::chess::{AppProfile, move_drag_rects, parse_spoken_move};
+use alterc_core::chess::{
+    AppProfile, ChessMove, move_drag_rects, parse_ax_piece_label, parse_spoken_move,
+    validate_move_with_ax_pieces,
+};
 use alterc_core::policy::{Evidence, OutcomeStatus, TaskOutcome, Tier};
 use alterc_core::session::{SessionState, SessionTurn, TaskSession};
 use alterc_core::skill::{
@@ -514,11 +517,24 @@ impl SkillBackend for BackendSkillBackend {
                     .as_ref()
                     .and_then(|w| w.title.as_deref())
                     .unwrap_or("");
-                if !profile.user_turn(title) && !profile.opponent_turn(title) {
+                let user_turn = profile.user_turn(title);
+                if !user_turn && !profile.opponent_turn(title) {
                     return Ok(SkillPerform::Fallback(
                         "Chess window title does not match the calibrated user/opponent turn profile"
                             .to_owned(),
                     ));
+                }
+                // Use AX-observed piece labels as a deterministic safety check
+                // when Chess exposes them (e.g. "black pawn, e5"). If labels
+                // are absent, calibrated geometry remains the fallback.
+                let ax_pieces: Vec<_> = obs
+                    .elements
+                    .iter()
+                    .filter_map(|element| element.label.as_deref().and_then(parse_ax_piece_label))
+                    .collect();
+                if let Err(reason) = validate_move_with_ax_pieces(&ax_pieces, chess_move, user_turn)
+                {
+                    return Ok(SkillPerform::Fallback(reason));
                 }
                 self.execute_plan(ActionPlan::new(
                     obs.snapshot,
@@ -556,6 +572,33 @@ fn screenshot_hash(png: &[u8]) -> String {
         hash = hash.wrapping_mul(0x100000001b3);
     }
     format!("{hash:016x}")
+}
+
+/// Deterministic one-shot typed move for the Chess skill: no voice loop, no
+/// planner call. The calibrated profile and optional AX piece validation are
+/// enforced by `BackendSkillBackend`.
+pub fn execute_chess_move_once(
+    backend: Arc<dyn DesktopBackend>,
+    movement: ChessMove,
+    profile_override: Option<AppProfile>,
+    allow_screenshots: bool,
+) -> Result<String, String> {
+    let mut backend = BackendSkillBackend::new(backend, "Chess");
+    backend.allow_screenshots = allow_screenshots;
+    backend.profile_override = profile_override;
+    let mut params = BTreeMap::new();
+    params.insert("move".to_owned(), movement.compact());
+    let action = SkillAction::BoardMove {
+        profile_id: "chess".to_owned(),
+        move_param: "move".to_owned(),
+    };
+    match backend.perform(&action, &params)? {
+        SkillPerform::Done => Ok(format!(
+            "Played move {} on Chess via the calibrated skill (no planner calls).",
+            movement.compact()
+        )),
+        SkillPerform::Fallback(reason) => Err(reason),
+    }
 }
 
 /// Input/output seam for the hands-free session loop. Tests supply a fake

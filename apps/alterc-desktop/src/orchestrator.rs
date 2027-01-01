@@ -26,6 +26,14 @@ pub enum LocalRoute {
     NeedsConfirmation {
         candidates: Vec<String>,
     },
+    /// Deterministic local Reminders creation (no planner/GUI loop).
+    Reminder {
+        request: alterc_core::reminder::ReminderRequest,
+    },
+    /// A local intent parser needs a clarification before doing anything.
+    NeedsClarification {
+        message: String,
+    },
     None,
 }
 
@@ -283,6 +291,15 @@ pub fn route_local(input: &str, provider_ready: bool) -> LocalRoute {
     if trimmed.is_empty() {
         return LocalRoute::None;
     }
+    match alterc_core::reminder::parse_reminder_request(trimmed) {
+        alterc_core::reminder::ReminderParse::Ready(request) => {
+            return LocalRoute::Reminder { request };
+        }
+        alterc_core::reminder::ReminderParse::Clarify(message) => {
+            return LocalRoute::NeedsClarification { message };
+        }
+        alterc_core::reminder::ReminderParse::NotReminder => {}
+    }
     if let Some(workflow) = match_open_app(trimmed) {
         if workflow.validate().is_ok() {
             return LocalRoute::Workflow {
@@ -345,11 +362,9 @@ pub fn route_local(input: &str, provider_ready: bool) -> LocalRoute {
         | Command::Mode { .. } => return LocalRoute::Legacy(parsed),
         Command::Unknown(_) => {}
     }
-    // T1: optional static router, loaded lazily only after explicit Install.
-    // No model (or a broken model) means None and the prompt falls through.
-    if !crate::router::is_installed() {
-        return LocalRoute::None;
-    }
+    // T1: deterministic rules always run without a model; the optional Blink
+    // static router is loaded lazily only after explicit Install and serves as
+    // fallback for uncovered paraphrases. No model means None (planner).
     use crate::router::T1Match;
     match crate::router::t1_route(trimmed) {
         T1Match::One { workflow_id, .. } => {
@@ -744,5 +759,29 @@ mod tests {
         .unwrap();
         assert_eq!(wf.steps[0].uses, "native.set_appearance");
         assert!(wf.policy.snapshot);
+    }
+    #[test]
+    fn reminder_prompts_route_native_without_planner_and_ambiguous_time_clarifies() {
+        let route = route_local("یه ریمایندر برای ۱۵ دقیقه برام ایجاد کن", true);
+        match route {
+            LocalRoute::Reminder { request } => {
+                assert_eq!(request.due_in_minutes, 15);
+            }
+            other => panic!("expected native reminder, got {other:?}"),
+        }
+        let route = route_local("remind me in 20 minutes to call Ali", true);
+        match route {
+            LocalRoute::Reminder { request } => {
+                assert_eq!(request.due_in_minutes, 20);
+                assert!(request.title.contains("call ali"));
+            }
+            other => panic!("expected native reminder, got {other:?}"),
+        }
+        match route_local("remind me tomorrow to call Ali", true) {
+            LocalRoute::NeedsClarification { message } => {
+                assert!(message.contains("relative time"));
+            }
+            other => panic!("expected clarification, got {other:?}"),
+        }
     }
 }

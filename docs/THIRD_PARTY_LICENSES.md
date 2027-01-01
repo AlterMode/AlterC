@@ -3,7 +3,7 @@
 Generated from `cargo metadata --locked` by `apps/alterc-desktop/scripts/collect_third_party_licenses.py`.
 This inventory covers every registry dependency; it is not a legal opinion and does not replace reading the license texts.
 
-- License text bundle: `docs/third-party-license-texts.tar.gz` (198018 bytes, 1136 files from 600 of 600 crates). Paths inside are `licenses/<crate>-<version>/<original name>`.
+- License text bundle: `docs/third-party-license-texts.tar.gz` (198466 bytes, 1148 files from 603 of 603 crates). Paths inside are `licenses/<crate>-<version>/<original name>`.
 - Crates whose published tarball contains no license file: 0 (listed in `docs/THIRD_PARTY_LICENSE_GAPS.md`). The archive includes upstream license texts from `apps/alterc-desktop/licenses-upstream/<owner>__<repo>/` for the rest; provenance is in its README.
 - Release scan on 2027-01-01 with `cargo-deny 0.22.3`, `cargo-audit` and `deny.toml`: advisories, bans, licenses and sources all pass after zbus 5.19.3 update (six allowed unmaintained-crate warnings remain: number_prefix, paste, ttf-parser, zbus_names, zvariant, zvariant_derive).
 
@@ -322,16 +322,19 @@ This inventory covers every registry dependency; it is not a legal opinion and d
 | `objc2-core-image` | 0.2.2 | MIT | https://github.com/madsmtm/objc2 |
 | `objc2-core-image` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-core-location` | 0.2.2 | MIT | https://github.com/madsmtm/objc2 |
+| `objc2-core-location` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-core-media` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-core-services` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-core-text` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-core-video` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-encode` | 4.1.0 | MIT | https://github.com/madsmtm/objc2 |
+| `objc2-event-kit` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-foundation` | 0.2.2 | MIT | https://github.com/madsmtm/objc2 |
 | `objc2-foundation` | 0.3.2 | MIT | https://github.com/madsmtm/objc2 |
 | `objc2-image-io` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-io-surface` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-link-presentation` | 0.2.2 | MIT | https://github.com/madsmtm/objc2 |
+| `objc2-map-kit` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-media-toolbox` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-metal` | 0.2.2 | MIT | https://github.com/madsmtm/objc2 |
 | `objc2-metal` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
@@ -610,4 +613,4 @@ This inventory covers every registry dependency; it is not a legal opinion and d
 | `zvariant_derive` | 5.15.1 | MIT | https://github.com/z-galaxy/zbus/ |
 | `zvariant_utils` | 4.2.1 | MIT | https://github.com/z-galaxy/zbus/ |
 
-Total crates: 600. Crates with bundled license text: 600. Crates without bundled license text: 0.
+Total crates: 603. Crates with bundled license text: 603. Crates without bundled license text: 0.

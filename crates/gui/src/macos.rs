@@ -403,6 +403,22 @@ fn map_error(error: ComputerError) -> GuiError {
     }
 }
 
+/// AX press failures that are worth retrying with pointer delivery instead of
+/// stopping the whole plan. Permission/app errors are not retryable here.
+fn pointer_fallback_allowed(error: &GuiError) -> bool {
+    match error {
+        GuiError::Backend(message) => {
+            let lower = message.to_ascii_lowercase();
+            lower.contains("-25200")
+                || lower.contains("axerror")
+                || lower.contains("axpress")
+                || lower.contains("app did not respond")
+                || lower.contains("action failed")
+        }
+        _ => false,
+    }
+}
+
 fn is_secure_element(element: &computer_use::Element) -> bool {
     let platform = element.platform_role.to_ascii_lowercase();
     let display = element.role.to_ascii_lowercase();
@@ -672,7 +688,7 @@ fn execute_step(
     match &step.action {
         Action::Press => {
             let index = target_index(step)?;
-            computer
+            let first = computer
                 .click(
                     app,
                     ClickTarget::Element(index),
@@ -681,8 +697,47 @@ fn execute_step(
                         ..ClickOptions::default()
                     },
                 )
-                .map_err(map_error)?;
-            Ok(MacStepStatus::Done)
+                .map_err(map_error);
+            match first {
+                Ok(_) => Ok(MacStepStatus::Done),
+                Err(first_error) if pointer_fallback_allowed(&first_error) => {
+                    // AXError -25200 / CannotComplete (mapped to "the app did
+                    // not respond") means AXPress failed despite the element
+                    // advertising it. Fall back to real pointer delivery on
+                    // the fresh element center, then keyboard activation.
+                    let mut errors = vec![first_error.to_string()];
+                    let attempts = [
+                        (ClickMethod::Background, 1u32),
+                        (ClickMethod::Global, 1),
+                        (ClickMethod::Background, 2),
+                    ];
+                    for (method, count) in attempts {
+                        match computer.click(
+                            app,
+                            ClickTarget::Element(index),
+                            ClickOptions {
+                                method,
+                                count,
+                                ..ClickOptions::default()
+                            },
+                        ) {
+                            Ok(_) => return Ok(MacStepStatus::Done),
+                            Err(err) => errors.push(map_error(err).to_string()),
+                        }
+                    }
+                    for key in ["Return", "Space"] {
+                        match computer.press_key(app, key) {
+                            Ok(()) => return Ok(MacStepStatus::Done),
+                            Err(err) => errors.push(map_error(err).to_string()),
+                        }
+                    }
+                    Err(GuiError::Backend(format!(
+                        "AX press failed and pointer/keyboard fallbacks failed: {}",
+                        errors.join("; ")
+                    )))
+                }
+                Err(err) => Err(err),
+            }
         }
         Action::SetValue(value) => {
             let index = target_index(step)?;
@@ -985,6 +1040,21 @@ mod tests {
         assert!(!options.allow_private_skylight);
         assert!(!options.launch_if_needed);
         assert_eq!(options.poll_interval_ms, 100);
+    }
+
+    #[test]
+    fn ax_press_25200_is_eligible_for_pointer_fallback() {
+        assert!(pointer_fallback_allowed(&GuiError::Backend(
+            "AXError -25200: AXPress failed".to_owned()
+        )));
+        assert!(pointer_fallback_allowed(&GuiError::Backend(
+            "action failed: AXPress: the app did not respond".to_owned()
+        )));
+        assert!(!pointer_fallback_allowed(&GuiError::Backend(
+            "element 3 not in snapshot".to_owned()
+        )));
+        assert!(!pointer_fallback_allowed(&GuiError::PermissionDenied));
+        assert!(!pointer_fallback_allowed(&GuiError::Disabled));
     }
 
     #[test]
