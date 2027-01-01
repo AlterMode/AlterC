@@ -3,7 +3,7 @@
 """Generate Casks/alterc.rb for the public AlterMode/homebrew-alterc tap.
 
 Usage:
-  update_homebrew_cask.py --version 1.0.3 --checksums dist/SHA256SUMS-1.0.3.txt --output Casks/alterc.rb
+  update_homebrew_cask.py --version 2.0.0 --checksums dist/SHA256SUMS-2.0.0.txt --output Casks/alterc.rb
 
 Only the public DMG URL and its SHA-256 are written; no secrets or tokens.
 """

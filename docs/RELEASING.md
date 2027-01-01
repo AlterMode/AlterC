@@ -1,4 +1,4 @@
-# Release checklist (first public release v1.0.0; current patch v1.0.3)
+# Release checklist (first public release v1.0.0; current release v2.0.0)
 
 This file documents the 1.0.0 first-release setup and remains the release
 checklist. Current patch releases use their own notes file
@@ -18,7 +18,7 @@ cargo deny check advisories bans licenses sources
 cargo audit
 ```
 
-The workspace version and crate lock must both read the release version (1.0.3 for the current patch):
+The workspace version and crate lock must both read the release version (2.0.0 for the current release):
 
 ```bash
 grep '^version' Cargo.toml
@@ -121,7 +121,7 @@ They target the standard arm64 `macos-15` runner label and assert
 shared and intermittent: failed runs in the Actions history before
 2026-12-31 were primarily jobs that sat queued for the 15-minute hosted-runner
 acquisition limit (the job status shows `cancelled`/`Not acquired by Runner`),
-not test failures. Recent v1.0.3 runs acquired runners in a few minutes; the
+not test failures. Recent v2.0.0/v1.0.3 runs acquired runners in a few minutes; the
 release workflow completed in 5m30s of job time plus queue wait. For a stuck
 queue, wait for the 15-minute expiry or cancel, then use **Run workflow** with
 `runner_label` set to `macos-15`, `macos-26`, or `xcode-27` (all standard arm64

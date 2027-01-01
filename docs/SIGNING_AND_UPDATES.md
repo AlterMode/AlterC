@@ -114,3 +114,13 @@ service shows raw status plus an in-process probe; **Reset & Re-grant** runs
 explicit Refresh/Grant, not in background polling. The dev bundle
 (`dist/AlterC Dev.app`, id `xyz.altermode.alterc.dev`, local signing) is
 separate from release so testing does not duplicate or reset release TCC rows.
+
+## 2.0.0 release
+
+AlterC 2.0.0 continues signing with the same stable self-signed
+`AlterC Release Signing` identity and keeps the same data locations and
+bundle id (`xyz.altermode.alterc`). Existing 1.0.3 TCC grants and Keychain
+items remain valid because the designated requirement is unchanged; the
+microphone and AX/menu actions now run in the app process rather than through
+helper binaries. The release bundle requires macOS 14 Sonoma or newer and
+contains no sidecars or model weights.
