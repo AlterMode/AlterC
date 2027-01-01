@@ -35,8 +35,8 @@ Ventura or newer.
 
 ```ruby
 cask "alterc" do
-  version "1.0.3"
-  sha256 "6d0584fd0647674e1cd1f52457bd6385a4590f24e4a36fd9b8ce2be7db4006bd"
+  version "2.0.0"
+  sha256 "ddedcb65573c018634f261c8c3c10e79848c6218b2e3129d8ddda6cd192ae18e"
   url "https://github.com/AlterMode/alterc/releases/download/v#{version}/AlterC-#{version}-macos-arm64.dmg"
   ...
 end
@@ -72,7 +72,7 @@ and does not compete with AlterC's macOS CI/release runners.
 
 ## Signing / Gatekeeper
 
-AlterC 1.0.3+ releases are signed with the stable self-signed
+AlterC 2.0.0 releases are signed with the stable self-signed
 `AlterC Release Signing` identity (see `docs/SIGNING_AND_UPDATES.md`) and are
 not yet notarized with an Apple Developer ID. Homebrew downloads the DMG
 directly, so browser quarantine is normally absent; if macOS still blocks the
@@ -89,5 +89,5 @@ brew livecheck --cask altermode/alterc/alterc
 brew info --cask altermode/alterc/alterc
 ```
 
-On 2026-12-31 with Homebrew 7.0.25: audit clean, `brew fetch` verified the
-1.0.3 DMG SHA-256, and livecheck reported `alterc: 1.0.3 ==> 1.0.3`.
+On 2027-01-01 with Homebrew 7.0.25: audit clean, `brew fetch` verified the
+2.0.0 DMG SHA-256, and livecheck reported `alterc: 2.0.0 ==> 2.0.0`.
