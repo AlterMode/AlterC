@@ -252,39 +252,31 @@ pub fn set_mini_corner(corner: MiniCorner) {
     });
 }
 
-// --- Local history ----------------------------------------------------------
+// --- Local history / sessions -----------------------------------------------
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct HistorySession {
-    pub at_epoch: u64,
-    pub prompt: String,
-    pub summary: String,
-    pub lines: Vec<String>,
-    /// Wall-clock duration of the whole request, when measured.
-    #[serde(default)]
-    pub elapsed_ms: u64,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct HistoryFile {
-    pub sessions: Vec<HistorySession>,
-}
+pub use alterc_core::{HistoryFile, HistorySession};
 
 pub fn load_history() -> HistoryFile {
     fs::read_to_string(history_path())
         .ok()
-        .and_then(|raw| serde_json::from_str::<HistoryFile>(&raw).ok())
+        .map(|raw| alterc_core::session::parse_history(&raw))
         .unwrap_or_default()
 }
 
-fn save_history(file: &HistoryFile) {
+pub fn save_history(file: &HistoryFile) {
     let dir = data_dir();
     let _ = fs::create_dir_all(&dir);
     if let Ok(json) = serde_json::to_string_pretty(file) {
-        let _ = fs::write(history_path(), json);
+        let path = history_path();
+        let tmp = path.with_extension("json.tmp");
+        if fs::write(&tmp, json).is_ok() {
+            let _ = fs::rename(&tmp, &path);
+        }
     }
 }
 
+/// Legacy append path (kept for callers/tests): records a completed task as a
+/// rich history session with migrated defaults. Respects privacy.save_history.
 pub fn append_history(prompt: &str, summary: &str, lines: Vec<String>, elapsed_ms: u64) {
     if !snapshot().privacy.save_history {
         return;
@@ -294,23 +286,92 @@ pub fn append_history(prompt: &str, summary: &str, lines: Vec<String>, elapsed_m
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    file.sessions.push(HistorySession {
+    let session = HistorySession {
         at_epoch,
         prompt: prompt.to_owned(),
         summary: summary.to_owned(),
         lines,
         elapsed_ms,
-    });
-    // Keep the newest 100 sessions.
-    if file.sessions.len() > 100 {
-        let drop = file.sessions.len() - 100;
+        id: format!("task-{at_epoch}-{}", file.sessions.len() + 1),
+        state: Some(alterc_core::SessionState::Done(
+            alterc_core::OutcomeStatus::Partial,
+        )),
+        ..Default::default()
+    };
+    file.sessions.push(session);
+    if file.sessions.len() > alterc_core::HISTORY_LIMIT {
+        let drop = file.sessions.len() - alterc_core::HISTORY_LIMIT;
         file.sessions.drain(0..drop);
     }
     save_history(&file);
 }
 
+/// Persist or update a TaskSession record. No-op when privacy.save_history is
+/// false; secrets/secure field values are never in SessionTurn by design.
+pub fn upsert_task_session(session: &alterc_core::TaskSession, summary: &str, lines: Vec<String>) {
+    if !snapshot().privacy.save_history {
+        return;
+    }
+    let mut file = load_history();
+    file.upsert_task(session, summary, lines);
+    save_history(&file);
+}
+
+pub fn find_task_session(id: &str) -> Option<alterc_core::TaskSession> {
+    load_history().find_task(id)
+}
+
 pub fn clear_history() {
     save_history(&HistoryFile::default());
+}
+
+pub fn new_session_id(now_epoch: u64) -> String {
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    format!("session-{now_epoch}-{}-{n}", std::process::id())
+}
+
+// --- Skills / profiles / AppMaps --------------------------------------------
+
+pub fn skills_dir() -> PathBuf {
+    alterc_core::skill::skills_dir(&data_dir())
+}
+
+pub fn load_skills() -> (alterc_core::skill::SkillStore, Vec<String>) {
+    alterc_core::skill::SkillStore::load_dir(&skills_dir())
+}
+
+pub fn save_skill(store: &alterc_core::skill::SkillStore, id: &str) -> Result<PathBuf, String> {
+    store.save(&skills_dir(), id)
+}
+
+pub fn appmaps_dir() -> PathBuf {
+    data_dir().join("appmaps")
+}
+
+pub fn load_appmap(bundle_id: &str) -> Option<alterc_core::appmap::AppMap> {
+    let path = alterc_core::appmap::appmap_path(&appmaps_dir(), bundle_id);
+    let raw = fs::read_to_string(path).ok()?;
+    serde_json::from_str(&raw).ok()
+}
+
+pub fn save_appmap(map: &alterc_core::appmap::AppMap) -> Result<PathBuf, String> {
+    let dir = appmaps_dir();
+    fs::create_dir_all(&dir).map_err(|err| format!("create {}: {err}", dir.display()))?;
+    let path = alterc_core::appmap::appmap_path(&dir, &map.bundle_id);
+    let tmp = path.with_extension("json.tmp");
+    let json = serde_json::to_string_pretty(map).map_err(|err| err.to_string())?;
+    fs::write(&tmp, json).map_err(|err| format!("write {}: {err}", tmp.display()))?;
+    fs::rename(&tmp, &path).map_err(|err| format!("replace {}: {err}", path.display()))?;
+    Ok(path)
+}
+
+pub fn load_chess_profile() -> (alterc_core::chess::AppProfile, Option<String>) {
+    alterc_core::chess::load_chess_profile(&data_dir())
+}
+
+pub fn save_chess_profile(profile: &alterc_core::chess::AppProfile) -> Result<PathBuf, String> {
+    alterc_core::chess::save_profile(&data_dir(), profile)
 }
 
 // --- Launch at login --------------------------------------------------------

@@ -22,7 +22,7 @@
 
 ## دانلود و نصب
 
-مک با Apple silicon (arm64) و macOS 13 Ventura یا جدیدتر لازم است.
+مک با Apple silicon (arm64) و macOS 14 Sonoma یا جدیدتر لازم است.
 
 **Homebrew:**
 

@@ -348,7 +348,7 @@ fn frontmost_bundle_id_from_lsappinfo(text: &str) -> Option<String> {
     Some(rest[..end].to_owned())
 }
 
-fn frontmost_bundle_id() -> Result<String, String> {
+pub fn frontmost_bundle_id() -> Result<String, String> {
     let front = Command::new("/usr/bin/lsappinfo")
         .arg("front")
         .output()

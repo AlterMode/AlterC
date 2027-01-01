@@ -4,33 +4,51 @@
 #
 # Usage:
 #   apps/alterc-desktop/scripts/bundle_macos.sh
-#   ALTERC_PROFILE=debug apps.../bundle_macos.sh   # faster, not for sharing
-#   ALTERC_SIGN_IDENTITY="Developer ID Application: ..." \
-#     ALTERC_NOTARY_PROFILE=alterc-notary apps.../bundle_macos.sh
+#   ALTERC_DEV=1 apps/alterc-desktop/scripts/bundle_macos.sh   # AlterC Dev.app
+#   ALTERC_PROFILE=debug apps/alterc-desktop/scripts/bundle_macos.sh  # dev bundle
+#   ALTERC_RELEASE=1 ALTERC_SIGN_IDENTITY="Developer ID Application: ..." \
+#     ALTERC_NOTARY_PROFILE=alterc-notary apps/alterc-desktop/scripts/bundle_macos.sh
 #
-# The script compiles the Rust app, copies the four Swift sidecars and the
-# optional 5.2 MB detector into the bundle, builds the .icns from assets/icon.svg,
-# writes Info.plist, signs the app (Developer ID / Apple Development when
-# available, otherwise ad-hoc), staples a notarization ticket when
-# ALTERC_NOTARY_PROFILE is set, and writes .zip + .dmg under dist/.
+# The script builds the app with the in-process `gui-v2-native` backend (AX,
+# menu mining, input and microphone capture all in AlterC.app), builds the
+# .icns from assets/icon.svg, writes Info.plist, signs the app (Developer ID /
+# Apple Development or local identity when available, otherwise ad-hoc),
+# staples a notarization ticket when ALTERC_NOTARY_PROFILE is set, and writes
+# .zip + .dmg under dist/. No model weights are copied into the app bundle.
 
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 APP_DIR="$ROOT/apps/alterc-desktop"
 DIST="$ROOT/dist"
-BUNDLE="$DIST/AlterC.app"
 PROFILE="${ALTERC_PROFILE:-release}"
 VERSION="$(awk -F'"' '/^version = /{print $2; exit}' "$ROOT/Cargo.toml")"
+DEV_MODE="${ALTERC_DEV:-0}"
+if [[ "$PROFILE" != "release" && "${ALTERC_DEV:-}" == "" ]]; then
+  DEV_MODE=1
+fi
+if [[ "$DEV_MODE" == "1" ]]; then
+  BUNDLE="$DIST/AlterC Dev.app"
+  DISPLAY_NAME="AlterC Dev"
+  BUNDLE_NAME="AlterC Dev"
+  BUNDLE_ID="xyz.altermode.alterc.dev"
+  ARTIFACT_STEM="AlterC-${VERSION}-dev-macos-arm64"
+else
+  BUNDLE="$DIST/AlterC.app"
+  DISPLAY_NAME="AlterC"
+  BUNDLE_NAME="AlterC"
+  BUNDLE_ID="xyz.altermode.alterc"
+  ARTIFACT_STEM="AlterC-${VERSION}-macos-arm64"
+fi
 SIDECAR_BIN="${ALTERC_SIDECARS:-$HOME/.local/bin}"
-MODEL_SRC="${ALTERC_MODEL:-$HOME/.local/share/local-eyes}"
+LEGACY_UI="${ALTERC_LEGACY_UI:-0}"
 SIDECARS=(ui-scan ui-act ui-ax ui-app)
 
 cd "$ROOT"
 
 if [[ "${ALTERC_SKIP_BUILD:-0}" != "1" ]]; then
-  echo "==> Building alterc-desktop + alterc-mcp ($PROFILE)"
-  cargo build -p alterc-desktop --bins --profile "$PROFILE"
+  echo "==> Building alterc-desktop + alterc-mcp ($PROFILE, gui-v2-native)"
+  cargo build -p alterc-desktop --bins --profile "$PROFILE" --features gui-v2-native
 fi
 
 if [[ "$PROFILE" == "release" ]]; then
@@ -46,51 +64,33 @@ if [[ ! -x "$BIN" || ! -x "$MCP_BIN" ]]; then
   exit 1
 fi
 
-for tool in "${SIDECARS[@]}"; do
-  if [[ ! -x "$SIDECAR_BIN/$tool" ]]; then
-    echo "error: sidecar $SIDECAR_BIN/$tool is missing." >&2
-    echo "Run ./scripts/install.sh from the repository root once, then re-run this script." >&2
-    exit 1
-  fi
-done
+if [[ "$LEGACY_UI" == "1" ]]; then
+  for tool in "${SIDECARS[@]}"; do
+    if [[ ! -x "$SIDECAR_BIN/$tool" ]]; then
+      echo "error: ALTERC_LEGACY_UI=1 needs $SIDECAR_BIN/$tool." >&2
+      echo "Run ./scripts/install.sh once, or leave legacy UI off (the default uses in-process AX)." >&2
+      exit 1
+    fi
+  done
+fi
 
 echo "==> Creating $BUNDLE"
 rm -rf "$BUNDLE"
-mkdir -p \
-  "$BUNDLE/Contents/MacOS" \
-  "$BUNDLE/Contents/Resources/bin" \
-  "$BUNDLE/Contents/Resources/models"
+mkdir -p "$BUNDLE/Contents/MacOS" "$BUNDLE/Contents/Resources"
 
 cp "$BIN" "$BUNDLE/Contents/MacOS/AlterC"
 cp "$MCP_BIN" "$BUNDLE/Contents/MacOS/alterc-mcp"
 chmod 755 "$BUNDLE/Contents/MacOS/AlterC" "$BUNDLE/Contents/MacOS/alterc-mcp"
 
-for tool in "${SIDECARS[@]}"; do
-  cp "$SIDECAR_BIN/$tool" "$BUNDLE/Contents/Resources/bin/$tool"
-  chmod 755 "$BUNDLE/Contents/Resources/bin/$tool"
-done
-
-echo "==> Compiling alterc-system (permissions + WAV recorder helper)"
-SWIFT_LOG="$DIST/.swift-build.log"
-if ! xcrun swiftc -O \
-  -framework Foundation -framework AVFoundation \
-  -framework CoreGraphics -framework ApplicationServices \
-  "$APP_DIR/swift/alterc_system.swift" \
-  -o "$BUNDLE/Contents/Resources/bin/alterc-system" >"$SWIFT_LOG" 2>&1; then
-  cat "$SWIFT_LOG" >&2
-  exit 1
-fi
-rm -f "$SWIFT_LOG"
-chmod 755 "$BUNDLE/Contents/Resources/bin/alterc-system"
-
-if [[ -d "$MODEL_SRC/model.mlmodelc" ]]; then
-  cp -R "$MODEL_SRC/model.mlmodelc" "$BUNDLE/Contents/Resources/models/model.mlmodelc"
-  if [[ -f "$MODEL_SRC/LICENSE-rocuronium" ]]; then
-    cp "$MODEL_SRC/LICENSE-rocuronium" "$BUNDLE/Contents/Resources/models/LICENSE-rocuronium"
-  fi
-  echo "    bundled detector: $(du -sh "$BUNDLE/Contents/Resources/models" | awk '{print $1}')"
+if [[ "$LEGACY_UI" == "1" ]]; then
+  mkdir -p "$BUNDLE/Contents/Resources/bin"
+  for tool in "${SIDECARS[@]}"; do
+    cp "$SIDECAR_BIN/$tool" "$BUNDLE/Contents/Resources/bin/$tool"
+    chmod 755 "$BUNDLE/Contents/Resources/bin/$tool"
+  done
+  echo "    note: ALTERC_LEGACY_UI=1 copied debug sidecars; TCC grants may not reach them. Never use this mode to validate permissions."
 else
-  echo "    warning: $MODEL_SRC/model.mlmodelc not found; ui-scan will run OCR without the detector" >&2
+  echo "    no sidecars or model weights in the bundle: AX/menus/input/microphone run in-process"
 fi
 
 echo "==> Building AppIcon.icns"
@@ -116,17 +116,17 @@ cat > "$BUNDLE/Contents/Info.plist" <<PLIST
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
   <key>CFBundleDisplayName</key>
-  <string>AlterC</string>
+  <string>$DISPLAY_NAME</string>
   <key>CFBundleExecutable</key>
   <string>AlterC</string>
   <key>CFBundleIconFile</key>
   <string>AppIcon</string>
   <key>CFBundleIdentifier</key>
-  <string>xyz.altermode.alterc</string>
+  <string>$BUNDLE_ID</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>
-  <string>AlterC</string>
+  <string>$BUNDLE_NAME</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
@@ -136,7 +136,7 @@ cat > "$BUNDLE/Contents/Info.plist" <<PLIST
   <key>LSApplicationCategoryType</key>
   <string>public.app-category.productivity</string>
   <key>LSMinimumSystemVersion</key>
-  <string>13.0</string>
+  <string>14.0</string>
   <key>NSHighResolutionCapable</key>
   <true/>
   <key>NSMicrophoneUsageDescription</key>
@@ -160,6 +160,13 @@ plutil -lint "$BUNDLE/Contents/Info.plist" >/dev/null
 LOCAL_CN="${ALTERC_LOCAL_SIGN_CN:-AlterC Local Signing}"
 SIGN_IDENTITY="${ALTERC_SIGN_IDENTITY:-}"
 SIGN_MODE="developer"
+if [[ "$DEV_MODE" == "1" && -z "$SIGN_IDENTITY" ]]; then
+  if security find-identity -v -p codesigning "$HOME/Library/Keychains/login.keychain-db" 2>/dev/null | grep -Fq "\"$LOCAL_CN\""; then
+    SIGN_IDENTITY="$LOCAL_CN"
+    SIGN_MODE="local"
+    echo "==> Dev bundle uses local signing identity: $SIGN_IDENTITY (run local_signing.sh once if missing)"
+  fi
+fi
 if [[ -z "$SIGN_IDENTITY" ]]; then
   SIGN_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Developer ID Application/{print $2; exit}')"
 fi
@@ -182,6 +189,10 @@ if [[ -z "$SIGN_IDENTITY" ]]; then
 fi
 
 if [[ "$SIGN_MODE" == "adhoc" ]]; then
+  if [[ "${ALTERC_RELEASE:-0}" == "1" ]]; then
+    echo "error: ALTERC_RELEASE=1 requires a stable non-ad-hoc signing identity (set ALTERC_SIGN_IDENTITY and import the certificate)." >&2
+    exit 1
+  fi
   echo "==> Ad-hoc signing (no Developer ID / Apple Development / local identity found)"
 elif [[ "$SIGN_MODE" == "local" ]]; then
   echo "==> Signing with local identity: $SIGN_IDENTITY (this Mac only; no notarization, no hardened runtime)"
@@ -201,10 +212,11 @@ sign_one() {
     codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$target" >/dev/null
   fi
 }
-for tool in "${SIDECARS[@]}"; do
-  sign_one "$BUNDLE/Contents/Resources/bin/$tool"
-done
-sign_one "$BUNDLE/Contents/Resources/bin/alterc-system"
+if [[ "$LEGACY_UI" == "1" ]]; then
+  for tool in "${SIDECARS[@]}"; do
+    sign_one "$BUNDLE/Contents/Resources/bin/$tool"
+  done
+fi
 sign_one "$BUNDLE/Contents/MacOS/alterc-mcp"
 sign_one "$BUNDLE/Contents/MacOS/AlterC"
 if [[ "$SIGN_MODE" == "adhoc" ]]; then
@@ -245,27 +257,37 @@ if [[ -n "${ALTERC_NOTARY_PROFILE:-}" ]]; then
   echo "    notarization ticket stapled"
 fi
 
-ZIP="$DIST/AlterC-${VERSION}-macos-arm64.zip"
+ZIP="$DIST/${ARTIFACT_STEM}.zip"
 rm -f "$ZIP"
 ditto -c -k --sequesterRsrc --keepParent "$BUNDLE" "$ZIP"
 
-echo "==> Building DMG"
-DMG="$DIST/AlterC-${VERSION}-macos-arm64.dmg"
-STAGE="$DIST/.dmg-stage"
-rm -rf "$STAGE" "$DMG"
-mkdir -p "$STAGE"
-cp -R "$BUNDLE" "$STAGE/AlterC.app"
-ln -s /Applications "$STAGE/Applications"
-hdiutil create -volname "AlterC ${VERSION}" -srcfolder "$STAGE" -ov -format UDZO -fs HFS+ "$DMG" >/dev/null
-rm -rf "$STAGE"
-hdiutil verify "$DMG" >/dev/null
+if [[ "$DEV_MODE" != "1" ]]; then
+  echo "==> Building DMG"
+  DMG="$DIST/${ARTIFACT_STEM}.dmg"
+  STAGE="$DIST/.dmg-stage"
+  rm -rf "$STAGE" "$DMG"
+  mkdir -p "$STAGE"
+  cp -R "$BUNDLE" "$STAGE/AlterC.app"
+  ln -s /Applications "$STAGE/Applications"
+  hdiutil create -volname "AlterC ${VERSION}" -srcfolder "$STAGE" -ov -format UDZO -fs HFS+ "$DMG" >/dev/null
+  rm -rf "$STAGE"
+  hdiutil verify "$DMG" >/dev/null
+fi
 
 echo
 echo "Built:"
-du -sh "$BUNDLE" "$ZIP" "$DMG"
-echo "  $BUNDLE"
-echo "  $ZIP"
-echo "  $DMG"
+if [[ "$DEV_MODE" == "1" ]]; then
+  du -sh "$BUNDLE" "$ZIP"
+  echo "  $BUNDLE"
+  echo "  $ZIP"
+else
+  du -sh "$BUNDLE" "$ZIP" "$DMG"
+  echo "  $BUNDLE"
+  echo "  $ZIP"
+  echo "  $DMG"
+fi
 echo
 echo "Run:  open \"$BUNDLE\""
-echo "Ship: apps/alterc-desktop/scripts/release_github.sh"
+if [[ "$DEV_MODE" != "1" ]]; then
+  echo "Ship: apps/alterc-desktop/scripts/release_github.sh"
+fi

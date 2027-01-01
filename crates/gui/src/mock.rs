@@ -48,6 +48,10 @@ struct MockState {
     last_key: Option<String>,
     last_scroll: Option<(f64, f64)>,
     last_drag: Option<(Rect, Rect)>,
+    last_menu: Option<Vec<String>>,
+    menus: Vec<Vec<String>>,
+    title: String,
+    scheduled_titles: Vec<(u64, String)>,
     cancel_after_step: Option<usize>,
     note_count: u32,
 }
@@ -168,6 +172,13 @@ impl MockState {
             last_key: None,
             last_scroll: None,
             last_drag: None,
+            last_menu: None,
+            menus: vec![
+                vec!["File".to_owned(), "Save".to_owned()],
+                vec!["File".to_owned(), "New Note".to_owned()],
+            ],
+            title: WINDOW_TITLE.to_owned(),
+            scheduled_titles: Vec::new(),
             cancel_after_step: None,
             note_count: 0,
         }
@@ -199,6 +210,16 @@ impl MockState {
 
     fn apply_scheduled(&mut self) {
         let now = self.clock_ms;
+        let due_titles: Vec<String> = self
+            .scheduled_titles
+            .iter()
+            .filter(|(at, _)| *at <= now)
+            .map(|(_, title)| title.clone())
+            .collect();
+        self.scheduled_titles.retain(|(at, _)| *at > now);
+        for title in due_titles {
+            self.title = title;
+        }
         let due: Vec<ScheduledChange> = self
             .scheduled
             .iter()
@@ -237,8 +258,9 @@ impl MockState {
             app: APP.to_owned(),
             window: Some(WindowInfo {
                 id: WINDOW_ID.to_owned(),
-                title: Some(WINDOW_TITLE.to_owned()),
+                title: Some(self.title.clone()),
                 app: APP.to_owned(),
+                frame: Some(Rect::new(0.0, 0.0, 800.0, 600.0)),
             }),
             elements,
             screenshot: include_screenshot.then(mock_screenshot),
@@ -261,6 +283,7 @@ fn element(
         id: ElementId(id),
         role: role.to_owned(),
         label: label.map(str::to_owned),
+        identifier: None,
         value: if secure {
             None
         } else {
@@ -371,6 +394,42 @@ impl MockDesktop {
         self.lock().current_snapshot
     }
 
+    /// Simulate an external window-title change; invalidates the snapshot.
+    pub fn set_window_title(&self, title: impl Into<String>) {
+        let mut state = self.lock();
+        state.title = title.into();
+        state.invalidate_snapshot();
+    }
+
+    /// Schedule a window title change at a virtual-clock time (used by
+    /// MockChess/watch tests). Does not require sleeping.
+    pub fn schedule_window_title(&self, at_ms: u64, title: impl Into<String>) {
+        self.lock().scheduled_titles.push((at_ms, title.into()));
+    }
+
+    /// Register an application menu path that `Action::Menu` may invoke.
+    pub fn register_menu(&self, path: &[&str]) {
+        self.lock()
+            .menus
+            .push(path.iter().map(|part| (*part).to_owned()).collect());
+    }
+
+    pub fn window_title(&self) -> String {
+        self.lock().title.clone()
+    }
+
+    pub fn last_menu(&self) -> Option<Vec<String>> {
+        self.lock().last_menu.clone()
+    }
+
+    pub fn last_drag(&self) -> Option<(Rect, Rect)> {
+        self.lock().last_drag
+    }
+
+    pub fn last_key(&self) -> Option<String> {
+        self.lock().last_key.clone()
+    }
+
     fn observe_inner(&self, req: &ObserveRequest) -> GuiResult<Observation> {
         let mut state = self.lock();
         if !req.app.eq_ignore_ascii_case(APP) {
@@ -379,6 +438,7 @@ impl MockDesktop {
         if let Some(window) = req.window.as_deref()
             && !window.eq_ignore_ascii_case(WINDOW_TITLE)
             && !window.eq_ignore_ascii_case(WINDOW_ID)
+            && !window.eq_ignore_ascii_case(&state.title)
         {
             return Err(GuiError::AppNotFound);
         }
@@ -406,8 +466,9 @@ impl MockDesktop {
             app: APP.to_owned(),
             window: Some(WindowInfo {
                 id: WINDOW_ID.to_owned(),
-                title: Some(WINDOW_TITLE.to_owned()),
+                title: Some(state.title.clone()),
                 app: APP.to_owned(),
+                frame: Some(Rect::new(0.0, 0.0, 800.0, 600.0)),
             }),
             elements,
             screenshot: req.include_screenshot.then(mock_screenshot),
@@ -482,6 +543,57 @@ impl DesktopBackend for MockDesktop {
     fn act(&self, plan: ActionPlan, cancel: &AtomicBool) -> GuiResult<ActOutcome> {
         self.act_inner(plan, cancel)
     }
+
+    fn launch_app(&self, target: &str, _timeout_ms: u64) -> GuiResult<Observation> {
+        if target.eq_ignore_ascii_case(APP) || target.eq_ignore_ascii_case("Notes") {
+            self.observe_inner(&ObserveRequest::new(APP))
+        } else {
+            Err(GuiError::AppNotFound)
+        }
+    }
+
+    fn mine_menu_actions(&self, app: &str) -> GuiResult<Vec<alterc_core::appmap::MenuAction>> {
+        if !app.eq_ignore_ascii_case(APP) {
+            return Err(GuiError::AppNotFound);
+        }
+        let state = self.lock();
+        Ok(state
+            .menus
+            .iter()
+            .map(|path| {
+                let title = path.last().cloned().unwrap_or_default();
+                let id = format!(
+                    "menu-{}",
+                    path.iter()
+                        .map(|part| part.to_lowercase().replace(' ', "-"))
+                        .collect::<Vec<_>>()
+                        .join("-")
+                );
+                alterc_core::appmap::MenuAction {
+                    id,
+                    title,
+                    menu_path: path[..path.len().saturating_sub(1)].to_vec(),
+                    shortcut: None,
+                    enabled: true,
+                }
+            })
+            .collect())
+    }
+
+    fn app_identity(&self, app: &str) -> Option<(String, alterc_core::appmap::AppSource)> {
+        if app.eq_ignore_ascii_case(APP) || app.eq_ignore_ascii_case("Notes") {
+            Some((
+                "com.apple.Notes".to_owned(),
+                alterc_core::appmap::AppSource {
+                    path: "mock://notes".to_owned(),
+                    bundle_version: env!("CARGO_PKG_VERSION").to_owned(),
+                    modified_epoch: 1,
+                },
+            ))
+        } else {
+            None
+        }
+    }
 }
 
 enum StepRun {
@@ -547,6 +659,13 @@ fn validate_plan(state: &MockState, plan: &ActionPlan) -> GuiResult<()> {
                     validate_target(state, target)?;
                 }
             }
+            Action::Menu { path } => {
+                if path.is_empty() || path.len() > 4 || path.iter().any(|p| p.trim().is_empty()) {
+                    return Err(GuiError::Backend(
+                        "menu action needs a non-empty path (max 4 items)".to_owned(),
+                    ));
+                }
+            }
             Action::Drag { from, to } => {
                 for rect in [from, to] {
                     if !rect.x.is_finite()
@@ -559,10 +678,15 @@ fn validate_plan(state: &MockState, plan: &ActionPlan) -> GuiResult<()> {
                 }
             }
             Action::WaitFor { predicate, .. } => match predicate {
-                Predicate::ElementValueContains { target, .. } => {
+                Predicate::ElementValueContains { target, .. }
+                | Predicate::ElementValue { target, .. }
+                | Predicate::ElementEnabled { target }
+                | Predicate::ElementPresent { target } => {
                     validate_target(state, target)?;
                 }
-                Predicate::ElementExists { .. } | Predicate::TextAppears { .. } => {}
+                Predicate::ElementExists { .. }
+                | Predicate::TextAppears { .. }
+                | Predicate::WindowTitleMatches { .. } => {}
             },
         }
     }
@@ -704,6 +828,47 @@ fn execute_step(state: &mut MockState, step: &Step, cancel: &AtomicBool) -> Step
             state.last_drag = Some((*from, *to));
             StepRun::Ok
         }
+        Action::Menu { path } => {
+            let normalized: Vec<String> =
+                path.iter().map(|part| part.trim().to_lowercase()).collect();
+            let exists = state.menus.iter().any(|menu| {
+                menu.len() == normalized.len()
+                    && menu
+                        .iter()
+                        .zip(normalized.iter())
+                        .all(|(a, b)| a.to_lowercase() == *b)
+            });
+            if !exists {
+                return StepRun::Failed(GuiError::Backend(format!(
+                    "menu item not found: {}",
+                    path.join(" > ")
+                )));
+            }
+            state.last_menu = Some(path.clone());
+            if let Some(last) = path.last().map(|part| part.to_lowercase()) {
+                match last.as_str() {
+                    "save" => schedule_save(state),
+                    "new note" => {
+                        state.note_count += 1;
+                        let id = ElementId(state.next_element_id);
+                        state.next_element_id += 1;
+                        let mut new_note = element(
+                            id.0,
+                            "AXStaticText",
+                            Some(&format!("Untitled note {}", state.note_count)),
+                            Some(""),
+                            true,
+                            false,
+                            false,
+                        );
+                        new_note.focused = false;
+                        state.elements.push(new_note);
+                    }
+                    _ => {}
+                }
+            }
+            StepRun::Ok
+        }
         Action::WaitFor {
             predicate,
             timeout_ms,
@@ -820,6 +985,46 @@ fn evaluate_predicate(state: &MockState, predicate: &Predicate) -> bool {
                             .map(|value| value.to_lowercase().contains(&needle))
                             .unwrap_or(false))
             })
+        }
+        Predicate::WindowTitleMatches { pattern } => {
+            alterc_core::pattern::regex_lite_matches_lenient(pattern, &state.title)
+        }
+        Predicate::ElementValue {
+            target,
+            equals,
+            contains,
+        } => {
+            if target.snapshot != state.current_snapshot {
+                return false;
+            }
+            let Some(index) = state.element_index(target.element) else {
+                return false;
+            };
+            let element = &state.elements[index];
+            if element.secure {
+                return false;
+            }
+            let Some(value) = element.value.as_deref() else {
+                return false;
+            };
+            let equals_ok = equals.as_deref().is_none_or(|expected| value == expected);
+            let contains_ok = contains
+                .as_deref()
+                .is_none_or(|needle| value.contains(needle));
+            equals_ok && contains_ok && (equals.is_some() || contains.is_some())
+        }
+        Predicate::ElementEnabled { target } => {
+            if target.snapshot != state.current_snapshot {
+                return false;
+            }
+            state
+                .element_index(target.element)
+                .map(|index| state.elements[index].enabled)
+                .unwrap_or(false)
+        }
+        Predicate::ElementPresent { target } => {
+            target.snapshot == state.current_snapshot
+                && state.element_index(target.element).is_some()
         }
     }
 }
@@ -1360,6 +1565,114 @@ mod tests {
             )],
         );
         desktop.act(plan, &AtomicBool::new(false)).unwrap();
+    }
+
+    #[test]
+    fn menu_action_and_extended_predicates_work_without_stale_ref_retry() {
+        let desktop = MockDesktop::new();
+        let obs = observe(&desktop);
+        let save = ref_for(&obs, "Save");
+        let status = ref_for(&obs, "Status");
+        let plan = ActionPlan::new(
+            obs.snapshot,
+            vec![
+                Step::new(
+                    None,
+                    Action::Menu {
+                        path: vec!["File".to_owned(), "Save".to_owned()],
+                    },
+                ),
+                Step::new(
+                    None,
+                    Action::WaitFor {
+                        predicate: Predicate::WindowTitleMatches {
+                            pattern: r"^Notes$".to_owned(),
+                        },
+                        timeout_ms: 50,
+                    },
+                ),
+                Step::new(
+                    None,
+                    Action::WaitFor {
+                        predicate: Predicate::ElementPresent { target: save },
+                        timeout_ms: 50,
+                    },
+                ),
+                Step::new(
+                    None,
+                    Action::WaitFor {
+                        predicate: Predicate::ElementEnabled { target: status },
+                        timeout_ms: 50,
+                    },
+                ),
+                Step::new(
+                    None,
+                    Action::WaitFor {
+                        predicate: Predicate::ElementValue {
+                            target: status,
+                            equals: Some("Saved".to_owned()),
+                            contains: None,
+                        },
+                        timeout_ms: 500,
+                    },
+                ),
+            ],
+        );
+        let outcome = desktop.act(plan, &AtomicBool::new(false)).unwrap();
+        assert!(outcome.results.iter().all(|r| r.ok));
+        assert_eq!(
+            desktop.last_menu(),
+            Some(vec!["File".to_owned(), "Save".to_owned()])
+        );
+        let missing = observe(&desktop);
+        let err = desktop
+            .act(
+                ActionPlan::new(
+                    missing.snapshot,
+                    vec![Step::new(
+                        None,
+                        Action::Menu {
+                            path: vec!["File".to_owned(), "Does Not Exist".to_owned()],
+                        },
+                    )],
+                ),
+                &AtomicBool::new(false),
+            )
+            .unwrap_err();
+        assert!(matches!(err, GuiError::Backend(msg) if msg.contains("menu item not found")));
+    }
+
+    #[test]
+    fn window_title_changes_visible_and_pattern_matching_works() {
+        let desktop = MockDesktop::new();
+        let obs = observe(&desktop);
+        assert_eq!(
+            obs.window.as_ref().and_then(|w| w.title.as_deref()),
+            Some("Notes")
+        );
+        desktop.set_window_title("Game 1 | Bahmani - Computer   (White to Move)");
+        let fresh = observe(&desktop);
+        assert_eq!(
+            fresh.window.as_ref().and_then(|w| w.title.as_deref()),
+            Some("Game 1 | Bahmani - Computer   (White to Move)")
+        );
+        let predicate = Predicate::WindowTitleMatches {
+            pattern: r"\(White to Move\)".to_owned(),
+        };
+        assert!(matches!(predicate, Predicate::WindowTitleMatches { .. }));
+        // External title change invalidates old refs.
+        let stale_save = ref_for(&fresh, "Save");
+        desktop.set_window_title("Game 1 | Bahmani - Computer   (Black to Move)");
+        let err = desktop
+            .act(
+                ActionPlan::new(
+                    fresh.snapshot,
+                    vec![Step::new(Some(stale_save), Action::Press)],
+                ),
+                &AtomicBool::new(false),
+            )
+            .unwrap_err();
+        assert!(matches!(err, GuiError::StaleSnapshot { .. }));
     }
 
     #[test]

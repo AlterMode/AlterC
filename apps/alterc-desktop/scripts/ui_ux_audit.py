@@ -48,10 +48,11 @@ SECTIONS = [
     ("models", "Models", 208),
     ("voice", "Voice", 260),
     ("recipes", "Recipes", 312),
-    ("permissions", "Permissions", 364),
-    ("mcp", "MCP", 416),
-    ("history", "History & logs", 468),
-    ("about", "About", 520),
+    ("skills", "Skills", 364),
+    ("permissions", "Permissions", 416),
+    ("mcp", "MCP", 468),
+    ("history", "History & logs", 520),
+    ("about", "About", 572),
 ]
 SIDEBAR_W = 216
 TITLEBAR_H = 32

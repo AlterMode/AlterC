@@ -22,7 +22,7 @@ L'automatisation du Mac se résume souvent soit à des raccourcis à mémoriser,
 
 ## Télécharger et installer
 
-Nécessite un Mac Apple silicon (arm64) sous macOS 13 Ventura ou version ultérieure.
+Nécessite un Mac Apple silicon (arm64) sous macOS 14 Sonoma ou version ultérieure.
 
 **Homebrew :**
 

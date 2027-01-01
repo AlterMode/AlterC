@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Thin macOS platform layer: bundled Swift sidecars, `alterc-system`, and
-//! small `/usr/bin/open` helpers.
-//!
-//! Nothing here links legacy speech-recognition code or bundles speech models. The four `ui-*`
-//! sidecars come from the original local-eyes 1.2.0 release; `alterc-system`
-//! is the Swift speech/permission helper built by the macOS bundler.
+//! Thin macOS platform layer: in-process TCC/AX/microphone status and doctor,
+//! plus small `/usr/bin/open` helpers. Legacy `ui-*` sidecars are only a
+//! developer-installed fallback (`ALTERC_LEGACY_UI=1`) and are never bundled
+//! into the release app. No helper binary owns AX/Screen Recording/Microphone
+//! TCC grants and no model weights are bundled.
 
 use std::fs;
 use std::io::Write;
@@ -46,23 +45,6 @@ pub fn sidecar_path(name: &str) -> Option<PathBuf> {
     for dir in resource_bin_dirs() {
         let candidate = dir.join(name);
         if candidate.is_file() {
-            return Some(candidate);
-        }
-    }
-    None
-}
-
-/// Optional bundled Core ML detector for `ui-scan`.
-fn bundled_model() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    let macos_dir = exe.parent()?;
-    let contents = macos_dir.parent()?;
-    let resources = contents.join("Resources");
-    for candidate in [
-        resources.join("models").join("model.mlmodelc"),
-        resources.join("models").join("model.mlpackage"),
-    ] {
-        if candidate.exists() {
             return Some(candidate);
         }
     }
@@ -126,9 +108,6 @@ pub fn scan_app_with_limit(app: &str, limit: usize) -> Result<ScanOutcome, Strin
     let keep = limit.saturating_add(2);
     let mut cmd = Command::new(&bin);
     cmd.args(["--app", app, "--compact", "--limit", &limit.to_string()]);
-    if let Some(model) = bundled_model() {
-        cmd.env("LOCAL_EYES_MODEL", model);
-    }
     let output = cmd
         .output()
         .map_err(|err| format!("Could not start ui-scan ({}): {err}", bin.display()))?;
@@ -540,11 +519,23 @@ mod direct_tcc {
     unsafe extern "C" {
         fn CGPreflightScreenCaptureAccess() -> bool;
         fn CGRequestScreenCaptureAccess() -> bool;
+        fn CGPreflightListenEventAccess() -> bool;
+        fn CGRequestListenEventAccess() -> bool;
+        fn CGMainDisplayID() -> u32;
+        fn CGDisplayCreateImage(display: u32) -> *const c_void;
+        fn CGImageGetWidth(image: *const c_void) -> usize;
+        fn CGImageRelease(image: *const c_void);
     }
     #[link(name = "ApplicationServices", kind = "framework")]
     unsafe extern "C" {
         fn AXIsProcessTrusted() -> bool;
         fn AXIsProcessTrustedWithOptions(options: *const c_void) -> bool;
+        fn AXUIElementCreateSystemWide() -> *const c_void;
+        fn AXUIElementCopyAttributeValue(
+            element: *const c_void,
+            attribute: *const c_void,
+            value: *mut *const c_void,
+        ) -> i32;
         static kAXTrustedCheckOptionPrompt: *const c_void;
     }
     #[link(name = "CoreFoundation", kind = "framework")]
@@ -558,6 +549,11 @@ mod direct_tcc {
             value_callbacks: *const c_void,
         ) -> *const c_void;
         fn CFRelease(cf: *const c_void);
+        fn CFStringCreateWithCString(
+            allocator: *const c_void,
+            string: *const std::ffi::c_char,
+            encoding: u32,
+        ) -> *const c_void;
         static kCFBooleanTrue: *const c_void;
     }
 
@@ -596,6 +592,87 @@ mod direct_tcc {
             trusted
         }
     }
+
+    pub fn input_monitoring() -> bool {
+        unsafe { CGPreflightListenEventAccess() }
+    }
+
+    pub fn request_input_monitoring() -> bool {
+        unsafe { CGRequestListenEventAccess() }
+    }
+
+    /// Perform a tiny one-frame display capture in this process to verify
+    /// Screen Recording beyond the preflight flag.
+    pub fn screen_capture_probe() -> Result<(u64, u64), String> {
+        if !screen_capture() {
+            return Err("CGPreflightScreenCaptureAccess is false".to_owned());
+        }
+        unsafe {
+            let display = CGMainDisplayID();
+            let image = CGDisplayCreateImage(display);
+            if image.is_null() {
+                return Err("CGDisplayCreateImage returned no frame".to_owned());
+            }
+            let width = CGImageGetWidth(image) as u64;
+            CGImageRelease(image);
+            if width == 0 {
+                Err("captured frame has zero width".to_owned())
+            } else {
+                Ok((width, 1))
+            }
+        }
+    }
+
+    /// Read a simple AX attribute from the system-wide focused application.
+    pub fn accessibility_probe() -> Result<String, String> {
+        if !accessibility() {
+            return Err("AXIsProcessTrusted is false".to_owned());
+        }
+        unsafe {
+            let system = AXUIElementCreateSystemWide();
+            if system.is_null() {
+                return Err("AXUIElementCreateSystemWide returned null".to_owned());
+            }
+            let attr = CFStringCreateWithCString(
+                std::ptr::null(),
+                c"AXFocusedApplication".as_ptr(),
+                0x0800_0100,
+            );
+            if attr.is_null() {
+                CFRelease(system);
+                return Err("could not allocate AX attribute string".to_owned());
+            }
+            let mut focused: *const c_void = std::ptr::null();
+            let err = AXUIElementCopyAttributeValue(system, attr, &mut focused);
+            CFRelease(attr);
+            CFRelease(system);
+            if err != 0 || focused.is_null() {
+                return Err(format!(
+                    "AXUIElementCopyAttributeValue failed (AXError {err})"
+                ));
+            }
+            let role_attr =
+                CFStringCreateWithCString(std::ptr::null(), c"AXTitle".as_ptr(), 0x0800_0100);
+            let mut title: *const c_void = std::ptr::null();
+            let title_err = if role_attr.is_null() {
+                -1
+            } else {
+                AXUIElementCopyAttributeValue(focused, role_attr, &mut title)
+            };
+            if !role_attr.is_null() {
+                CFRelease(role_attr);
+            }
+            if !title.is_null() {
+                CFRelease(title);
+            }
+            CFRelease(focused);
+            if title_err == 0 || title_err == -25205 {
+                Ok("focused application attribute readable".to_owned())
+            } else {
+                Err(format!("focused app AX probe failed (AXError {title_err})"))
+            }
+        }
+    }
 }
 
 /// Trigger the macOS Screen Recording prompt for AlterC.app itself.
@@ -622,41 +699,6 @@ pub fn request_accessibility() -> bool {
     }
 }
 
-/// Ask macOS for Microphone access through the same signed helper that later
-/// records, and return the resulting AVCaptureDevice authorization value
-/// (3 = authorized, 2 = denied, 1 = restricted, 0 = not determined).
-pub fn request_microphone() -> Result<i64, String> {
-    #[cfg(target_os = "macos")]
-    {
-        let bin = sidecar_path("alterc-system")
-            .ok_or_else(|| "Microphone helper is missing from this build.".to_owned())?;
-        let output = Command::new(&bin)
-            .arg("request-microphone")
-            .output()
-            .map_err(|err| format!("Could not run microphone request: {err}"))?;
-        if !output.status.success() {
-            let detail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-            return Err(format!("Microphone request failed: {detail}"));
-        }
-        let text = String::from_utf8_lossy(&output.stdout);
-        let line = text
-            .lines()
-            .rev()
-            .find(|line| line.trim_start().starts_with('{'))
-            .ok_or_else(|| "Microphone helper returned no status.".to_owned())?;
-        let value: serde_json::Value = serde_json::from_str(line)
-            .map_err(|err| format!("Microphone helper JSON invalid: {err}"))?;
-        value
-            .get("microphone")
-            .and_then(serde_json::Value::as_i64)
-            .ok_or_else(|| "Microphone helper returned no microphone status field.".to_owned())
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        Err("Microphone authorization is only implemented on macOS.".to_owned())
-    }
-}
-
 /// Permission status as parsed JSON. Screen Recording and Accessibility are
 /// checked directly in the app process so macOS attributes TCC to AlterC.app
 /// itself; microphone/speech authorization and Apple locale support come from
@@ -665,7 +707,8 @@ pub fn system_status() -> Result<serde_json::Value, String> {
     let mut status = serde_json::json!({
         "screen_capture": false,
         "accessibility": false,
-        "microphone": -1,
+        "microphone": crate::audio::mic_authorization(),
+        "input_monitoring": false,
         "speech": -1,
         "apple_fa": false,
         "apple_en": false,
@@ -677,27 +720,7 @@ pub fn system_status() -> Result<serde_json::Value, String> {
     {
         status["screen_capture"] = serde_json::Value::Bool(direct_tcc::screen_capture());
         status["accessibility"] = serde_json::Value::Bool(direct_tcc::accessibility());
-    }
-    if let Some(bin) = sidecar_path("alterc-system") {
-        if let Ok(output) = Command::new(bin).arg("status").output() {
-            if output.status.success() {
-                let text = String::from_utf8_lossy(&output.stdout);
-                if let Some(line) = text.lines().rev().find(|l| l.trim_start().starts_with('{')) {
-                    if let Ok(helper) = serde_json::from_str::<serde_json::Value>(line) {
-                        if let Some(obj) = helper.as_object() {
-                            for (k, v) in obj {
-                                if k == "screen_capture" || k == "accessibility" {
-                                    continue;
-                                }
-                                status[k] = v.clone();
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    } else {
-        status["helper_missing"] = serde_json::Value::Bool(true);
+        status["input_monitoring"] = serde_json::Value::Bool(direct_tcc::input_monitoring());
     }
     Ok(status)
 }
@@ -851,5 +874,559 @@ pub fn permission_failure_hint() -> String {
         String::new()
     } else {
         format!("Permission hint: {}", parts.join(" "))
+    }
+}
+
+// --- Permissions doctor / bundle identity -----------------------------------
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SignatureInfo {
+    pub identifier: Option<String>,
+    pub authorities: Vec<String>,
+    pub team_id: Option<String>,
+    pub designated_requirement: Option<String>,
+    pub adhoc: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct BundleIdentity {
+    pub executable_path: String,
+    pub bundle_path: Option<String>,
+    pub bundle_id: Option<String>,
+    pub version: Option<String>,
+    pub inside_app: bool,
+    pub signature: SignatureInfo,
+    pub duplicate_paths: Vec<String>,
+    pub warnings: Vec<String>,
+}
+
+/// Pure parser for `codesign -d -r- -vv` diagnostics (stderr).
+pub fn parse_codesign_diagnostics(text: &str) -> SignatureInfo {
+    let mut info = SignatureInfo::default();
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if let Some(value) = trimmed.strip_prefix("Identifier=") {
+            info.identifier = Some(value.trim().to_owned());
+        } else if let Some(value) = trimmed.strip_prefix("Authority=") {
+            info.authorities.push(value.trim().to_owned());
+        } else if let Some(value) = trimmed.strip_prefix("TeamIdentifier=") {
+            let value = value.trim();
+            if !value.is_empty() && value != "not set" {
+                info.team_id = Some(value.to_owned());
+            }
+        } else if let Some(value) = trimmed.strip_prefix("designated =>") {
+            info.designated_requirement = Some(value.trim().to_owned());
+        } else if let Some(value) = trimmed.strip_prefix("Signature=") {
+            if value.trim().eq_ignore_ascii_case("adhoc") {
+                info.adhoc = true;
+            }
+        } else if trimmed.starts_with("cdhash=") && info.authorities.is_empty() {
+            info.adhoc = true;
+        }
+    }
+    if info.authorities.is_empty() {
+        info.adhoc = true;
+    }
+    info
+}
+
+fn plist_string(plist: &std::path::Path, key: &str) -> Option<String> {
+    let bytes = fs::read(plist).ok()?;
+    if bytes.starts_with(b"bplist") {
+        let output = Command::new("/usr/bin/plutil")
+            .args(["-convert", "json", "-o", "-"])
+            .arg(plist)
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        let value: serde_json::Value = serde_json::from_slice(&output.stdout).ok()?;
+        return value.get(key).and_then(|v| v.as_str()).map(str::to_owned);
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    let key_tag = format!("<key>{key}</key>");
+    let pos = text.find(&key_tag)? + key_tag.len();
+    let rest = &text[pos..];
+    let start_open = rest.find("<string>")? + "<string>".len();
+    let end = rest[start_open..].find("</string>")? + start_open;
+    let value = rest[start_open..end].trim();
+    if value.is_empty() {
+        None
+    } else {
+        Some(value.to_owned())
+    }
+}
+
+pub fn bundle_path_from_exe(exe: &std::path::Path) -> Option<PathBuf> {
+    let mut current = exe;
+    for _ in 0..6 {
+        if current.extension().and_then(|e| e.to_str()) == Some("app") {
+            return Some(current.to_path_buf());
+        }
+        current = current.parent()?;
+    }
+    None
+}
+
+fn duplicate_apps_in(
+    bundle_id: &str,
+    current_bundle: Option<&std::path::Path>,
+    dirs: &[PathBuf],
+) -> Vec<String> {
+    let mut found = Vec::new();
+    let current_canonical = current_bundle.and_then(|path| fs::canonicalize(path).ok());
+    for dir in dirs {
+        let Ok(entries) = fs::read_dir(dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("app") {
+                continue;
+            }
+            let canonical = fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+            if current_canonical.as_ref() == Some(&canonical) {
+                continue;
+            }
+            let info = path.join("Contents").join("Info.plist");
+            if plist_string(&info, "CFBundleIdentifier").as_deref() == Some(bundle_id) {
+                found.push(canonical.to_string_lossy().into_owned());
+            }
+        }
+    }
+    found.sort();
+    found.dedup();
+    found
+}
+
+fn signature_for_bundle(bundle: &std::path::Path) -> SignatureInfo {
+    let output = Command::new("/usr/bin/codesign")
+        .args(["-d", "-r-", "-vv"])
+        .arg(bundle)
+        .output();
+    match output {
+        Ok(output) => {
+            let combined = format!(
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stderr),
+                String::from_utf8_lossy(&output.stdout)
+            );
+            parse_codesign_diagnostics(&combined)
+        }
+        Err(_) => SignatureInfo {
+            adhoc: true,
+            ..SignatureInfo::default()
+        },
+    }
+}
+
+/// Current executable/bundle identity and duplicate-install diagnostics. All
+/// lookups are read-only; no TCC prompt is triggered.
+pub fn bundle_identity() -> BundleIdentity {
+    let exe = std::env::current_exe().unwrap_or_default();
+    let bundle = bundle_path_from_exe(&exe);
+    let inside_app = bundle.is_some();
+    let bundle_id = bundle.as_ref().and_then(|path| {
+        plist_string(
+            &path.join("Contents").join("Info.plist"),
+            "CFBundleIdentifier",
+        )
+    });
+    let version = bundle.as_ref().and_then(|path| {
+        plist_string(
+            &path.join("Contents").join("Info.plist"),
+            "CFBundleShortVersionString",
+        )
+    });
+    let signature = bundle
+        .as_ref()
+        .map(|path| signature_for_bundle(path))
+        .unwrap_or(SignatureInfo {
+            adhoc: true,
+            ..SignatureInfo::default()
+        });
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_default();
+    let dirs = vec![
+        PathBuf::from("/Applications"),
+        PathBuf::from("/System/Applications"),
+        home.join("Applications"),
+    ];
+    let duplicate_paths = bundle_id
+        .as_deref()
+        .map(|id| duplicate_apps_in(id, bundle.as_deref(), &dirs))
+        .unwrap_or_default();
+    let mut warnings = Vec::new();
+    if !inside_app {
+        warnings.push(
+            "This is a bare executable outside a .app bundle; macOS attributes TCC grants to the terminal/responsible process. Launch AlterC.app (or AlterC Dev.app) instead."
+                .to_owned(),
+        );
+    }
+    if signature.adhoc {
+        warnings.push(
+            "This build is ad-hoc signed; each rebuild changes its designated requirement and resets TCC grants. Use a stable local or release signing identity."
+                .to_owned(),
+        );
+    }
+    for duplicate in &duplicate_paths {
+        warnings.push(format!(
+            "Another copy of {} with the same bundle id exists at {duplicate}. Remove or replace it so only one app owns the TCC grant.",
+            bundle_id.as_deref().unwrap_or("AlterC")
+        ));
+    }
+    BundleIdentity {
+        executable_path: exe.to_string_lossy().into_owned(),
+        bundle_path: bundle.map(|path| path.to_string_lossy().into_owned()),
+        bundle_id,
+        version,
+        inside_app,
+        signature,
+        duplicate_paths,
+        warnings,
+    }
+}
+
+pub fn permission_settings_anchor(service: &str) -> (&'static str, &'static str) {
+    match service {
+        "accessibility" => (
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+            "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension",
+        ),
+        "screen_recording" | "screen_capture" => (
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+            "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension",
+        ),
+        "microphone" | "mic" => (
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
+            "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension",
+        ),
+        "input_monitoring" => (
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
+            "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension",
+        ),
+        _ => (
+            "x-apple.systempreferences:com.apple.preference.security?Privacy",
+            "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension",
+        ),
+    }
+}
+
+/// Open the exact deep link; if macOS 27+ rejects it, fall back to the
+/// Privacy & Security root pane and surface the URL in the error if even that
+/// fails. UI copy never relies on pane titles.
+pub fn open_permission_settings(service: &str) -> Result<(), String> {
+    let (primary, fallback) = permission_settings_anchor(service);
+    match open_url(primary) {
+        Ok(()) => Ok(()),
+        Err(primary_err) => match open_url(fallback) {
+            Ok(()) => Ok(()),
+            Err(fallback_err) => Err(format!(
+                "Could not open System Settings ({primary_err}; fallback {fallback}: {fallback_err})"
+            )),
+        },
+    }
+}
+
+/// Run `tccutil reset` only for this app's own bundle id, then relaunch.
+pub fn reset_tcc_and_relaunch(service: &str) -> Result<(), String> {
+    let identity = bundle_identity();
+    let Some(bundle_id) = identity.bundle_id.as_deref() else {
+        return Err("Not running from an app bundle; cannot reset TCC safely.".to_owned());
+    };
+    if bundle_id != "xyz.altermode.alterc" && bundle_id != "xyz.altermode.alterc.dev" {
+        return Err(format!(
+            "Refusing to reset TCC for unexpected bundle id `{bundle_id}`."
+        ));
+    }
+    let tcc_service = match service {
+        "accessibility" => "Accessibility",
+        "screen_recording" | "screen_capture" => "ScreenCapture",
+        "microphone" | "mic" => "Microphone",
+        "input_monitoring" => "ListenEvent",
+        other => return Err(format!("Unknown TCC service `{other}`.")),
+    };
+    let output = Command::new("/usr/bin/tccutil")
+        .args(["reset", tcc_service, bundle_id])
+        .output()
+        .map_err(|err| format!("Could not run tccutil: {err}"))?;
+    if !output.status.success() {
+        let detail = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        return Err(format!("tccutil reset {tcc_service} failed: {detail}"));
+    }
+    relaunch_current_bundle()
+}
+
+/// Real permission probes run in the app process. A raw status flag is never
+/// treated as sufficient when a cheap operation probe can catch stale TCC.
+pub fn permission_doctor() -> serde_json::Value {
+    permission_doctor_with_mic_probe(false)
+}
+
+/// Full doctor including a short 300 ms microphone capture probe. Call this
+/// only for explicit user refresh/tests or right after granting, never from
+/// idle polling, so the microphone stays closed while a task is Waiting.
+pub fn permission_doctor_full() -> serde_json::Value {
+    permission_doctor_with_mic_probe(true)
+}
+
+pub fn permission_doctor_with_mic_probe(probe_mic: bool) -> serde_json::Value {
+    let identity = bundle_identity();
+    let mut permissions = serde_json::Map::new();
+    let ax = {
+        let raw = ui_permissions().accessibility;
+        #[cfg(target_os = "macos")]
+        let probe = direct_tcc::accessibility_probe();
+        #[cfg(not(target_os = "macos"))]
+        let probe: Result<String, String> = Ok("non-macOS test".to_owned());
+        serde_json::json!({
+            "service": "accessibility",
+            "raw": raw,
+            "probe_ok": probe.is_ok(),
+            "detail": probe.err().unwrap_or_else(|| "focused application attribute readable".to_owned()),
+        })
+    };
+    permissions.insert("accessibility".to_owned(), ax);
+    let screen = {
+        let raw = ui_permissions().screen_recording;
+        #[cfg(target_os = "macos")]
+        let probe = direct_tcc::screen_capture_probe();
+        #[cfg(not(target_os = "macos"))]
+        let probe: Result<(u64, u64), String> = Ok((1, 1));
+        serde_json::json!({
+            "service": "screen_recording",
+            "raw": raw,
+            "probe_ok": probe.is_ok(),
+            "detail": match probe {
+                Ok((width, height)) => format!("captured {width}x{height} frame"),
+                Err(err) => err,
+            },
+        })
+    };
+    permissions.insert("screen_recording".to_owned(), screen);
+    let mic = {
+        let raw = crate::audio::mic_authorization();
+        let probe = if raw == 0 {
+            Err("AVCaptureDevice authorization status is 0 (not requested yet)".to_owned())
+        } else if raw != 3 {
+            Err(format!(
+                "AVCaptureDevice authorization status is {raw} (3 = authorized)"
+            ))
+        } else if probe_mic {
+            crate::audio::probe_microphone_short().map(|ms| format!("captured {ms} ms of audio"))
+        } else {
+            Ok("AVCaptureDevice authorized; press Refresh/Test Microphone for a 300 ms capture probe".to_owned())
+        };
+        serde_json::json!({
+            "service": "microphone",
+            "raw": raw,
+            "probe_ok": raw == 3 && probe.is_ok(),
+            "detail": match probe {
+                Ok(detail) => detail,
+                Err(err) => err,
+            },
+        })
+    };
+    permissions.insert("microphone".to_owned(), mic);
+    let input = {
+        let raw = {
+            #[cfg(target_os = "macos")]
+            {
+                direct_tcc::input_monitoring()
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                false
+            }
+        };
+        serde_json::json!({
+            "service": "input_monitoring",
+            "raw": raw,
+            "probe_ok": raw,
+            "detail": if raw { "CGPreflightListenEventAccess is true" } else { "CGPreflightListenEventAccess is false" },
+        })
+    };
+    permissions.insert("input_monitoring".to_owned(), input);
+    let raw_screen = ui_permissions().screen_recording;
+    let raw_ax = ui_permissions().accessibility;
+    let raw_input = {
+        #[cfg(target_os = "macos")]
+        {
+            direct_tcc::input_monitoring()
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            false
+        }
+    };
+    serde_json::json!({
+        "screen_capture": raw_screen,
+        "accessibility": raw_ax,
+        "microphone": crate::audio::mic_authorization(),
+        "input_monitoring": raw_input,
+        "identity": identity,
+        "permissions": permissions,
+        "warnings": identity.warnings,
+    })
+}
+
+pub fn request_input_monitoring() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        direct_tcc::request_input_monitoring()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
+pub fn reset_or_regrant(service: &str) -> Result<(), String> {
+    // Reset only our bundle id, relaunch, and let the fresh process request
+    // from the app identity. The caller needs no manual tccutil invocation.
+    reset_tcc_and_relaunch(service)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn codesign_parser_detects_adhoc_and_stable_requirement() {
+        let adhoc = "Identifier=xyz.altermode.alterc\nSignature=adhoc\nCDHash=abcd\ndesignated => cdhash H\"abcd\"\n";
+        let parsed = parse_codesign_diagnostics(adhoc);
+        assert!(parsed.adhoc);
+        assert_eq!(parsed.identifier.as_deref(), Some("xyz.altermode.alterc"));
+        assert!(
+            parsed
+                .designated_requirement
+                .as_deref()
+                .unwrap()
+                .contains("cdhash")
+        );
+        let stable = "Identifier=xyz.altermode.alterc\nAuthority=AlterC Release Signing\nAuthority=Developer ID Certification Authority\nTeamIdentifier=not set\ndesignated => identifier \"xyz.altermode.alterc\" and certificate root = H\"64837\"\n";
+        let parsed = parse_codesign_diagnostics(stable);
+        assert!(!parsed.adhoc);
+        assert_eq!(parsed.authorities.len(), 2);
+        assert_eq!(parsed.team_id, None);
+        assert!(
+            parsed
+                .designated_requirement
+                .as_deref()
+                .unwrap()
+                .contains("identifier")
+        );
+    }
+
+    #[test]
+    fn deep_links_cover_required_services_and_fallback() {
+        for service in [
+            "accessibility",
+            "screen_recording",
+            "microphone",
+            "input_monitoring",
+        ] {
+            let (primary, fallback) = permission_settings_anchor(service);
+            assert!(primary.contains("x-apple.systempreferences:"));
+            assert!(fallback.contains("PrivacySecurity.extension"));
+            assert_ne!(primary, fallback);
+        }
+        assert!(
+            permission_settings_anchor("accessibility")
+                .0
+                .contains("Privacy_Accessibility")
+        );
+        assert!(
+            permission_settings_anchor("input_monitoring")
+                .0
+                .contains("Privacy_ListenEvent")
+        );
+    }
+
+    #[test]
+    fn duplicate_app_detection_warns_only_for_same_bundle_id_and_ignores_self() {
+        let base = std::env::temp_dir().join(format!(
+            "alterc-doctor-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let write_app = |dir: &std::path::Path, name: &str, id: &str| {
+            let app = dir.join(name);
+            std::fs::create_dir_all(app.join("Contents")).unwrap();
+            std::fs::write(
+                app.join("Contents").join("Info.plist"),
+                format!(
+                    "<?xml version=\"1.0\"?><plist><dict><key>CFBundleIdentifier</key><string>{id}</string><key>CFBundleShortVersionString</key><string>1.0.3</string></dict></plist>"
+                ),
+            )
+            .unwrap();
+            app
+        };
+        let installed_dir = base.join("Applications");
+        let dev_dir = base.join("Dev");
+        std::fs::create_dir_all(&installed_dir).unwrap();
+        std::fs::create_dir_all(&dev_dir).unwrap();
+        let self_app = write_app(&installed_dir, "AlterC.app", "xyz.altermode.alterc");
+        write_app(&installed_dir, "AlterC Dev.app", "xyz.altermode.alterc.dev");
+        write_app(&dev_dir, "AlterC Copy.app", "xyz.altermode.alterc");
+        let duplicates = duplicate_apps_in(
+            "xyz.altermode.alterc",
+            Some(&self_app),
+            &[installed_dir.clone(), dev_dir.clone()],
+        );
+        assert_eq!(duplicates.len(), 1);
+        assert!(duplicates[0].ends_with("AlterC Copy.app"));
+        // Same bundle id in dev app is not a duplicate of release id.
+        let dev_dupes =
+            duplicate_apps_in("xyz.altermode.alterc.dev", None, &[installed_dir.clone()]);
+        assert_eq!(dev_dupes.len(), 1);
+        assert!(dev_dupes[0].ends_with("AlterC Dev.app"));
+        assert!(
+            plist_string(
+                &self_app.join("Contents").join("Info.plist"),
+                "CFBundleIdentifier"
+            )
+            .as_deref()
+                == Some("xyz.altermode.alterc")
+        );
+        assert_eq!(
+            bundle_path_from_exe(&self_app.join("Contents/MacOS/AlterC")),
+            Some(self_app)
+        );
+        assert_eq!(
+            bundle_path_from_exe(std::path::Path::new("/tmp/alterc")),
+            None
+        );
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn bare_binary_identity_warns_about_responsible_process() {
+        let identity = BundleIdentity {
+            executable_path: "/tmp/alterc".to_owned(),
+            inside_app: false,
+            signature: SignatureInfo {
+                adhoc: true,
+                ..SignatureInfo::default()
+            },
+            ..BundleIdentity::default()
+        };
+        assert!(!identity.inside_app);
+        assert!(identity.signature.adhoc);
+        assert!(permission_doctor()["permissions"].is_object());
+    }
+
+    #[test]
+    fn reset_refuses_when_not_inside_expected_bundle_in_tests() {
+        // Unit test executable is not AlterC.app; reset must refuse instead of
+        // running tccutil for a random bundle id.
+        let result = reset_tcc_and_relaunch("microphone");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_lowercase().contains("bundle"));
     }
 }

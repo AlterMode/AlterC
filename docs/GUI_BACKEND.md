@@ -1,20 +1,36 @@
-# GUI backend (Observer/Executor v2 spike)
+# GUI backend (Observer/Executor v2)
 
-This is an engineering note for the `gui-v2` spike, not a release feature.
-It adds a backend-neutral observation/action contract (`crates/gui`), a
-deterministic mock backend for CI, an optional macOS adapter, and two
-model-facing tools (`observe`, `act`) gated behind `gui-v2`. The existing
-`scan_window`, `click_text`, `type_text`, `press_key`, `wait_text` sidecar
-tools and the v0.2 planner loop keep working unchanged.
+`crates/gui` is the backend-neutral observation/action contract used by the
+release app. The bundle script builds `alterc-desktop` with
+`--features gui-v2-native`, so Accessibility, Screen Recording, app launch,
+menu mining/actions and input run in AlterC.app itself. `MockDesktop` is the
+deterministic CI backend. Default workspace tests compile without `gui-v2` and
+keep the historical feature-off behavior; CI additionally runs the `gui-v2`
+tests and a compile check with `gui-v2-native`.
 
-Everything below defaults off:
+Current release details (see `docs/SESSIONS_AND_SKILLS.md` for sessions/skills):
 
 - `alterc-gui` default features compile only the data model and `MockDesktop`.
-- `alterc-desktop` has no new tools unless built with `--features gui-v2`.
+- With `gui-v2`, the planner gets `observe`, `act`, `app_actions`, `app_launch`
+  and `session_wait`; legacy sidecar UI tools (`scan_window`, `ax_windows`,
+  `click_text`, `type_text`, `press_key`, `wait_text`) are hidden unless
+  `ALTERC_LEGACY_UI=1` is set for debugging.
 - The macOS adapter (`computer-use-rs`) is behind `alterc-gui`'s
-  `macos-native` feature; the app convenience feature is `gui-v2-native`.
+  `macos-native` feature; the app convenience feature is `gui-v2-native`, and
+  its minimum macOS is 14.0 (`LSMinimumSystemVersion`).
+- `Element` now carries `identifier`, and `WindowInfo` carries an optional
+  `frame`. `Action::Menu { path }` invokes AX menu items in-process;
+  predicates include `WindowTitleMatches`, `ElementValue`, `ElementEnabled`
+  and `ElementPresent`. `DesktopBackend` also exposes `launch_app`,
+  `mine_menu_actions` and `app_identity` for AXD/app maps.
 - `PrivacyConfig.share_screenshots` and `ProviderConfig.vision` both default
-  to `false`.
+  to `false`; observe requests no pixels unless both are on and
+  `include_screenshot=true`. Region watchers report a clear error instead of
+  capturing when those opt-ins are off.
+- Legacy `ui-*` helpers are not shipped in the bundle. `./scripts/install.sh`
+  exists only for explicit `ALTERC_LEGACY_UI=1` debugging and its helper
+  binaries never own release TCC grants. No model weights (including the old
+  Rocuronium detector) are bundled.
 
 ## Contract and mock backend
 
@@ -22,15 +38,18 @@ Everything below defaults off:
 
 - `SnapshotId`, `ElementId`, `ElementRef { snapshot, element }`.
   `ElementRef` is always a pair; there is no element-only reference.
-- `Element` carries role, label, optional value, enabled/focused/editable/secure
-  flags, bounds and action names. `Observation` adds app/window metadata,
-  paging/truncation flags and an optional `Screenshot`.
+- `Element` carries role, label, optional identifier, optional value,
+  enabled/focused/editable/secure flags, bounds and action names. `Observation`
+  adds app/window metadata (including window frame), paging/truncation flags
+  and an optional `Screenshot`.
 - `ActionPlan { snapshot, steps, stop_on_error }` with `Action` variants
-  `Press`, `SetValue`, `TypeText`, `Key`, `Scroll`, `Drag`, `WaitFor`,
+  `Press`, `SetValue`, `TypeText`, `Key`, `Scroll`, `Drag`, `Menu`, `WaitFor`,
   `SelectText`. `ActOutcome` contains per-step results, a compact `delta`
   (`added`, `removed`, `changed`), a fresh `new_snapshot` and its observation.
 - `DesktopBackend` is `observe(&ObserveRequest)` plus
-  `act(ActionPlan, &AtomicBool)`; both are synchronous and `Send + Sync`.
+  `act(ActionPlan, &AtomicBool)`, with default `launch_app`,
+  `mine_menu_actions` and `app_identity` methods for launch/menu/AppMap. All
+  are synchronous and `Send + Sync`.
 
 Hard rules enforced by the mock and covered by tests in
 `crates/gui/src/mock.rs` and `lib.rs`:
@@ -99,8 +118,8 @@ existing lockfile `base64` crate.
 fields are `#[serde(default)]`, so old `config.json` files deserialize with
 both off. `alterc_core::should_attach_screenshot(&config, provider)` returns
 `config.privacy.share_screenshots && provider.vision`; tests cover the full
-truth table and missing-field migration. There is no Settings UI change in
-this spike; the flags are edited in config for now.
+truth table and missing-field migration. These remain config-file flags in
+this release; the Permissions/Skills UI does not enable them implicitly.
 
 The agent gates at both points: `observe` passes
 `include_screenshot = requested && share && vision` to the backend, so pixels
@@ -112,12 +131,17 @@ the saved tool result text. Agent tests use a mock HTTP provider to assert no
 
 ## Agent tools (`gui-v2`)
 
-With `--features gui-v2`, `tool_specs()` appends `observe` and `act` after the
-existing 13 specs (their names, descriptions and parameter schemas are
-unchanged). `tool_specs_for_prompt` keeps its old subset routing; general
-tasks keep the full list. `observe` is classified read-only for scan-cache
-purposes, but GUI calls stay in the serial loop because snapshots are ordered
-state; `act` is never read-only and always executes steps one at a time.
+With `--features gui-v2`, `tool_specs()` hides the legacy sidecar UI tools
+(`scan_window`, `ax_windows`, `click_text`, `type_text`, `press_key`,
+`wait_text`) unless `ALTERC_LEGACY_UI=1`, and exposes `observe`, `act`,
+`app_actions`, `app_launch` and `session_wait`. `tool_specs_for_prompt` keeps
+the old subset routing when legacy UI is enabled and otherwise routes
+scan/observe prompts to `observe`/`app_actions`; general tasks keep the full
+non-legacy list. `observe`/`app_actions` are classified read-only for
+scan-cache purposes, but GUI calls stay in the serial loop because snapshots
+are ordered state; `act` is never read-only and executes steps one at a time.
+`session_wait` uses the core watch engine with the same backend and blocks
+locally without planner round-trips.
 
 `ProviderRuntime::new(provider, api_key)` is the common constructor.
 Under `gui-v2` it also has `share_screenshots: bool` and an injectable
@@ -247,32 +271,28 @@ cargo check -p alterc-gui --features macos-native --target aarch64-apple-darwin
   result. A busy 1280 px window screenshot can approach the cap; the provider
   request fails with a clear validation message rather than silently
   truncating.
-- `MacDesktop` uses `#[allow]`-free `Mutex` locking; one backend call runs at
-  a time. There is no multi-session threading, no `needs_input`/
-  `needs_confirm`/`ask_user`, no mid-run steering, no policy runtime/approvals/
-  blocked-app list, and no planner outcome contract in this spike.
-- TCC grants are tied to the app signature. Public builds remain ad-hoc and
-  can reset Accessibility/Screen Recording grants across rebuilds; Developer
-  ID signing remains future work.
-- The app-facing `gui-v2` feature alone provides MockDesktop only; the real
-  adapter needs `gui-v2-native` (or `alterc-gui/macos-native` in another
-  frontend). There is no UI toggle for `privacy.share_screenshots` or
-  `provider.vision` yet; both are config-file fields.
+- `MacDesktop` uses `Mutex` locking; one backend call runs at a time. Task
+  sessions/watchers/skills live in `crates/core` and `session_runtime.rs`, not
+  inside the backend's snapshot lock; `needs_confirmation` is represented in
+  session outcomes/history, and mid-run steering stays in the planner loop.
+- TCC grants are tied to the app signature. Public builds use the stable
+  self-signed `AlterC Release Signing` identity from repository secrets
+  (1.0.3+); Developer ID + notarization remains the trusted future path.
+- The release bundle uses `gui-v2-native`; default workspace tests compile
+  without it (MockDesktop/legacy code paths). Screenshot sharing and provider
+  vision remain config-file opt-ins (both default false).
 
 ## Deferred for future work
 
-- Workflow IR v2 typed effects, resolution ladder, parameterization and
-  recipe learning are intentionally not implemented here; they remain a
-  separate design (see `docs/ROADMAP.md` and `docs/design/`).
-- Add Settings UI controls for screenshot sharing and provider vision with
-  explicit consent copy and per-provider warnings.
-- Expose AX subrole/secure state upstream or move secure-field detection into
-  a small audited AX helper before enabling real adapter use by default.
-- Replace/suppress the dependency's private SkyLight capture and shortcut
-  paths, or gate them behind the same explicit opt-in as `FocusedBackground`.
-- Consider an `agent-desktop` sidecar or raw AX fallback only if the pinned
-  dependency blocks a required behavior; record the reason and smoke numbers
-  if that happens.
-- Multi-session observation, coordinator/executor threading, approvals/policy
-  runtime, planner outcome contract, and mid-run user steering belong to the
-  next architecture slice.
+- Eye Pack/vision grounding, model-based VAD (Silero) and board/FEN
+  recognition are not part of this release; no such weights are bundled.
+- Real-game Chess calibration/hands-free smoke remains manual until the board
+  rect is measured on the user's Chess window (`--calibrate-chess`).
+- Settings UI controls for screenshot sharing/provider vision and per-provider
+  warnings remain config-file only.
+- AX subrole/secure-field detection should move into an audited shared AX
+  helper when upstream exposes subrole; the current heuristic plus
+  label/identifier redaction is documented in `docs/SESSIONS_AND_SKILLS.md`.
+- Replace/suppress the pinned dependency's private SkyLight capture/shortcut
+  paths, or keep `FocusedBackground` behind its explicit opt-in.
+- A background login agent that keeps watchers alive after quit is deferred.

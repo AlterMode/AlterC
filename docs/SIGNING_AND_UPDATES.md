@@ -92,3 +92,25 @@ Store, and what changed in 1.0.3.
   shows the exact error.
 - Models: Settings → Voice shows installed languages from disk; if a pack file
   is missing, use Install missing language (no need to reinstall the kit).
+
+## v2 permission identity changes
+
+The v2 interactive layer moved every TCC-sensitive operation into the app
+process: microphone capture (`cpal` + `AVCaptureDevice` authorization with
+`NSMicrophoneUsageDescription` in Info.plist), AX observation/actions, menu
+mining (`AXMenuBar`), app launch waiting, and the Teach-mode event tap. The
+old Swift `alterc-system` helper and the four `ui-*` sidecars are no longer
+used by the default planner, are not copied into the release bundle, and are
+kept only under `ALTERC_LEGACY_UI=1` for local debugging. This removes the
+"terminal works, app fails" mismatch where a helper inherited a different
+responsible-process identity.
+
+Settings → Permissions now shows the bundle path/bundle id/version, codesign
+identifier/authorities/team/designated requirement, duplicate app copies with
+the same bundle id, and warnings for a bare binary or ad-hoc signature. Each
+service shows raw status plus an in-process probe; **Reset & Re-grant** runs
+`tccutil reset <Service> <bundle-id>` only for `xyz.altermode.alterc` or
+`xyz.altermode.alterc.dev` and relaunches. The 300 ms microphone probe runs on
+explicit Refresh/Grant, not in background polling. The dev bundle
+(`dist/AlterC Dev.app`, id `xyz.altermode.alterc.dev`, local signing) is
+separate from release so testing does not duplicate or reset release TCC rows.

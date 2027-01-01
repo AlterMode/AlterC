@@ -7,10 +7,14 @@
 //! (`Delivery::FocusedBackground`) is opt-in through [`MacOptions`] or
 //! `ALTERC_GUI_PRIVATE_SKYLIGHT=1`.
 
+use std::path::Path;
+use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
+
+use alterc_core::appmap::MenuAction;
 
 use computer_use::{
     CaptureOptions, ClickMethod, ClickOptions, ClickTarget, Computer, Delivery, ElementStates,
@@ -159,13 +163,32 @@ impl DesktopBackend for MacDesktop {
     fn observe(&self, req: &ObserveRequest) -> GuiResult<Observation> {
         let mut inner = self.lock();
         let options = inner.options.clone();
-        let captured = capture(
+        let captured = match capture(
             &mut inner.computer,
             &options,
             &req.app,
             req.window.as_deref(),
             req.include_screenshot,
-        )?;
+        ) {
+            Ok(captured) => captured,
+            // Never trust an old window id/title forever: if the selector is
+            // no longer present, resolve the app's current AX main window.
+            Err(GuiError::AppNotFound) if req.window.is_some() => capture(
+                &mut inner.computer,
+                &options,
+                &req.app,
+                None,
+                req.include_screenshot,
+            )
+            .map_err(|err| match err {
+                GuiError::AppNotFound => GuiError::Backend(format!(
+                    "app or window `{}` was not found or is hidden/off the current Space; launch it or switch to its Space (accessibility window resolve failed)",
+                    req.app
+                )),
+                other => other,
+            })?,
+            Err(err) => return Err(err),
+        };
         inner.next_snapshot = inner.next_snapshot.saturating_add(1);
         let snapshot = SnapshotId(inner.next_snapshot);
         inner.snapshot = snapshot;
@@ -279,6 +302,89 @@ impl DesktopBackend for MacDesktop {
         }
         outcome
     }
+
+    fn launch_app(&self, target: &str, timeout_ms: u64) -> GuiResult<Observation> {
+        launch_and_wait(self, target, timeout_ms)
+    }
+
+    fn mine_menu_actions(&self, app: &str) -> GuiResult<Vec<MenuAction>> {
+        let root = mac_ax::mine_app_menu_tree(app).map_err(GuiError::Backend)?;
+        Ok(alterc_core::appmap::mine_menu_actions(&root))
+    }
+
+    fn app_identity(&self, app: &str) -> Option<(String, alterc_core::appmap::AppSource)> {
+        mac_ax::app_identity(app)
+    }
+}
+
+fn launch_and_wait(desktop: &MacDesktop, target: &str, timeout_ms: u64) -> GuiResult<Observation> {
+    let target = target.trim();
+    if target.is_empty() {
+        return Err(GuiError::Backend(
+            "app_launch requires a bundle id, app name or .app path".to_owned(),
+        ));
+    }
+    let status = if target.ends_with(".app") && Path::new(target).exists() {
+        Command::new("/usr/bin/open").args(["-a", target]).status()
+    } else if target.contains('.') && !target.contains('/') && !target.contains(' ') {
+        // LaunchServices bundle id (e.g. com.apple.Chess).
+        Command::new("/usr/bin/open").args(["-b", target]).status()
+    } else {
+        Command::new("/usr/bin/open").args(["-a", target]).status()
+    }
+    .map_err(|err| GuiError::Backend(format!("could not launch {target}: {err}")))?;
+    if !status.success() {
+        return Err(GuiError::Backend(format!(
+            "open failed for {target} with {status}"
+        )));
+    }
+    let timeout = timeout_ms.clamp(250, 20_000);
+    let started = Instant::now();
+    let poll = Duration::from_millis(150);
+    let mut last_error = GuiError::Timeout;
+    loop {
+        {
+            let mut inner = desktop.lock();
+            let options = inner.options.clone();
+            match capture(&mut inner.computer, &options, target, None, false) {
+                Ok(captured) => {
+                    let ready = !captured.elements.is_empty()
+                        || captured
+                            .window
+                            .as_ref()
+                            .and_then(|window| window.title.as_deref())
+                            .is_some_and(|title| !title.is_empty());
+                    if ready {
+                        inner.next_snapshot = inner.next_snapshot.saturating_add(1);
+                        let snapshot = SnapshotId(inner.next_snapshot);
+                        inner.snapshot = snapshot;
+                        inner.last_elements = captured.elements.clone();
+                        let observation = Observation {
+                            snapshot,
+                            app: captured.app.clone(),
+                            window: captured.window.clone(),
+                            elements: captured.elements.clone(),
+                            screenshot: None,
+                            truncated: captured.truncated,
+                            total_elements: captured.total_elements,
+                        };
+                        inner.captured = Some(captured);
+                        return Ok(observation);
+                    }
+                }
+                Err(err) => last_error = err,
+            }
+        }
+        if started.elapsed() >= Duration::from_millis(timeout) {
+            return Err(match last_error {
+                GuiError::AppNotFound => GuiError::Backend(format!(
+                    "app `{target}` did not expose an accessibility tree within {timeout} ms"
+                )),
+                other => other,
+            });
+        }
+        thread::sleep(poll);
+    }
 }
 
 fn map_permissions(permissions: computer_use::Permissions) -> MacPermissions {
@@ -367,6 +473,12 @@ fn capture(
             .unwrap_or_default(),
         title: state.window.title.clone(),
         app: state.app.name.clone(),
+        frame: Some(Rect::new(
+            state.window.frame.origin.x,
+            state.window.frame.origin.y,
+            state.window.frame.size.width,
+            state.window.frame.size.height,
+        )),
     });
     let screenshot = state.screenshot.as_ref().map(|shot| Screenshot {
         png: shot.png().to_vec(),
@@ -405,6 +517,7 @@ fn capture(
                 source.platform_role.clone()
             },
             label,
+            identifier: source.identifier.as_deref().map(|id| truncate_text(id)),
             value,
             enabled: !source.states.contains(ElementStates::DISABLED),
             focused: source.states.contains(ElementStates::FOCUSED)
@@ -488,11 +601,26 @@ fn validate_plan(captured: &Captured, plan: &ActionPlan, current: SnapshotId) ->
                     }
                 }
             }
+            Action::Menu { path } => {
+                if path.is_empty()
+                    || path.len() > 4
+                    || path.iter().any(|part| part.trim().is_empty())
+                {
+                    return Err(GuiError::Backend(
+                        "menu action needs a non-empty path (max 4 items)".to_owned(),
+                    ));
+                }
+            }
             Action::WaitFor { predicate, .. } => match predicate {
-                Predicate::ElementValueContains { target, .. } => {
+                Predicate::ElementValueContains { target, .. }
+                | Predicate::ElementValue { target, .. }
+                | Predicate::ElementEnabled { target }
+                | Predicate::ElementPresent { target } => {
                     validate_target(captured, current, target)?;
                 }
-                Predicate::ElementExists { .. } | Predicate::TextAppears { .. } => {}
+                Predicate::ElementExists { .. }
+                | Predicate::TextAppears { .. }
+                | Predicate::WindowTitleMatches { .. } => {}
             },
         }
     }
@@ -617,6 +745,10 @@ fn execute_step(
                 .map_err(map_error)?;
             Ok(MacStepStatus::Done)
         }
+        Action::Menu { path } => {
+            mac_ax::press_menu_path(app, path).map_err(GuiError::Backend)?;
+            Ok(MacStepStatus::Done)
+        }
         Action::WaitFor {
             predicate,
             timeout_ms,
@@ -699,6 +831,53 @@ fn evaluate_predicate(captured: &Captured, snapshot: SnapshotId, predicate: &Pre
                             .map(|value| value.to_lowercase().contains(&needle))
                             .unwrap_or(false))
             })
+        }
+        Predicate::WindowTitleMatches { pattern } => captured
+            .window
+            .as_ref()
+            .and_then(|window| window.title.as_deref())
+            .map(|title| alterc_core::pattern::regex_lite_matches_lenient(pattern, title))
+            .unwrap_or(false),
+        Predicate::ElementValue {
+            target,
+            equals,
+            contains,
+        } => {
+            if target.snapshot != snapshot {
+                return false;
+            }
+            let Some(element) = captured
+                .elements
+                .iter()
+                .find(|element| element.id == target.element)
+                .filter(|element| !element.secure)
+            else {
+                return false;
+            };
+            let Some(value) = element.value.as_deref() else {
+                return false;
+            };
+            let equals_ok = equals.as_deref().is_none_or(|expected| value == expected);
+            let contains_ok = contains
+                .as_deref()
+                .is_none_or(|needle| value.contains(needle));
+            equals_ok && contains_ok && (equals.is_some() || contains.is_some())
+        }
+        Predicate::ElementEnabled { target } => {
+            target.snapshot == snapshot
+                && captured
+                    .elements
+                    .iter()
+                    .find(|element| element.id == target.element)
+                    .map(|element| element.enabled)
+                    .unwrap_or(false)
+        }
+        Predicate::ElementPresent { target } => {
+            target.snapshot == snapshot
+                && captured
+                    .elements
+                    .iter()
+                    .any(|element| element.id == target.element)
         }
     }
 }
@@ -840,5 +1019,362 @@ mod tests {
             map_error(ComputerError::ActionFailed("denied".to_owned())),
             GuiError::Backend(message) if message.contains("denied")
         ));
+    }
+}
+
+/// Minimal in-process AX menu helpers for menu mining and `Action::Menu`.
+/// This runs in the app process so TCC attributes Accessibility to AlterC.app
+/// itself; no sidecar/helper is spawned. Calls are bounded by node/depth caps.
+mod mac_ax {
+    use std::ffi::{CStr, CString, c_char, c_void};
+    use std::ptr;
+
+    use objc2_app_kit::{NSRunningApplication, NSWorkspace};
+    use objc2_foundation::NSString;
+
+    use alterc_core::appmap::{MAX_MENU_NODES, RawMenuNode};
+
+    const UTF8: u32 = 0x0800_0100;
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFStringCreateWithCString(
+            allocator: *const c_void,
+            string: *const c_char,
+            encoding: u32,
+        ) -> *const c_void;
+        fn CFStringGetCString(
+            string: *const c_void,
+            buffer: *mut c_char,
+            buffer_size: isize,
+            encoding: u32,
+        ) -> bool;
+        fn CFArrayGetCount(array: *const c_void) -> isize;
+        fn CFArrayGetValueAtIndex(array: *const c_void, index: isize) -> *const c_void;
+        fn CFGetTypeID(value: *const c_void) -> usize;
+        fn CFStringGetTypeID() -> usize;
+        fn CFBooleanGetTypeID() -> usize;
+        fn CFBooleanGetValue(value: *const c_void) -> bool;
+        fn CFNumberGetTypeID() -> usize;
+        fn CFNumberGetValue(number: *const c_void, kind: i32, value: *mut c_void) -> bool;
+        fn CFRetain(value: *const c_void) -> *const c_void;
+        fn CFRelease(value: *const c_void);
+    }
+
+    #[link(name = "ApplicationServices", kind = "framework")]
+    unsafe extern "C" {
+        fn AXUIElementCreateApplication(pid: i32) -> *const c_void;
+        fn AXUIElementCopyAttributeValue(
+            element: *const c_void,
+            attribute: *const c_void,
+            value: *mut *const c_void,
+        ) -> i32;
+        fn AXUIElementPerformAction(element: *const c_void, action: *const c_void) -> i32;
+    }
+
+    struct Owned(*const c_void);
+
+    impl Owned {
+        fn from_retained(ptr: *const c_void) -> Option<Self> {
+            if ptr.is_null() { None } else { Some(Self(ptr)) }
+        }
+
+        fn retain(ptr: *const c_void) -> Option<Self> {
+            if ptr.is_null() {
+                None
+            } else {
+                Some(Self(unsafe { CFRetain(ptr) }))
+            }
+        }
+
+        fn ptr(&self) -> *const c_void {
+            self.0
+        }
+    }
+
+    impl Drop for Owned {
+        fn drop(&mut self) {
+            unsafe { CFRelease(self.0) };
+        }
+    }
+
+    fn cf_string(text: &str) -> Option<Owned> {
+        let c = CString::new(text).ok()?;
+        let ptr = unsafe { CFStringCreateWithCString(ptr::null(), c.as_ptr(), UTF8) };
+        Owned::from_retained(ptr)
+    }
+
+    fn attr(element: *const c_void, name: &str) -> Option<Owned> {
+        let attribute = cf_string(name)?;
+        let mut value: *const c_void = ptr::null();
+        let err = unsafe { AXUIElementCopyAttributeValue(element, attribute.ptr(), &mut value) };
+        if err == 0 && !value.is_null() {
+            Owned::from_retained(value)
+        } else {
+            None
+        }
+    }
+
+    fn type_id(value: *const c_void) -> usize {
+        unsafe { CFGetTypeID(value) }
+    }
+
+    unsafe fn string_from_cf(value: *const c_void) -> Option<String> {
+        if type_id(value) != unsafe { CFStringGetTypeID() } {
+            return None;
+        }
+        let mut buffer = vec![0i8; 4096];
+        let ok =
+            unsafe { CFStringGetCString(value, buffer.as_mut_ptr(), buffer.len() as isize, UTF8) };
+        if !ok {
+            return None;
+        }
+        Some(
+            unsafe { CStr::from_ptr(buffer.as_ptr()) }
+                .to_string_lossy()
+                .trim()
+                .to_owned(),
+        )
+    }
+
+    unsafe fn bool_from_cf(value: *const c_void) -> Option<bool> {
+        if type_id(value) == unsafe { CFBooleanGetTypeID() } {
+            Some(unsafe { CFBooleanGetValue(value) })
+        } else {
+            None
+        }
+    }
+
+    unsafe fn int_from_cf(value: *const c_void) -> Option<i32> {
+        if type_id(value) != unsafe { CFNumberGetTypeID() } {
+            return None;
+        }
+        let mut out: i32 = 0;
+        let ok = unsafe {
+            CFNumberGetValue(
+                value,
+                9, // kCFNumberIntType
+                (&mut out as *mut i32).cast::<c_void>(),
+            )
+        };
+        ok.then_some(out)
+    }
+
+    fn str_attr(element: *const c_void, name: &str) -> Option<String> {
+        let value = attr(element, name)?;
+        unsafe { string_from_cf(value.ptr()) }.filter(|s| !s.is_empty())
+    }
+
+    fn bool_attr(element: *const c_void, name: &str) -> Option<bool> {
+        let value = attr(element, name)?;
+        unsafe { bool_from_cf(value.ptr()) }
+    }
+
+    fn int_attr(element: *const c_void, name: &str) -> Option<i32> {
+        let value = attr(element, name)?;
+        unsafe { int_from_cf(value.ptr()) }
+    }
+
+    fn children(element: *const c_void) -> Vec<Owned> {
+        let Some(array) = attr(element, "AXChildren") else {
+            return Vec::new();
+        };
+        if type_id(array.ptr()) != unsafe { CFStringGetTypeID() }
+            && unsafe { CFArrayGetCount(array.ptr()) } > 0
+        {
+            let count = unsafe { CFArrayGetCount(array.ptr()) }.clamp(0, 512) as isize;
+            let mut out = Vec::new();
+            for index in 0..count {
+                let ptr = unsafe { CFArrayGetValueAtIndex(array.ptr(), index) };
+                if let Some(owned) = Owned::retain(ptr) {
+                    out.push(owned);
+                }
+            }
+            out
+        } else {
+            Vec::new()
+        }
+    }
+
+    fn pid_for_app(app: &str) -> Option<i32> {
+        let query = app.trim();
+        if query.is_empty() {
+            return None;
+        }
+        if query.contains('.') && !query.contains(' ') {
+            let bundle = NSString::from_str(query);
+            let apps = NSRunningApplication::runningApplicationsWithBundleIdentifier(&bundle);
+            if let Some(app) = apps.iter().next() {
+                return Some(app.processIdentifier());
+            }
+        }
+        let workspace = NSWorkspace::sharedWorkspace();
+        let apps = workspace.runningApplications();
+        for candidate in apps.iter() {
+            let name = candidate.localizedName().map(|name| name.to_string());
+            let bundle = candidate
+                .bundleIdentifier()
+                .map(|bundle| bundle.to_string());
+            if name
+                .as_deref()
+                .is_some_and(|name| name.eq_ignore_ascii_case(query))
+                || bundle
+                    .as_deref()
+                    .is_some_and(|bundle| bundle.eq_ignore_ascii_case(query))
+            {
+                return Some(candidate.processIdentifier());
+            }
+        }
+        None
+    }
+
+    fn app_element(app: &str) -> Result<Owned, String> {
+        let pid = pid_for_app(app).ok_or_else(|| format!("app `{app}` is not running"))?;
+        let ptr = unsafe { AXUIElementCreateApplication(pid) };
+        Owned::from_retained(ptr).ok_or_else(|| format!("could not create AX element for `{app}`"))
+    }
+
+    fn read_node(element: *const c_void, depth: usize, visited: &mut usize) -> RawMenuNode {
+        *visited += 1;
+        let role = str_attr(element, "AXRole");
+        let title = str_attr(element, "AXTitle").or_else(|| str_attr(element, "AXDescription"));
+        let shortcut_char = str_attr(element, "AXMenuItemCmdChar");
+        let shortcut_modifiers = int_attr(element, "AXMenuItemCmdModifiers").map(|v| v.to_string());
+        let enabled = bool_attr(element, "AXEnabled").unwrap_or(true);
+        let mut out = RawMenuNode {
+            title,
+            role,
+            shortcut_char,
+            shortcut_modifiers,
+            enabled,
+            children: Vec::new(),
+        };
+        if depth < 10 {
+            for child in children(element) {
+                if *visited >= MAX_MENU_NODES {
+                    break;
+                }
+                out.children
+                    .push(read_node(child.ptr(), depth + 1, visited));
+            }
+        }
+        out
+    }
+
+    pub fn app_identity(app: &str) -> Option<(String, alterc_core::appmap::AppSource)> {
+        let query = app.trim();
+        if query.is_empty() {
+            return None;
+        }
+        let workspace = NSWorkspace::sharedWorkspace();
+        let apps = workspace.runningApplications();
+        for candidate in apps.iter() {
+            let name = candidate.localizedName().map(|name| name.to_string());
+            let bundle = candidate
+                .bundleIdentifier()
+                .map(|bundle| bundle.to_string());
+            let matches = name
+                .as_deref()
+                .is_some_and(|name| name.eq_ignore_ascii_case(query))
+                || bundle
+                    .as_deref()
+                    .is_some_and(|bundle| bundle.eq_ignore_ascii_case(query));
+            if !matches {
+                continue;
+            }
+            let bundle_id = bundle.unwrap_or_else(|| query.to_owned());
+            let url = candidate.bundleURL();
+            let path = url
+                .and_then(|url| url.path())
+                .map(|path| path.to_string())
+                .unwrap_or_else(|| query.to_owned());
+            let modified_epoch = std::fs::metadata(&path)
+                .and_then(|meta| meta.modified())
+                .ok()
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|duration| duration.as_secs())
+                .unwrap_or(0);
+            return Some((
+                bundle_id,
+                alterc_core::appmap::AppSource {
+                    path,
+                    bundle_version: String::new(),
+                    modified_epoch,
+                },
+            ));
+        }
+        None
+    }
+
+    pub fn mine_app_menu_tree(app: &str) -> Result<RawMenuNode, String> {
+        let app_el = app_element(app)?;
+        let menu_bar = attr(app_el.ptr(), "AXMenuBar").ok_or_else(|| {
+            "AXMenuBar is unavailable (grant Accessibility to AlterC or check the app window)"
+                .to_owned()
+        })?;
+        let mut visited = 0usize;
+        Ok(read_node(menu_bar.ptr(), 0, &mut visited))
+    }
+
+    fn search_menu_path(
+        node: *const c_void,
+        path: &[String],
+        index: usize,
+        visited: &mut usize,
+    ) -> Option<Owned> {
+        if index >= path.len() || *visited >= MAX_MENU_NODES {
+            return None;
+        }
+        let wanted = path[index].trim();
+        for child in children(node) {
+            *visited += 1;
+            if *visited >= MAX_MENU_NODES {
+                return None;
+            }
+            let title =
+                str_attr(child.ptr(), "AXTitle").or_else(|| str_attr(child.ptr(), "AXDescription"));
+            let role = str_attr(child.ptr(), "AXRole").unwrap_or_default();
+            if title.as_deref().is_some_and(|title| title == wanted) {
+                if index + 1 == path.len() {
+                    return Some(child);
+                }
+                if let Some(found) = search_menu_path(child.ptr(), path, index + 1, visited) {
+                    return Some(found);
+                }
+            }
+            // AXMenu containers often have no title; descend at same depth.
+            if (title.is_none() || role == "AXMenu")
+                && let Some(found) = search_menu_path(child.ptr(), path, index, visited)
+            {
+                return Some(found);
+            }
+        }
+        None
+    }
+
+    pub fn press_menu_path(app: &str, path: &[String]) -> Result<(), String> {
+        if path.is_empty() {
+            return Err("menu path is empty".to_owned());
+        }
+        let app_el = app_element(app)?;
+        let menu_bar = attr(app_el.ptr(), "AXMenuBar").ok_or_else(|| {
+            "AXMenuBar is unavailable (grant Accessibility to AlterC or check the app window)"
+                .to_owned()
+        })?;
+        let mut visited = 0usize;
+        let item = search_menu_path(menu_bar.ptr(), path, 0, &mut visited)
+            .ok_or_else(|| format!("menu item not found: {}", path.join(" > ")))?;
+        if bool_attr(item.ptr(), "AXEnabled") == Some(false) {
+            return Err(format!("menu item is disabled: {}", path.join(" > ")));
+        }
+        let press = cf_string("AXPress").ok_or_else(|| "AXPress unavailable".to_owned())?;
+        let err = unsafe { AXUIElementPerformAction(item.ptr(), press.ptr()) };
+        if err != 0 {
+            return Err(format!(
+                "AXPress failed for {} (AXError {err}); grant Accessibility to AlterC",
+                path.join(" > ")
+            ));
+        }
+        Ok(())
     }
 }

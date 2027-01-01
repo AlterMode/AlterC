@@ -12,9 +12,17 @@ license.workspace = true
 default = []
 # Optional real macOS adapter. Default builds (including CI's workspace tests)
 # never compile or link computer-use-rs; CI only runs `cargo check` with it on arm64.
-macos-native = ["dep:computer-use-rs"]
+macos-native = [
+    "dep:computer-use-rs",
+    "dep:objc2",
+    "dep:objc2-app-kit",
+    "dep:objc2-application-services",
+    "dep:objc2-core-foundation",
+    "dep:objc2-foundation",
+]
 
 [dependencies]
+alterc-core.workspace = true
 serde.workspace = true
 
 # Pinned exactly: young crate (0.3.3, low download counts, partly generated code).
@@ -22,6 +30,13 @@ serde.workspace = true
 # License: MIT OR Apache-2.0. MSRV 1.89 (CI toolchain is 1.97). macOS 14+.
 # Default input path is accessibility/background; FocusedBackground/SkyLight is opt-in.
 computer-use-rs = { version = "=0.3.3", optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6.5", optional = true }
+objc2-app-kit = { version = "0.3.2", optional = true, features = ["NSRunningApplication", "NSWorkspace"] }
+objc2-application-services = { version = "0.3.2", optional = true }
+objc2-core-foundation = { version = "0.3.2", optional = true }
+objc2-foundation = { version = "0.3.2", optional = true, features = ["NSArray", "NSString", "NSURL"] }
 
 [[example]]
 name = "macos_smoke"

@@ -85,16 +85,6 @@ jobs:
             HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install imagemagick
           fi
 
-      - name: Install pinned sidecars and Rocuronium detector
-        run: |
-          set -euo pipefail
-          export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"
-          ./scripts/install.sh
-          test -x "$HOME/.local/bin/ui-scan"
-          test -x "$HOME/.local/bin/ui-act"
-          test -x "$HOME/.local/bin/ui-ax"
-          test -x "$HOME/.local/bin/ui-app"
-
       - name: Format check
         run: cargo fmt --all -- --check
 
@@ -106,6 +96,9 @@ jobs:
 
       - name: Check macOS GUI adapter compiles
         run: cargo check -p alterc-gui --features macos-native --target aarch64-apple-darwin
+
+      - name: Check desktop gui-v2-native compiles
+        run: cargo check -p alterc-desktop --features gui-v2-native --target aarch64-apple-darwin
 
       - name: Install pinned cargo-audit and cargo-deny
         run: |
@@ -142,8 +135,12 @@ jobs:
           unset ALTERC_SIGN_IDENTITY ALTERC_NOTARY_PROFILE ALTERC_LOCAL_SIGN || true
           apps/alterc-desktop/scripts/bundle_macos.sh
           codesign --verify --deep --strict dist/AlterC.app
-          if find dist/AlterC.app/Contents/Resources -type f \( -name '*.tzf.gz' -o -name '*.bin.gz' -o -name '*.onnx.gz' -o -name '*.tzf' -o -name '*.tpar' \) | grep -q .; then
+          if find dist/AlterC.app/Contents/Resources -type f \( -name '*.tzf.gz' -o -name '*.bin.gz' -o -name '*.onnx.gz' -o -name '*.tzf' -o -name '*.tpar' -o -name '*.mlmodel*' -o -name '*.mlpackage' -o -name '*.onnx' -o -name '*.safetensors' -o -name '*.gguf' \) | grep -q .; then
             echo "error: model archive/weight found inside Contents/Resources" >&2
+            exit 1
+          fi
+          if [[ -d dist/AlterC.app/Contents/Resources/bin ]] && find dist/AlterC.app/Contents/Resources/bin -type f | grep -q .; then
+            echo "error: bare helper binaries found inside Contents/Resources/bin" >&2
             exit 1
           fi
           du -sh dist/AlterC.app dist/AlterC-*-macos-arm64.zip dist/AlterC-*-macos-arm64.dmg

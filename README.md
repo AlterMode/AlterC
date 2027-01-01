@@ -22,7 +22,7 @@ Mac automation usually means either memorized shortcuts or an assistant that cli
 
 ## Download and install
 
-Requires a Mac with Apple silicon (arm64) running macOS 13 Ventura or newer.
+Requires a Mac with Apple silicon (arm64) running macOS 14 Sonoma or newer.
 
 **Homebrew:**
 

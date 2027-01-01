@@ -12,6 +12,10 @@
 #[allow(dead_code)]
 mod sidecars;
 
+#[path = "../audio.rs"]
+#[allow(dead_code)]
+mod audio;
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, BufRead, Write};
@@ -43,7 +47,45 @@ fn mcp_enabled() -> bool {
         .unwrap_or(false)
 }
 
+fn mcp_legacy_ui_enabled() -> bool {
+    std::env::var("ALTERC_LEGACY_UI")
+        .map(|value| value.trim() == "1")
+        .unwrap_or(false)
+}
+
 fn tool_list() -> Value {
+    let tools = tool_list_all();
+    let Some(items) = tools.as_array() else {
+        return tools;
+    };
+    if mcp_legacy_ui_enabled() {
+        return tools;
+    }
+    // Sidecar-backed UI helpers are opt-in debug tools: they are separate
+    // binaries with their own TCC identity, so the MCP server hides them by
+    // default just like the desktop planner. open_url/recipes/workflows stay
+    // available.
+    let filtered: Vec<Value> = items
+        .iter()
+        .filter(|tool| {
+            let name = tool.get("name").and_then(Value::as_str).unwrap_or("");
+            !matches!(
+                name,
+                "scan_window"
+                    | "ax_windows"
+                    | "app_launch"
+                    | "click_text"
+                    | "type_text"
+                    | "press_key"
+                    | "wait_text"
+            )
+        })
+        .cloned()
+        .collect();
+    Value::Array(filtered)
+}
+
+fn tool_list_all() -> Value {
     fn app_schema(required: bool) -> Value {
         json!({
             "type": "object",
@@ -403,6 +445,10 @@ fn dispatch_sidecar(name: &str, args: &Value) -> Result<String, String> {
             let app = arg_str(args, "app").ok_or("ax_windows requires `app`.")?;
             sidecars::ax_windows(&app)
         }
+        "app_launch" if !mcp_legacy_ui_enabled() => Err(
+            "app_launch (legacy sidecar) is disabled in MCP by default. Set ALTERC_LEGACY_UI=1 only for local debugging; use the app planner for in-process launch."
+                .to_owned(),
+        ),
         "app_launch" => {
             let path = arg_str(args, "path").ok_or("app_launch requires `path`.")?;
             sidecars::app_launch(&path)
@@ -498,6 +544,20 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
             Ok(lines.join("\n"))
         }
         other if SIDECAR_TOOLS.contains(&other) => {
+            let legacy_tcc_tool = matches!(
+                other,
+                "scan_window"
+                    | "ax_windows"
+                    | "click_text"
+                    | "type_text"
+                    | "press_key"
+                    | "wait_text"
+            );
+            if legacy_tcc_tool && !mcp_legacy_ui_enabled() {
+                return Err(format!(
+                    "Sidecar tool `{other}` is disabled in MCP by default (legacy TCC identity). Set ALTERC_LEGACY_UI=1 only for local debugging."
+                ));
+            }
             let (outcome, output) = route_sidecar_tool(other, args)?;
             if outcome.status == OutcomeStatus::VerifiedSuccess {
                 Ok(output)

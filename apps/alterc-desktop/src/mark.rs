@@ -340,8 +340,8 @@ mod tests {
         assert_eq!(ANGLE_AGENTS, 270.0);
         // 0° is up and clockwise is positive: 45° puts the tip north-east.
         let rad = motion::to_radians(ANGLE_REST);
-        assert!((rad.sin() - 0.7071).abs() < 1e-3);
-        assert!((rad.cos() - 0.7071).abs() < 1e-3);
+        assert!((rad.sin() - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-3);
+        assert!((rad.cos() - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-3);
     }
 
     #[test]

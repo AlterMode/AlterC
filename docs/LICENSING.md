@@ -34,7 +34,7 @@ files before a release.
 | آوا / tiny-ava v2 | Code Apache-2.0, weights CC BY 4.0 | Yes (attribution required) | Optional TTS download after explicit Install; attribution written beside the files |
 | Freya / patched Freya | MIT | Yes | Compiled in; upstream license retained in `vendor/freya-*` |
 | Skia via `skia-safe` | BSD-3-Clause | Yes | Compiled in; license in the third-party bundle |
-| Rocuronium detector | Apache-2.0 | Yes | Not in repo; `scripts/install.sh` downloads with pinned digests; notice kept |
+| Rocuronium detector | Apache-2.0 | No | No longer bundled in release builds; legacy `scripts/install.sh` (`ALTERC_LEGACY_UI=1`) downloads it with pinned digests; notice kept |
 | Vazirmatn, Instrument Sans | SIL OFL 1.1 | Yes (fonts) | Bundled in the app with OFL texts |
 | Rust dependencies | permissive licenses in `deny.toml` | Checked by `cargo-deny` | Compiled in; license bundle generated from `Cargo.lock` |
 | `computer-use-rs` 0.3.3 (`alterc-gui` macOS adapter) | MIT OR Apache-2.0 | Yes | Optional behind `macos-native`; pinned exactly; not in default builds; license text in the third-party bundle |

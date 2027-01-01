@@ -208,6 +208,10 @@ pub struct VoiceConfig {
     pub tts_model: String,
     /// Optional "Read final report aloud" switch (off by default).
     pub speak_replies: bool,
+    /// Opt-in hands-free loop: open the microphone only in Listening states,
+    /// keep it fully closed while Waiting, and announce the next turn.
+    #[serde(default)]
+    pub hands_free: bool,
 }
 
 impl Default for VoiceConfig {
@@ -216,6 +220,7 @@ impl Default for VoiceConfig {
             tinyasr_languages: vec!["en".to_owned()],
             tts_model: "tiny-ava".to_owned(),
             speak_replies: false,
+            hands_free: false,
         }
     }
 }
@@ -277,6 +282,8 @@ pub fn migrate_legacy_config(raw: &str) -> (String, bool) {
             voice.insert("speak_replies".to_owned(), serde_json::Value::Bool(false));
             changed = true;
         }
+        // `hands_free` is intentionally not injected here: serde(default)
+        // handles missing fields, and old configs must not be rewritten for it.
     }
     if changed {
         (
@@ -610,6 +617,7 @@ mod tests {
         assert_eq!(cfg.voice.tinyasr_languages, vec!["en".to_owned()]);
         assert_eq!(cfg.voice.tts_model, "tiny-ava");
         assert!(!cfg.voice.speak_replies);
+        assert!(!cfg.voice.hands_free);
         assert!(!cfg.ollama_enabled);
         assert!(!cfg.privacy.show_logs);
     }
@@ -861,6 +869,7 @@ mod tests {
         );
         assert_eq!(cfg.voice.tts_model, "tiny-ava");
         assert!(cfg.voice.speak_replies);
+        assert!(!cfg.voice.hands_free);
         assert_eq!(cfg.mini.corner, MiniCorner::BottomLeft);
         assert_eq!(cfg.mini.position, Some(MiniPosition { x: 1561, y: 156 }));
         assert!(cfg.mcp.enabled);

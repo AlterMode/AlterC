@@ -22,7 +22,7 @@ Mac otomasyonu genelde ya ezberlenmiş kısayollardır ya da körlemesine tıkla
 
 ## İndirme ve kurulum
 
-Apple silicon Mac (arm64) ve macOS 13 Ventura veya daha yenisi gerekir.
+Apple silicon Mac (arm64) ve macOS 14 Sonoma veya daha yenisi gerekir.
 
 **Homebrew:**
 

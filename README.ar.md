@@ -22,7 +22,7 @@
 
 ## التنزيل والتثبيت
 
-يتطلب Mac بمعالج Apple silicon (arm64) ونظام macOS 13 Ventura أو أحدث.
+يتطلب Mac بمعالج Apple silicon (arm64) ونظام macOS 14 Sonoma أو أحدث.
 
 **Homebrew:**
 

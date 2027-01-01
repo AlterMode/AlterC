@@ -3,9 +3,9 @@
 Generated from `cargo metadata --locked` by `apps/alterc-desktop/scripts/collect_third_party_licenses.py`.
 This inventory covers every registry dependency; it is not a legal opinion and does not replace reading the license texts.
 
-- License text bundle: `docs/third-party-license-texts.tar.gz` (195150 bytes, 1085 files from 584 of 584 crates). Paths inside are `licenses/<crate>-<version>/<original name>`.
+- License text bundle: `docs/third-party-license-texts.tar.gz` (198018 bytes, 1136 files from 600 of 600 crates). Paths inside are `licenses/<crate>-<version>/<original name>`.
 - Crates whose published tarball contains no license file: 0 (listed in `docs/THIRD_PARTY_LICENSE_GAPS.md`). The archive includes upstream license texts from `apps/alterc-desktop/licenses-upstream/<owner>__<repo>/` for the rest; provenance is in its README.
-- Release scan on 2026-12-30 with `cargo-deny 0.22.3` and `deny.toml`: advisories, bans, licenses and sources all pass after zbus 5.19.2 / zvariant 5.15.2 update. `cargo-audit` binary was not available, but cargo-deny uses the RustSec advisory database.
+- Release scan on 2027-01-01 with `cargo-deny 0.22.3`, `cargo-audit` and `deny.toml`: advisories, bans, licenses and sources all pass after zbus 5.19.3 update (six allowed unmaintained-crate warnings remain: number_prefix, paste, ttf-parser, zbus_names, zvariant, zvariant_derive).
 
 | Crate | Version | Declared license | Repository |
 |---|---|---|---|
@@ -25,6 +25,8 @@ This inventory covers every registry dependency; it is not a legal opinion and d
 | `aho-corasick` | 1.1.5 | Unlicense OR MIT | https://github.com/BurntSushi/aho-corasick |
 | `aligned` | 0.4.3 | MIT OR Apache-2.0 | https://github.com/rust-embedded-community/aligned |
 | `aligned-vec` | 0.6.4 | MIT | https://github.com/sarah-ek/aligned-vec/ |
+| `alsa` | 0.11.0 | Apache-2.0/MIT | https://github.com/diwic/alsa-rs |
+| `alsa-sys` | 0.4.0 | MIT | https://github.com/diwic/alsa-sys |
 | `android-activity` | 0.6.2 | MIT OR Apache-2.0 | https://github.com/rust-mobile/android-activity |
 | `android-build` | 0.1.4 | MIT | https://github.com/project-robius/android-build |
 | `android_system_properties` | 0.1.7 | MIT OR Apache-2.0 | https://github.com/nical/android_system_properties |
@@ -105,6 +107,8 @@ This inventory covers every registry dependency; it is not a legal opinion and d
 | `core-foundation-sys` | 0.8.7 | MIT OR Apache-2.0 | https://github.com/servo/core-foundation-rs |
 | `core-graphics` | 0.23.2 | MIT OR Apache-2.0 | https://github.com/servo/core-foundation-rs |
 | `core-graphics-types` | 0.1.3 | MIT OR Apache-2.0 | https://github.com/servo/core-foundation-rs |
+| `coreaudio-rs` | 0.14.2 | MIT/Apache-2.0 | https://github.com/RustAudio/coreaudio-rs.git |
+| `cpal` | 0.18.2 | Apache-2.0 | https://github.com/RustAudio/cpal |
 | `cpufeatures` | 0.2.17 | MIT OR Apache-2.0 | https://github.com/RustCrypto/utils |
 | `crc32fast` | 1.5.6 | MIT OR Apache-2.0 | https://github.com/srijs/rust-crc32fast |
 | `crossbeam-deque` | 0.8.8 | MIT OR Apache-2.0 | https://github.com/crossbeam-rs/crossbeam |
@@ -118,6 +122,7 @@ This inventory covers every registry dependency; it is not a legal opinion and d
 | `darling_core` | 0.20.11 | MIT | https://github.com/TedDriggs/darling |
 | `darling_macro` | 0.20.11 | MIT | https://github.com/TedDriggs/darling |
 | `dary_heap` | 0.3.9 | MIT OR Apache-2.0 | https://github.com/hanmertens/dary_heap |
+| `dasp_sample` | 0.11.0 | MIT OR Apache-2.0 | https://github.com/rustaudio/sample.git |
 | `derive_builder` | 0.20.2 | MIT OR Apache-2.0 | https://github.com/colin-kiegel/rust-derive-builder |
 | `derive_builder_core` | 0.20.2 | MIT OR Apache-2.0 | https://github.com/colin-kiegel/rust-derive-builder |
 | `derive_builder_macro` | 0.20.2 | MIT OR Apache-2.0 | https://github.com/colin-kiegel/rust-derive-builder |
@@ -257,6 +262,7 @@ This inventory covers every registry dependency; it is not a legal opinion and d
 | `lock_api` | 0.4.14 | MIT OR Apache-2.0 | https://github.com/Amanieu/parking_lot |
 | `log` | 0.4.35 | MIT OR Apache-2.0 | https://github.com/rust-lang/log |
 | `loop9` | 0.1.5 | MIT | https://gitlab.com/kornelski/loop9.git |
+| `mach2` | 0.6.0 | BSD-2-Clause OR MIT OR Apache-2.0 | https://github.com/JohnTitor/mach2 |
 | `macro_rules_attribute` | 0.2.3 | Apache-2.0 OR MIT OR Zlib | https://github.com/danielhenrymantilla/macro_rules_attribute-rs |
 | `macro_rules_attribute-proc_macro` | 0.2.3 | Apache-2.0 OR MIT OR Zlib | https://github.com/danielhenrymantilla/macro_rules_attribute-rs |
 | `malloc_buf` | 0.0.6 | MIT | https://github.com/SSheldon/malloc_buf |
@@ -301,9 +307,14 @@ This inventory covers every registry dependency; it is not a legal opinion and d
 | `objc2-app-kit` | 0.2.2 | MIT | https://github.com/madsmtm/objc2 |
 | `objc2-app-kit` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-application-services` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
+| `objc2-audio-toolbox` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
+| `objc2-av-foundation` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
+| `objc2-avf-audio` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-cloud-kit` | 0.2.2 | MIT | https://github.com/madsmtm/objc2 |
 | `objc2-cloud-kit` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-contacts` | 0.2.2 | MIT | https://github.com/madsmtm/objc2 |
+| `objc2-core-audio` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
+| `objc2-core-audio-types` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-core-data` | 0.2.2 | MIT | https://github.com/madsmtm/objc2 |
 | `objc2-core-data` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-core-foundation` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
@@ -311,18 +322,23 @@ This inventory covers every registry dependency; it is not a legal opinion and d
 | `objc2-core-image` | 0.2.2 | MIT | https://github.com/madsmtm/objc2 |
 | `objc2-core-image` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-core-location` | 0.2.2 | MIT | https://github.com/madsmtm/objc2 |
+| `objc2-core-media` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
+| `objc2-core-services` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-core-text` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-core-video` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-encode` | 4.1.0 | MIT | https://github.com/madsmtm/objc2 |
 | `objc2-foundation` | 0.2.2 | MIT | https://github.com/madsmtm/objc2 |
 | `objc2-foundation` | 0.3.2 | MIT | https://github.com/madsmtm/objc2 |
+| `objc2-image-io` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-io-surface` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-link-presentation` | 0.2.2 | MIT | https://github.com/madsmtm/objc2 |
+| `objc2-media-toolbox` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-metal` | 0.2.2 | MIT | https://github.com/madsmtm/objc2 |
 | `objc2-metal` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-quartz-core` | 0.2.2 | MIT | https://github.com/madsmtm/objc2 |
 | `objc2-quartz-core` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-screen-capture-kit` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
+| `objc2-security` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | https://github.com/madsmtm/objc2 |
 | `objc2-symbols` | 0.2.2 | MIT | https://github.com/madsmtm/objc2 |
 | `objc2-ui-kit` | 0.2.2 | MIT | https://github.com/madsmtm/objc2 |
 | `objc2-uniform-type-identifiers` | 0.2.2 | MIT | https://github.com/madsmtm/objc2 |
@@ -570,10 +586,10 @@ This inventory covers every registry dependency; it is not a legal opinion and d
 | `y4m` | 0.8.0 | MIT | https://github.com/image-rs/y4m.git |
 | `yoke` | 0.8.4 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
 | `yoke-derive` | 0.8.4 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
-| `zbus` | 5.19.2 | MIT | https://github.com/z-galaxy/zbus/ |
+| `zbus` | 5.19.3 | MIT | https://github.com/z-galaxy/zbus/ |
 | `zbus-lockstep` | 0.5.2 | MIT | https://github.com/luukvanderduim/zbus-lockstep |
 | `zbus-lockstep-macros` | 0.5.2 | MIT | https://github.com/luukvanderduim/zbus-lockstep |
-| `zbus_macros` | 5.19.2 | MIT | https://github.com/z-galaxy/zbus/ |
+| `zbus_macros` | 5.19.3 | MIT | https://github.com/z-galaxy/zbus/ |
 | `zbus_names` | 4.3.5 | MIT | https://github.com/z-galaxy/zbus/ |
 | `zbus_xml` | 5.2.1 | MIT | https://github.com/z-galaxy/zbus/ |
 | `zcheapstr` | 1.4.0 | MIT | https://github.com/z-galaxy/zcheapstr/ |
@@ -594,4 +610,4 @@ This inventory covers every registry dependency; it is not a legal opinion and d
 | `zvariant_derive` | 5.15.1 | MIT | https://github.com/z-galaxy/zbus/ |
 | `zvariant_utils` | 4.2.1 | MIT | https://github.com/z-galaxy/zbus/ |
 
-Total crates: 584. Crates with bundled license text: 584. Crates without bundled license text: 0.
+Total crates: 600. Crates with bundled license text: 600. Crates without bundled license text: 0.

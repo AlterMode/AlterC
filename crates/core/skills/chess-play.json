@@ -1,0 +1,155 @@
+{
+  "schema": 1,
+  "id": "chess-play",
+  "name": "Hands-free Chess",
+  "description": "Listen for a spoken move, play it on the calibrated Chess board, wait quietly for the opponent turn (microphone closed, no planner call), then wait for your turn and announce before listening again.",
+  "app_bundle_id": "com.apple.Chess",
+  "params": [
+    {
+      "name": "move",
+      "type": "text",
+      "description": "Spoken move parsed into two board squares (for example e2e4).",
+      "required": false,
+      "example": "e2e4"
+    }
+  ],
+  "preconditions": [
+    {
+      "type": "app_frontmost",
+      "app": "Chess"
+    }
+  ],
+  "states": [
+    {
+      "id": "listen",
+      "expect": [
+        {
+          "type": "window_title_matches",
+          "app": "Chess",
+          "pattern": "\\(White to Move\\)"
+        }
+      ],
+      "action": {
+        "kind": "listen",
+        "max_ms": 8000
+      },
+      "next": [
+        {
+          "when": "match",
+          "to": "move"
+        },
+        {
+          "when": "mismatch",
+          "to": "__planner__"
+        }
+      ]
+    },
+    {
+      "id": "move",
+      "expect": [],
+      "action": {
+        "kind": "board_move",
+        "profile_id": "chess",
+        "move_param": "move"
+      },
+      "next": [
+        {
+          "when": "match",
+          "to": "wait_opponent"
+        },
+        {
+          "when": "mismatch",
+          "to": "__planner__"
+        }
+      ]
+    },
+    {
+      "id": "wait_opponent",
+      "expect": [],
+      "action": {
+        "kind": "wait",
+        "spec": {
+          "condition": {
+            "type": "window_title_matches",
+            "app": "Chess",
+            "pattern": "\\(Black to Move\\)|Thinking"
+          },
+          "timeout_ms": 120000,
+          "poll_ms": 250
+        }
+      },
+      "next": [
+        {
+          "when": "triggered",
+          "to": "wait_user"
+        },
+        {
+          "when": "mismatch",
+          "to": "__planner__"
+        }
+      ]
+    },
+    {
+      "id": "wait_user",
+      "expect": [],
+      "action": {
+        "kind": "wait",
+        "spec": {
+          "condition": {
+            "type": "window_title_matches",
+            "app": "Chess",
+            "pattern": "\\(White to Move\\)"
+          },
+          "timeout_ms": 120000,
+          "poll_ms": 250
+        }
+      },
+      "next": [
+        {
+          "when": "triggered",
+          "to": "announce"
+        },
+        {
+          "when": "mismatch",
+          "to": "__planner__"
+        }
+      ]
+    },
+    {
+      "id": "announce",
+      "expect": [],
+      "action": {
+        "kind": "say",
+        "text": {
+          "source": "literal",
+          "value": "Your turn"
+        }
+      },
+      "next": [
+        {
+          "when": "match",
+          "to": "listen"
+        },
+        {
+          "when": "mismatch",
+          "to": "__planner__"
+        }
+      ]
+    }
+  ],
+  "verify": [
+    {
+      "type": "window_title_matches",
+      "app": "Chess",
+      "pattern": "\\(White to Move\\)|\\(Black to Move\\)|Thinking"
+    },
+    {
+      "type": "app_frontmost",
+      "app": "Chess"
+    }
+  ],
+  "source": "builtin",
+  "status": "verified",
+  "version": 1,
+  "created_at": 0
+}

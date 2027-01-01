@@ -22,7 +22,7 @@ Mac 自动化通常要么靠记住一堆快捷键，要么靠一个盲目点击�
 
 ## 下载与安装
 
-需要 Apple silicon Mac（arm64）并运行 macOS 13 Ventura 或更高版本。
+需要 Apple silicon Mac（arm64）并运行 macOS 14 Sonoma 或更高版本。
 
 **Homebrew：**
 

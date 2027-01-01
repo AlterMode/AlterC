@@ -34,7 +34,7 @@ pinned upstream commit recorded in `vendor/tinyasr/SOURCE.txt`.
 - `LICENSE`: full GNU AGPL v3.0 text with the AlterC notice at the top.
 - `NOTICE`: copyright and license notice.
 - `THIRD_PARTY_NOTICES.md`: TinyASR (Apache-2.0), Silero VAD (MIT), YODAS v3
-  (CC BY 3.0), tiny-ava, Rocuronium, Freya, Skia, fonts, optional router.
+  (CC BY 3.0), tiny-ava, Freya, Skia, fonts, optional router. Rocuronium/Core ML detector is no longer bundled; `scripts/install.sh` still downloads it only for legacy `ALTERC_LEGACY_UI=1` debugging and its license notice stays in `THIRD_PARTY_NOTICES.md`.
 - `docs/LICENSING.md`: compatibility, distribution obligations and §13 notes.
 - Regenerate the third-party license bundle after dependency changes:
 
@@ -70,17 +70,27 @@ ALTERC_SIGN_IDENTITY="Developer ID Application: Name (TEAMID)" \
   apps/alterc-desktop/scripts/bundle_macos.sh
 ```
 
-No TinyASR weights or other model archives may be inside the app bundle:
+Neither model weights nor bare TCC helpers may be inside the app bundle:
 
 ```bash
-find dist/AlterC.app -type f \( -name '*.tzf*' -o -name '*.bin.gz' -o -name '*.onnx.gz' \)
+find dist/AlterC.app/Contents/Resources -type f
+find dist/AlterC.app/Contents/Resources -type f \( -name '*.tzf*' -o -name '*.bin.gz' -o -name '*.onnx.gz' -o -name '*.mlmodel*' -o -name '*.mlpackage' \)
 du -sh dist/AlterC.app dist/AlterC-1.0.0-macos-arm64.zip dist/AlterC-1.0.0-macos-arm64.dmg
 ```
 
-The only file expected above 6 MB is `Contents/MacOS/AlterC` (plus the 5.2 MB
-Rocuronium detector under `Contents/Resources/models/`). Speech packages and
+No model weights or sidecar helpers are expected in the bundle at all: the
+release build uses the in-process `gui-v2-native` backend and the Rocuronium
+detector is no longer copied. The only files under `Contents/Resources/` are
+`AppIcon.icns` (and nothing under `bin/` or `models/`); speech packages and
 TTS weights stay under `~/Library/Application Support/AlterC/models/` and are
-downloaded only after Install / onboarding confirmation.
+downloaded only after explicit Install/onboarding confirmation. CI/release
+checks reject `*.mlmodel*`, `*.mlpackage`, `*.onnx*`, `*.bin*`, `*.tzf*`,
+`*.tpar`, `*.safetensors`, `*.gguf` and any file in `Contents/Resources/bin/`.
+`ALTERC_RELEASE=1` makes `bundle_macos.sh` fail instead of producing an ad-hoc
+signature; the release workflow sets it when signing secrets are configured.
+The release workflow also checks that `cargo check -p alterc-desktop
+--features gui-v2-native --target aarch64-apple-darwin` succeeds and builds the
+bundle after `cargo test --workspace --locked` and the gui-v2 mock tests.
 
 ## 4. Tests that stay local
 

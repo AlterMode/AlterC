@@ -5,17 +5,23 @@
 //! mode metadata, built-in recipes, settings, and text direction. Anything
 //! that touches the OS lives outside this crate so it stays testable everywhere.
 
+pub mod appmap;
+pub mod chess;
 pub mod config;
 pub mod direction;
 pub mod hotkey;
 pub mod intent;
 pub mod learned;
+pub mod pattern;
 pub mod policy;
 pub mod recipe;
 pub mod runner;
+pub mod session;
+pub mod skill;
 pub mod slot;
 pub mod tinyasr;
 pub mod tts;
+pub mod watch;
 pub mod workflow;
 
 pub use config::{
@@ -37,6 +43,9 @@ pub use policy::{
 };
 pub use recipe::{T0Match, WorkflowRegistry};
 pub use runner::{Emitter, NoopEmitter, RunEvent, StepResult, WorkflowBackend, run_workflow};
+pub use session::{
+    HISTORY_LIMIT, HistoryFile, HistorySession, SessionState, SessionTurn, TaskSession,
+};
 pub use slot::{normalize_text, parse_number, parse_percent};
 pub use tinyasr::{PackSelection, TinyAsrManifest, TinyFile, TinyKit, TinyPack, select_packs};
 pub use tts::{TtsFile, TtsManifest};

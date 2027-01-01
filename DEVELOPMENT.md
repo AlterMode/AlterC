@@ -1,43 +1,85 @@
 # Developing AlterC
 
-This file covers building, testing, packaging and releasing the app. For the contributor rules (DCO sign-off, license of new dependencies) see [`CONTRIBUTING.md`](CONTRIBUTING.md). Release signing and notarization steps live in [`docs/RELEASING.md`](docs/RELEASING.md); why permissions, Keychain and models survive upgrades is in [`docs/SIGNING_AND_UPDATES.md`](docs/SIGNING_AND_UPDATES.md); Homebrew tap install/update automation is in [`docs/HOMEBREW.md`](docs/HOMEBREW.md). End-user guides are in the [AlterC Wiki](https://github.com/AlterMode/alterc/wiki).
+This file covers building, testing, packaging and releasing the macOS app. Contributor rules (DCO sign-off, dependency licenses) are in [`CONTRIBUTING.md`](CONTRIBUTING.md). Signing and notarization steps are in [`docs/RELEASING.md`](docs/RELEASING.md); upgrade/TCC/Keychain details are in [`docs/SIGNING_AND_UPDATES.md`](docs/SIGNING_AND_UPDATES.md); Homebrew automation is in [`docs/HOMEBREW.md`](docs/HOMEBREW.md); sessions, watchers, skills and Teach mode are in [`docs/SESSIONS_AND_SKILLS.md`](docs/SESSIONS_AND_SKILLS.md). End-user guides live in the [wiki](https://github.com/AlterMode/alterc/wiki).
 
 ## Requirements
 
-- Apple silicon Mac (arm64)
-- Xcode Command Line Tools: `xcode-select --install`
-- Rust stable
+- Apple silicon Mac (arm64), macOS 14 Sonoma or newer for the GUI v2 backend
+- Xcode Command Line Tools (`xcode-select --install`)
+- Rust 1.97.0 (CI pins `1.97.0`; the workspace uses edition 2024)
 - ImageMagick (`magick`) for icon generation
-- The macOS sidecar helpers, installed once with `./scripts/install.sh`
+- No sidecar install is required for normal development. `./scripts/install.sh` only builds the legacy `ui-*` helpers and downloads the Rocuronium detector for `ALTERC_LEGACY_UI=1` debugging; release bundles contain neither the helpers nor the weights.
 
-## Build, run and test
+## Build, test and run
 
 ```bash
-# one-time: build ui-scan/ui-act/ui-ax/ui-app into ~/.local/bin
-# and download the 5.2 MB Core ML detector
-./scripts/install.sh
-
-cargo test --workspace
+cargo test --workspace --locked
 cargo test -p alterc-desktop --features gui-v2 --locked
 cargo check -p alterc-gui --features macos-native --target aarch64-apple-darwin
-cargo run -p alterc-desktop --bin alterc-desktop
+cargo check -p alterc-desktop --features gui-v2-native --target aarch64-apple-darwin
 
-cargo fmt --all -- --check
-cargo audit
-cargo deny check advisories bans licenses sources
+# The release feature set: in-process AX/menu/input/microphone
+cargo build -p alterc-desktop --features gui-v2-native --bin alterc-desktop --bin alterc-mcp
+apps/alterc-desktop/scripts/bundle_macos.sh
+open dist/AlterC.app
 ```
 
-Use a temporary `ALTERC_DATA_DIR` when testing app state so your real config and history stay untouched. GUI checks that need TCC permissions or downloaded speech packs are manual; see [`docs/CHECKLIST-v0.2.md`](docs/CHECKLIST-v0.2.md).
+Workspace tests run without `gui-v2`, so `alterc-desktop` still compiles and passes with the old feature-off behavior. CI also runs the `gui-v2` mock-tool tests and a compile check with `gui-v2-native`, which pulls in `computer-use-rs = "=0.3.3"`, `cpal`, and the Objective-C AVFoundation bindings.
 
-## Optional GUI v2 spike
+Use `ALTERC_DATA_DIR=/tmp/alterc-dev-data` when running a bare debug binary so your real config and history stay untouched. A bare binary cannot own TCC grants reliably: macOS attributes Accessibility, Screen Recording, Input Monitoring and Microphone to the responsible process, which is the terminal when you run `target/debug/alterc-desktop` directly. For permission work launch a signed `.app` bundle with `open`.
 
-`crates/gui` holds a backend-neutral observation/action contract, a deterministic `MockDesktop` for CI and an optional macOS adapter (`computer-use-rs = "=0.3.3"` behind the `macos-native` feature). The desktop app exposes the `observe` and `act` planner tools only when built with `--features gui-v2` (or `--features gui-v2-native` to include the macOS adapter); a default release build keeps the existing sidecar tools unchanged. Multimodal screenshots default off: `PrivacyConfig.share_screenshots` and `ProviderConfig.vision` are both `false`, and images are attached only when both are true and `include_screenshot=true`.
+Unit tests never call TCC or a real microphone: audio resampling/WAV/VAD tests use synthetic buffers, doctor tests use temporary `.app` fixtures, and backend tests use `MockDesktop`. Real TCC checks are manual.
 
-The contract, stale-reference rule, secure-field masking and known limits are in [`docs/GUI_BACKEND.md`](docs/GUI_BACKEND.md); the real-macOS smoke is `scripts/gui-smoke.sh` with results in [`bench/gui-smoke.md`](bench/gui-smoke.md).
+## Dev bundle and TCC identity
+
+```bash
+# Creates dist/AlterC Dev.app with bundle id xyz.altermode.alterc.dev
+ALTERC_DEV=1 apps/alterc-desktop/scripts/bundle_macos.sh
+
+# A debug profile implies the dev bundle automatically
+ALTERC_PROFILE=debug apps/alterc-desktop/scripts/bundle_macos.sh
+open "dist/AlterC Dev.app"
+```
+
+The dev bundle uses the local `AlterC Local Signing` certificate if it exists (create/trust it once with `apps/alterc-desktop/scripts/local_signing.sh`), otherwise ad-hoc with a warning. Its display name is **AlterC Dev** and its bundle id is `xyz.altermode.alterc.dev`, so it never shares TCC rows or Keychain items with an installed `xyz.altermode.alterc` build in `/Applications`. Do not install the dev bundle over the release app. If an old copy with the same bundle id exists on disk or old TCC rows remain, Settings → Permissions shows the duplicate path and warning; remove the old copy or use **Reset & Re-grant** for that service (the button runs `tccutil reset <Service> <own bundle id>` and relaunches the app). `ALTERC_RELEASE=1` makes `bundle_macos.sh` fail if the resulting signature is ad-hoc.
+
+The microphone is captured in-process with `cpal` and `AVCaptureDevice` authorization (`src/audio.rs`); `Info.plist` carries `NSMicrophoneUsageDescription`. Accessibility, Screen Recording, Input Monitoring and menu actions also run in-process (`crates/gui/src/macos.rs`, `src/teach.rs`). The old `ui-scan`/`ui-act`/`ui-ax`/`ui-app` tools are hidden from the planner unless `ALTERC_LEGACY_UI=1`; do not use them to validate TCC because they are separate signed executables with their own identifiers. `alterc-system` was removed. The bundle contains no `Contents/Resources/bin` helpers and no model weights.
+
+## In-process GUI backend
+
+`crates/gui` holds the backend-neutral observation/action contract, `MockDesktop` for CI, and the macOS adapter `MacDesktop` over `computer-use-rs = "=0.3.3"`. The release bundle is built with `gui-v2-native`; `tool_specs()` then hides the legacy sidecar tools and exposes `observe`, `act`, `app_actions`, `app_launch` and `session_wait`. `app_launch` launches by bundle id/name/path with `/usr/bin/open` and polls the AX tree (8 s default) before returning; `observe` resolves the window from AX, reports its frame and refreshes snapshots. `Action::Menu` and `app_actions` use in-process AX menu-bar traversal with a bounded node walk; `Predicate` includes `WindowTitleMatches`, `ElementValue`, `ElementEnabled` and `ElementPresent`.
+
+Screenshots remain off by default: both `privacy.share_screenshots` and the active provider's `vision` must be true, and `include_screenshot=true` must be requested. `backend_skill_backend` only asks for a screenshot for an explicit region check and only when both flags are true. See [`docs/GUI_BACKEND.md`](docs/GUI_BACKEND.md) for the contract and known limits.
+
+## Sessions, skills and Chess calibration
+
+`docs/SESSIONS_AND_SKILLS.md` describes `TaskSession`, watcher conditions, the JSON skill schema (`Draft`/`Verified`/`Disabled`), Teach mode, verify-before-store, and the hands-free Chess loop. A few practical notes:
+
+- History files from 1.0.3 load unchanged; missing fields default and old sessions upgrade to `TaskSession` views. `privacy.save_history=false` prevents writes.
+- Skills live in `~/Library/Application Support/AlterC/skills/*.json`; demos in `traces/`; AppMap caches in `appmaps/`; calibrated profiles in `profiles/`. Secure fields are never recorded as text and demo traces are redacted before saving.
+- Hands-free sessions are opt-in: Settings → Voice → **Hands-free sessions**. The microphone opens only in `Listening`; while `Waiting` it is closed and no planner model is called. The transcript is parsed locally for moves like `e2 to e4`, `e2 به e4`, `pawn e2 e4`; an unsupported phrase returns a clarification request instead of acting.
+- Chess geometry is not guessed. Until you calibrate the board, the Chess profile has `regions.board: null` and hands-free Chess reports that calibration is required. Calibrate once with the measured normalized window-relative board rect:
+
+```bash
+"dist/AlterC.app/Contents/MacOS/AlterC" --calibrate-chess 0.12 0.14 0.76 0.76
+```
+
+The command writes `profiles/com.apple.Chess.json` under the app data directory (or `ALTERC_DATA_DIR`). Use your actual measured rect; the values above are syntax examples, not defaults.
+
+## Permissions Doctor
+
+Settings → Permissions shows the executable path, bundle id, version, whether it runs inside a `.app`, the codesign identifier/authorities/Team ID/designated requirement, duplicate copies of the same bundle id, and warnings (bare binary, ad-hoc signature, duplicates). Each service row shows the raw API status and a real in-process probe:
+
+- Accessibility: `AXIsProcessTrusted` plus an `AXUIElementCopyAttributeValue` probe on the focused application.
+- Screen Recording: `CGPreflightScreenCaptureAccess` plus a one-frame `CGDisplayCreateImage` capture.
+- Microphone: `AVCaptureDevice.authorizationStatus` plus a 300 ms capture probe on explicit Refresh/Test or right after granting; background polling never opens the microphone.
+- Input Monitoring: `CGPreflightListenEventAccess` and `CGRequestListenEventAccess` for Teach mode.
+
+Buttons open deep links (`x-apple.systempreferences:...Privacy_Accessibility`, etc.) with a fallback to the Privacy & Security root if macOS rejects a pane URL, and **Reset & Re-grant** runs `tccutil reset` only for the app's own bundle id before relaunching. Status and probes refresh on a 900 ms timer and whenever the app becomes active; do not rely on pane titles across macOS 27+.
 
 ## UI auditor
 
-The visual auditor launches AlterC against isolated temporary HOME/data fixtures, captures every onboarding step and Settings section in EN/FA/AR/ZH and light/dark, scans each PNG with `ui-scan`, and checks margins, clipping, sidebar alignment and RTL/LTR geometry:
+The visual auditor launches AlterC against isolated temporary HOME/data fixtures, captures onboarding and the nine Settings sections (including Skills) in EN/FA/AR/ZH and light/dark, scans each PNG with `ui-scan`, and checks margins, clipping, sidebar alignment and RTL/LTR geometry:
 
 ```bash
 cargo build -p alterc-desktop
@@ -47,45 +89,30 @@ apps/alterc-desktop/scripts/ui_ux_audit.py \
   --out /tmp/alterc-ui-audit
 ```
 
-It writes `report.md` and a contact sheet to the output directory and never touches your real config or history. `--mode quick` covers EN/FA onboarding plus General, Models and History. The latest saved full pass is under [`docs/design/audits/`](docs/design/audits/).
+`--mode quick` covers EN/FA onboarding plus General, Models and History. Earlier saved reports are under [`docs/design/audits/`](docs/design/audits/).
 
-## Package the app
+## Package and release
 
-```bash
-apps/alterc-desktop/scripts/bundle_macos.sh
-open dist/AlterC.app
-```
+`bundle_macos.sh` builds with `--features gui-v2-native`, writes `Info.plist` (`LSMinimumSystemVersion` 14.0, bundle id `xyz.altermode.alterc` or `xyz.altermode.alterc.dev` for dev), builds `AppIcon.icns`, signs (explicit `ALTERC_SIGN_IDENTITY`, Developer ID, Apple Development, local identity, or ad-hoc fallback), optionally notarizes, and writes `dist/AlterC-<version>-macos-arm64.{zip,dmg}`. It never copies sidecars or model weights. `ALTERC_RELEASE=1` rejects ad-hoc output.
 
-`bundle_macos.sh` compiles `alterc-desktop` and `alterc-mcp`, compiles `alterc-system` with `swiftc`, copies the sidecars and the Rocuronium detector, generates `AppIcon.icns`, writes `Info.plist` (`xyz.altermode.alterc`) and creates `dist/AlterC-<version>-macos-arm64.{zip,dmg}`. Speech packages never enter the app bundle.
+Public builds are not notarized with an Apple Developer ID yet. 1.0.3+ release builds use the stable self-signed `AlterC Release Signing` identity from repository secrets, so the designated requirement stays the same across releases; Gatekeeper still requires System Settings → Privacy & Security → Open Anyway or right-click Open. Upgrading from ad-hoc 1.0.0–1.0.2 to 1.0.3 changes the requirement once (config, history, models and Keychain items stay; one permission/Keychain prompt may appear). The local `AlterC Local Signing` identity is for this Mac only and is never used in CI release assets. Details: [`docs/SIGNING_AND_UPDATES.md`](docs/SIGNING_AND_UPDATES.md) and [`docs/RELEASING.md`](docs/RELEASING.md).
 
-## Signing and Gatekeeper
+## CI and release automation
 
-Public builds are **not notarized**. From 1.0.3 the release workflow signs with a stable self-signed `AlterC Release Signing` identity stored in repository secrets, so future releases share the same designated requirement; when those secrets are absent the build falls back to ad-hoc. Gatekeeper still blocks the first launch: use System Settings → Privacy & Security → **Open Anyway**, or right-click `AlterC.app` → **Open**.
-
-Upgrading from ad-hoc 1.0.0–1.0.2 builds to 1.0.3 changes the code requirement once. Config, history, recipes, downloaded models and Keychain items are preserved, but macOS may ask for one final permission grant and one Keychain **Allow** prompt. Developer ID signing and Apple notarization remain the fully trusted path and can be enabled later with `ALTERC_SIGN_IDENTITY` and `ALTERC_NOTARY_PROFILE` without changing the build. The local `AlterC Local Signing` certificate created by `apps/alterc-desktop/scripts/local_signing.sh` is for the build Mac only and is never used in CI or shipped in release assets. See [`docs/SIGNING_AND_UPDATES.md`](docs/SIGNING_AND_UPDATES.md).
-
-## CI and release
-
-- `.github/workflows/ci.yml` runs on pushes to `main`, pull requests and manual dispatch on a `macos-15` arm64 runner: version/toolchain checks, `cargo test --workspace --locked`, GUI v2 mock agent tests (`cargo test -p alterc-desktop --features gui-v2 --locked`), a compile check of `alterc-gui --features macos-native` for `aarch64-apple-darwin`, `cargo fmt --check`, `cargo audit`, `cargo deny check advisories bans licenses sources`, license bundle regeneration, an ad-hoc bundle build, a check that `Contents/Resources` contains no `.tzf.gz`/`.bin.gz`/`.onnx.gz`, and a smoke artifact.
-- `.github/workflows/release.yml` runs on `v*` tags or manual dispatch. It verifies that the tag matches `Cargo.toml`/`Cargo.lock`, runs the same tests and compile check, builds and signs the bundle on a `macos-15` arm64 runner (stable release identity when secrets are configured, ad-hoc otherwise), and publishes the ZIP, DMG, `SHA256SUMS-<version>.txt`, `AlterC-<version>-source.tar.gz`, the third-party license bundle, a CycloneDX SBOM and build-provenance attestations when a runner is available. Actions are pinned to commit SHAs and the workflow uses minimal permissions.
+- `.github/workflows/ci.yml` runs on pushes to `main` (documentation/screenshot-only changes are skipped), pull requests and manual dispatch on a `macos-15` arm64 runner: format, `cargo test --workspace --locked`, `cargo test -p alterc-desktop --features gui-v2 --locked`, `cargo check` for `alterc-gui --features macos-native` and `alterc-desktop --features gui-v2-native`, `cargo audit`, `cargo deny check advisories bans licenses sources`, release hygiene, license regeneration, an ad-hoc bundle build, a check that `Contents/Resources` contains no model archives/weights or bare helpers in `bin/`, and a smoke artifact. No sidecars are installed.
+- `.github/workflows/release.yml` runs on `v*` tags or manual dispatch, runs the same checks, imports the optional signing certificate, builds with `ALTERC_RELEASE=1` when signing secrets are configured, checks the non-adhoc designated requirement, and publishes the ZIP, DMG, checksums, source archive, license bundle, SBOM and build-provenance attestations. Release signing/upgrade notes are in [`docs/RELEASING.md`](docs/RELEASING.md).
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| `apps/alterc-desktop/` | macOS app on Freya 0.5.4 (`src/main.rs`, `host.rs`, `mark.rs`, `motion.rs`, `settings.rs`, `agent.rs`, `sidecars.rs`, `voice_models.rs`, `palette.rs`, `icons.rs`, `config_store.rs`), Swift helper `swift/alterc_system.swift`, stdio MCP server `src/bin/alterc-mcp.rs`, app assets, bundle/release/audit scripts under `scripts/` |
-| `crates/core/` | Config and onboarding state, modes, command parsing, recipes, text direction, Workflow IR, deterministic runner, policy/outcomes, learned-recipe compiler, Docs Pack, TinyASR manifest and resolver |
-| `crates/gui/` | Feature-gated GUI v2 spike: snapshot/action contract, `MockDesktop` backend, optional macOS adapter behind `macos-native` (`docs/GUI_BACKEND.md`) |
-| `crates/llm/` | Streaming and non-streaming OpenAI-compatible Chat Completions and Anthropic Messages clients, tool calling, Ollama model listing, optional token usage/TTFT metrics, multimodal tool results |
-| `scripts/` | macOS sidecars (`ui-scan`, `ui-act`, `ui-ax`, `ui-app`), `install.sh`, `gui-smoke.sh`, and the TTS-only `voice_worker.py` with pinned downloads and `uv` dependencies |
-| `vendor/tinyasr/` | TinyASR 0.1.0 (Apache-2.0), pinned to upstream commit `c2e03f26`; on-device speech recognition |
-| `docs/` | Design source of truth (`docs/design/`), release history, roadmap, checklist, model notes, GUI backend and signing/update notes, licensing and third-party license texts |
-| `bench/` | Benchmarks, GUI smoke evidence and timing reports |
+| `apps/alterc-desktop/` | Freya 0.5.4 app: `main.rs`, `session_runtime.rs`, `audio.rs`, `teach.rs`, `sidecars.rs`, `settings.rs`, `agent.rs`, `voice_models.rs`, `config_store.rs`, `native.rs`, `palette.rs`, `icons.rs`, assets and scripts; `alterc-mcp.rs` stdio server |
+| `crates/core/` | Config/onboarding, policy/outcomes, session/watch models, skill schema/runtime/compiler, Chess profile/move parser, AppMap/menu parser, pattern matcher, recipes, workflow runner, learned compiler, TinyASR/TTS manifests |
+| `crates/gui/` | Observation/action contract, `MockDesktop`, macOS adapter (`macos.rs` + in-process AX menu helpers), examples and smoke script support |
+| `crates/llm/` | Streaming/non-streaming OpenAI-compatible and Anthropic clients, tool calling, images, Ollama listing, usage metrics |
+| `scripts/` | Legacy local-eyes sidecars (`ui-*`), `install.sh` for `ALTERC_LEGACY_UI=1`, `gui-smoke.sh`, TTS-only `voice_worker.py` |
+| `vendor/` | TinyASR, local Freya patches |
+| `docs/` | Design notes, release history, signing, GUI backend, sessions/skills, licenses and audits |
 | `.github/workflows/` | CI and release automation |
-| `SKILL.md` | Agent skill for choosing and driving the macOS sidecars |
 
-User-facing setup and usage guides are not stored here; they live in the [wiki](https://github.com/AlterMode/alterc/wiki) so the README stays a short landing page.
-
-## License
-
-First-party code and documentation are licensed under `AGPL-3.0-or-later` (see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE)). Third-party materials keep their own licenses; see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Every binary release ships with the corresponding source archive from the same tag.
+First-party code and documentation are AGPL-3.0-or-later; third-party notices are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and generated license texts in [`docs/THIRD_PARTY_LICENSES.md`](docs/THIRD_PARTY_LICENSES.md). Every binary release ships the matching source archive.

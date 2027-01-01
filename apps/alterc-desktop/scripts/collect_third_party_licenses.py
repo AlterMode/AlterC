@@ -132,7 +132,7 @@ def main() -> int:
         "",
         f"- License text bundle: `docs/third-party-license-texts.tar.gz` ({len(archive)} bytes, {len(selections)} files from {len(covered)} of {len(rows)} crates). Paths inside are `licenses/<crate>-<version>/<original name>`.",
         f"- Crates whose published tarball contains no license file: {len(gaps)} (listed in `docs/THIRD_PARTY_LICENSE_GAPS.md`). The archive includes upstream license texts from `apps/alterc-desktop/licenses-upstream/<owner>__<repo>/` for the rest; provenance is in its README.",
-        "- Release scan on 2026-12-30 with `cargo-deny 0.22.3` and `deny.toml`: advisories, bans, licenses and sources all pass after zbus 5.19.2 / zvariant 5.15.2 update. `cargo-audit` binary was not available, but cargo-deny uses the RustSec advisory database.",
+        "- Release scan on 2027-01-01 with `cargo-deny 0.22.3`, `cargo-audit` and `deny.toml`: advisories, bans, licenses and sources all pass after zbus 5.19.3 update (six allowed unmaintained-crate warnings remain: number_prefix, paste, ttf-parser, zbus_names, zvariant, zvariant_derive).",
         "",
         "| Crate | Version | Declared license | Repository |",
         "|---|---|---|---|",

@@ -32,6 +32,240 @@ static SETTINGS_WINDOW: std::sync::Mutex<Option<freya::winit::window::WindowId>>
     std::sync::Mutex::new(None);
 static SHORTCUT_CAPTURE: AtomicBool = AtomicBool::new(false);
 static SHORTCUT_MSG: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+static TEACH_RECORDER: std::sync::Mutex<Option<crate::teach::TeachRecorder>> =
+    std::sync::Mutex::new(None);
+static SKILL_NOTICE: std::sync::Mutex<Option<(bool, String)>> = std::sync::Mutex::new(None);
+
+fn set_skill_notice(ok: bool, text: impl Into<String>) {
+    if let Ok(mut slot) = SKILL_NOTICE.lock() {
+        *slot = Some((ok, text.into()));
+    }
+}
+
+fn start_settings_teach() -> Result<(), String> {
+    let app_name = crate::native::frontmost_app().unwrap_or_else(|_| "Demo".to_owned());
+    let bundle = crate::native::frontmost_bundle_id().ok();
+    let mut slot = TEACH_RECORDER
+        .lock()
+        .map_err(|_| "Teach recorder lock poisoned".to_owned())?;
+    if slot.is_some() {
+        return Err("Teach recording is already running. Stop & save it first.".to_owned());
+    }
+    let recorder = crate::teach::start_teach(app_name.clone(), bundle)?;
+    *slot = Some(recorder);
+    set_skill_notice(
+        true,
+        format!(
+            "Recording a demo in {app_name}. Perform the task once, then press Stop & save in Settings → Skills."
+        ),
+    );
+    Ok(())
+}
+
+fn stop_settings_teach() -> Result<String, String> {
+    let recorder = TEACH_RECORDER
+        .lock()
+        .map_err(|_| "Teach recorder lock poisoned".to_owned())?
+        .take()
+        .ok_or_else(|| "No Teach recording is active.".to_owned())?;
+    let trace = recorder.stop()?;
+    let dir = config_store::data_dir().join("traces");
+    std::fs::create_dir_all(&dir).map_err(|err| format!("create {}: {err}", dir.display()))?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let path = dir.join(format!("demo-{now}.json"));
+    let json = trace.to_json()?;
+    std::fs::write(&path, json).map_err(|err| format!("write {}: {err}", path.display()))?;
+    set_skill_notice(
+        true,
+        format!(
+            "Saved redacted demo with {} event(s) to {}. Press Compile demo to Draft next.",
+            trace.events.len(),
+            path.display()
+        ),
+    );
+    Ok(path.to_string_lossy().into_owned())
+}
+
+fn compile_latest_demo() -> Result<String, String> {
+    let dir = config_store::data_dir().join("traces");
+    let entries = std::fs::read_dir(&dir)
+        .map_err(|err| format!("No demo traces in {}: {err}", dir.display()))?;
+    let mut files: Vec<_> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().and_then(|e| e.to_str()) == Some("json"))
+        .collect();
+    files.sort();
+    let path = files
+        .last()
+        .ok_or_else(|| "No demo trace JSON found. Record and stop a demo first.".to_owned())?;
+    let raw =
+        std::fs::read_to_string(path).map_err(|err| format!("read {}: {err}", path.display()))?;
+    let trace = alterc_core::skill::DemoTrace::from_json(&raw)?;
+    let (mut store, _errors) = config_store::load_skills();
+    let existing: std::collections::BTreeSet<String> =
+        store.skills.iter().map(|skill| skill.id.clone()).collect();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let skill =
+        alterc_core::skill::compile_demo_trace_unique(&trace, now, &existing).ok_or_else(|| {
+            "Demo trace is incomplete or has no independent verifier; refusing to store a skill."
+                .to_owned()
+        })?;
+    let id = skill.id.clone();
+    store.insert(skill)?;
+    store.save(&config_store::skills_dir(), &id)?;
+    set_skill_notice(
+        true,
+        format!(
+            "Compiled draft skill `{id}`. Review it, then Test & verify with an independent run."
+        ),
+    );
+    Ok(id)
+}
+
+#[cfg(feature = "gui-v2")]
+fn verify_skill_now(id: &str) -> Result<String, String> {
+    let (mut store, _errors) = config_store::load_skills();
+    let skill = store
+        .skills
+        .iter()
+        .find(|skill| skill.id == id)
+        .cloned()
+        .ok_or_else(|| format!("Unknown skill `{id}`"))?;
+    if skill.source == alterc_core::skill::SkillSource::Builtin {
+        return Err("Built-in skills are already verified and read-only.".to_owned());
+    }
+    let mut params = std::collections::BTreeMap::new();
+    for param in &skill.params {
+        if let Some(example) = &param.example {
+            params.insert(param.name.clone(), example.clone());
+        } else if param.required {
+            return Err(format!(
+                "Parameter `{}` is {} and has no safe example; run the skill with real input instead of a test.",
+                param.name,
+                if param.ty == "secret" {
+                    "secret"
+                } else {
+                    "required"
+                }
+            ));
+        }
+    }
+    let Some(backend_arc) = crate::agent::standalone_gui_backend() else {
+        return Err("GUI backend unavailable. Build with --features gui-v2-native.".to_owned());
+    };
+    let app = skill
+        .app_bundle_id
+        .clone()
+        .unwrap_or_else(|| skill.name.clone());
+    let mut backend = crate::session_runtime::BackendSkillBackend::new(backend_arc, app);
+    backend.allow_screenshots = false;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let started = std::time::Instant::now();
+    let mut runtime = alterc_core::skill::SkillRuntime::new(skill.clone(), params, now)?;
+    let mut terminal: Option<
+        Result<
+            (
+                alterc_core::OutcomeStatus,
+                Vec<alterc_core::Evidence>,
+                String,
+            ),
+            String,
+        >,
+    > = None;
+    for _ in 0..64 {
+        match runtime.step(&mut backend) {
+            alterc_core::skill::SkillStep::Progress { .. } => continue,
+            alterc_core::skill::SkillStep::Finished {
+                status,
+                evidence,
+                reason,
+            } => {
+                terminal = Some(Ok((status, evidence, reason)));
+                break;
+            }
+            alterc_core::skill::SkillStep::Fallback { reason, .. } => {
+                terminal = Some(Err(reason));
+                break;
+            }
+            alterc_core::skill::SkillStep::Waiting { .. }
+            | alterc_core::skill::SkillStep::Listening { .. } => {
+                terminal = Some(Err(
+                    "Interactive skill needs a hands-free session (Listen/Wait); open it with voice hands-free instead."
+                        .to_owned(),
+                ));
+                break;
+            }
+            alterc_core::skill::SkillStep::Say { text, .. } => {
+                let _ = text;
+                terminal = Some(Err(
+                    "Interactive Say step needs the hands-free controller.".to_owned()
+                ));
+                break;
+            }
+        }
+    }
+    let (status, evidence, report) = match terminal {
+        Some(Ok(value)) => value,
+        Some(Err(reason)) => {
+            let outcome = alterc_core::TaskOutcome {
+                workflow_id: id.to_owned(),
+                status: alterc_core::OutcomeStatus::Failed,
+                tier: alterc_core::Tier::T2,
+                report: reason.clone(),
+                changes: Vec::new(),
+                evidence: Vec::new(),
+                duration_ms: started.elapsed().as_millis() as u64,
+                token_estimate: 0,
+                retries: 0,
+                fallbacks: 0,
+            };
+            let promoted = store
+                .record_verification(&config_store::skills_dir(), id, &outcome, now)
+                .unwrap_or(false);
+            return Err(format!(
+                "Verification failed (promoted={promoted}): {reason}"
+            ));
+        }
+        None => return Err("Skill test did not finish within 64 steps.".to_owned()),
+    };
+    let outcome = alterc_core::TaskOutcome {
+        workflow_id: id.to_owned(),
+        status,
+        tier: alterc_core::Tier::T2,
+        report: report.clone(),
+        changes: Vec::new(),
+        evidence,
+        duration_ms: started.elapsed().as_millis() as u64,
+        token_estimate: 0,
+        retries: 0,
+        fallbacks: 0,
+    };
+    let promoted = store.record_verification(&config_store::skills_dir(), id, &outcome, now)?;
+    if promoted {
+        Ok(format!(
+            "Independent run verified `{id}`; status is now Verified."
+        ))
+    } else {
+        Err(format!(
+            "Run finished without VerifiedSuccess/all-passing evidence: {report}"
+        ))
+    }
+}
+
+#[cfg(not(feature = "gui-v2"))]
+fn verify_skill_now(_id: &str) -> Result<String, String> {
+    Err("Skill verification needs the gui-v2-native build.".to_owned())
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Section {
@@ -39,6 +273,7 @@ enum Section {
     Providers,
     Voice,
     Recipes,
+    Skills,
     Permissions,
     Mcp,
     Privacy,
@@ -46,11 +281,12 @@ enum Section {
 }
 
 impl Section {
-    const ALL: [Section; 8] = [
+    const ALL: [Section; 9] = [
         Section::General,
         Section::Providers,
         Section::Voice,
         Section::Recipes,
+        Section::Skills,
         Section::Permissions,
         Section::Mcp,
         Section::Privacy,
@@ -63,6 +299,7 @@ impl Section {
             Section::Providers => crate::catalog::t("section.models", lang),
             Section::Voice => crate::catalog::t("section.voice", lang),
             Section::Recipes => crate::catalog::t("section.recipes", lang),
+            Section::Skills => crate::catalog::t("section.skills", lang),
             Section::Permissions => crate::catalog::t("section.permissions", lang),
             Section::Mcp => crate::catalog::t("section.mcp", lang),
             Section::Privacy => crate::catalog::t("section.privacy", lang),
@@ -73,7 +310,7 @@ impl Section {
 
 /// 1 px separators after sections 01, 04 and 06.
 fn section_has_separator(index: usize) -> bool {
-    matches!(index, 0 | 3 | 5)
+    matches!(index, 0 | 3 | 6)
 }
 
 pub fn open_settings_window(main_window_id: freya::winit::window::WindowId, config: AppConfig) {
@@ -224,32 +461,36 @@ fn settings_app(initial_section: Option<Section>) -> impl IntoElement {
     let active = *section_state.read();
 
     let sidebar = render_sidebar(active, p, lang, rtl, font, section_state);
-    let content = rect().width(Size::flex(1.)).height(Size::fill()).child(
-        ScrollView::new()
-            .key(active as usize)
-            .width(Size::fill())
-            .height(Size::fill())
-            .spacing(0.)
-            .show_scrollbar(true)
-            .child(
-                rect()
-                    .horizontal()
-                    .width(Size::fill())
-                    .padding(Gaps::new(30., 32., 32., 32.))
-                    .content(Content::Flex)
-                    .main_align(if rtl {
-                        Alignment::End
-                    } else {
-                        Alignment::Start
-                    })
-                    .child(
-                        rect()
-                            .width(Size::fill())
-                            .max_width(Size::px(640.))
-                            .child(section_view(active, &config, p, lang)),
-                    ),
-            ),
-    );
+    let content = rect()
+        .width(Size::flex(1.))
+        .height(Size::fill())
+        .padding(Gaps::new(6., 0., 0., 0.))
+        .child(
+            ScrollView::new()
+                .key(active as usize)
+                .width(Size::fill())
+                .height(Size::fill())
+                .spacing(0.)
+                .show_scrollbar(true)
+                .child(
+                    rect()
+                        .horizontal()
+                        .width(Size::fill())
+                        .padding(Gaps::new(30., 32., 32., 32.))
+                        .content(Content::Flex)
+                        .main_align(if rtl {
+                            Alignment::End
+                        } else {
+                            Alignment::Start
+                        })
+                        .child(
+                            rect()
+                                .width(Size::fill())
+                                .max_width(Size::px(640.))
+                                .child(section_view(active, &config, p, lang)),
+                        ),
+                ),
+        );
 
     let mut shell = rect()
         .horizontal()
@@ -512,6 +753,19 @@ impl Component for VoiceSection {
 }
 
 #[derive(PartialEq)]
+struct SkillsSection {
+    config: AppConfig,
+    p: Palette,
+    lang: Lang,
+}
+
+impl Component for SkillsSection {
+    fn render(&self) -> impl IntoElement {
+        skills_section(&self.config, self.p, self.lang)
+    }
+}
+
+#[derive(PartialEq)]
 struct PermissionsSection {
     p: Palette,
     lang: Lang,
@@ -588,6 +842,12 @@ fn section_view(section: Section, config: &AppConfig, p: Palette, lang: Lang) ->
         }
         .into_element(),
         Section::Voice => VoiceSection {
+            config: config.clone(),
+            p,
+            lang,
+        }
+        .into_element(),
+        Section::Skills => SkillsSection {
             config: config.clone(),
             p,
             lang,
@@ -3627,6 +3887,47 @@ crate::catalog::t("voice.speech_output", lang),
         .child(
             card(p)
                 .spacing(8.)
+                .child(split_row(
+                    rtl,
+                    8.,
+                    rect()
+                        .width(Size::flex(1.))
+                        .min_width(Size::px(0.))
+                        .spacing(2.)
+                        .child(card_title(
+                            tr(
+                                lang,
+                                "Hands-free sessions",
+                                "جلسه‌های دست‌آزاد",
+                                "الجلسات بدون يدين",
+                                "免手会话",
+                            ),
+                            p,
+                            lang,
+                        ))
+                        .child(card_note(
+                            tr(
+                                lang,
+                                "Opt-in. Opens the microphone only while Listening; while Waiting the microphone stays closed and no planner model is called. Chess needs a one-time board calibration first.",
+                                "اختیاری. میکروفون فقط در حالت Listening باز می‌شود؛ در Waiting میکروفون کاملاً بسته است و مدل پلنر صدا زده نمی‌شود. شطرنج اول به کالیبراسیون یک‌بارهٔ صفحه نیاز دارد.",
+                                "اختياري. يُفتح الميكروفون فقط أثناء الاستماع؛ وفي الانتظار يبقى مغلقًا ولا يُستدعى نموذج المخطط. يحتاج الشطرنج إلى معايرة لوحة لمرة واحدة.",
+                                "可选。仅在 Listening 时打开麦克风；Waiting 时麦克风完全关闭且不调用规划模型。国际象棋需要先一次性校准棋盘。",
+                            ),
+                            p,
+                            lang,
+                        ))
+                        .into_element(),
+                    switch_button(config.voice.hands_free, p, move |_| {
+                        config_store::update(|cfg| {
+                            cfg.voice.hands_free = !cfg.voice.hands_free;
+                        });
+                    })
+                    .into_element(),
+                )),
+        )
+        .child(
+            card(p)
+                .spacing(8.)
                 .child(card_title(
 crate::catalog::t("voice.legacy", lang),
                     p,
@@ -3741,18 +4042,21 @@ fn permission_row(
 fn permissions_section(p: Palette, lang: Lang) -> Rect {
     let rtl = is_rtl(lang);
     let align = align_for(lang);
-    let status =
-        use_state(|| sidecars::system_status().unwrap_or_else(|_| json!({"error": "unavailable"})));
+    let status = use_state(|| sidecars::permission_doctor_with_mic_probe(false));
     let hint = use_state(|| None::<(bool, String)>);
-    // Permissions are granted in System Settings while this window stays
-    // open. Poll while the section is mounted so the page never keeps showing
-    // a stale "Not granted" after the user returns.
+    // Cheap raw checks + AX/screen probes refresh while mounted; the 300 ms
+    // microphone probe only runs on explicit Refresh/Grant so idle polling
+    // never opens the microphone.
     let mut poll_status = status;
     use_hook(move || {
         spawn(async move {
             loop {
                 tokio::time::sleep(std::time::Duration::from_millis(900)).await;
-                let next = sidecars::system_status().unwrap_or_else(|err| json!({"error": err}));
+                let next = tokio::task::spawn_blocking(|| {
+                    sidecars::permission_doctor_with_mic_probe(false)
+                })
+                .await
+                .unwrap_or_else(|err| json!({"error": err.to_string()}));
                 if *poll_status.read() != next {
                     poll_status.set(next);
                 }
@@ -3764,14 +4068,13 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
     let focused = *window.is_app_focused.read();
     use_side_effect_with_deps(&focused, move |is_focused| {
         if *is_focused {
-            status_for_focus
-                .set(sidecars::system_status().unwrap_or_else(|err| json!({"error": err})));
+            status_for_focus.set(sidecars::permission_doctor_with_mic_probe(false));
         }
     });
     let refresh = {
         let mut status = status;
         move || {
-            status.set(sidecars::system_status().unwrap_or_else(|err| json!({"error": err})));
+            status.set(sidecars::permission_doctor_full());
         }
     };
     let value = status.read().clone();
@@ -3784,6 +4087,27 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
         .and_then(Value::as_bool)
         .unwrap_or(false);
     let mic_raw = value.get("microphone").and_then(Value::as_i64).unwrap_or(0);
+    let input_ok = value
+        .get("input_monitoring")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let probe_ok = |service: &str| {
+        value
+            .pointer(&format!("/permissions/{service}/probe_ok"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    };
+    let probe_detail = |service: &str| {
+        value
+            .pointer(&format!("/permissions/{service}/detail"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned()
+    };
+    let ax_probe = probe_ok("accessibility");
+    let screen_probe = probe_ok("screen_recording");
+    let mic_probe = probe_ok("microphone");
+    let input_probe = probe_ok("input_monitoring");
     let mic_label = match mic_raw {
         3 => tr(lang, "Granted", "داده شده", "ممنوح", "已授权").to_owned(),
         2 => tr(lang, "Denied", "رد شده", "مرفوض", "已拒绝").to_owned(),
@@ -3810,7 +4134,7 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
             false,
             p,
             move |_| {
-                let _ = sidecars::open_system_settings("Privacy_ScreenCapture");
+                let _ = sidecars::open_permission_settings("screen_recording");
             },
         )
     } else {
@@ -3828,8 +4152,7 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
             p,
             move |_| {
                 let granted = sidecars::request_screen_capture();
-                status_after_request
-                    .set(sidecars::system_status().unwrap_or_else(|err| json!({"error": err})));
+                status_after_request.set(sidecars::permission_doctor_full());
                 if granted {
                     hint_state.set(Some((
                         true,
@@ -3843,7 +4166,7 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
                         .to_owned(),
                     )));
                 } else {
-                    let _ = sidecars::open_system_settings("Privacy_ScreenCapture");
+                    let _ = sidecars::open_permission_settings("screen_recording");
                     hint_state.set(Some((
                         false,
                         tr(
@@ -3872,7 +4195,7 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
             false,
             p,
             move |_| {
-                let _ = sidecars::open_system_settings("Privacy_Accessibility");
+                let _ = sidecars::open_permission_settings("accessibility");
             },
         )
     } else {
@@ -3890,9 +4213,8 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
             p,
             move |_| {
                 let _ = sidecars::request_accessibility();
-                let _ = sidecars::open_system_settings("Privacy_Accessibility");
-                status_after_request
-                    .set(sidecars::system_status().unwrap_or_else(|err| json!({"error": err})));
+                let _ = sidecars::open_permission_settings("accessibility");
+                status_after_request.set(sidecars::permission_doctor_full());
                 hint_state.set(Some((
                     false,
                     tr(
@@ -3920,70 +4242,66 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
             ),
             true,
             p,
-            move |_| match sidecars::request_microphone() {
-                Ok(code) => {
-                    status_after_request
-                        .set(sidecars::system_status().unwrap_or_else(|err| json!({"error": err})));
-                    match code {
-                        3 => hint_state.set(Some((
-                            true,
-                            tr(
-                                lang,
-                                "Microphone access granted.",
-                                "دسترسی میکروفون داده شد.",
-                                "تم منح إذن الميكروفون.",
-                                "已授予麦克风权限。",
-                            )
-                            .to_owned(),
-                        ))),
-                        2 => {
-                            let _ = sidecars::open_system_settings("Privacy_Microphone");
+            move |_| {
+                spawn(async move {
+                    match crate::audio::request_microphone_async().await {
+                        Ok(3) => {
+                            let next =
+                                tokio::task::spawn_blocking(sidecars::permission_doctor_full)
+                                    .await
+                                    .unwrap_or_else(|err| json!({"error": err.to_string()}));
+                            status_after_request.set(next);
                             hint_state.set(Some((
-                                    false,
-                                    tr(
-                                        lang,
-                                        "Microphone access is blocked. Enable AlterC in System Settings → Privacy & Security → Microphone, then come back here.",
-                                        "دسترسی میکروفون مسدود است. در تنظیمات سیستم → حریم خصوصی و امنیت → میکروفون AlterC را روشن کن و به این صفحه برگرد.",
-                                        "إذن الميكروفون محظور. شغّل AlterC في إعدادات النظام ← الخصوصية والأمان ← الميكروفون ثم ارجع إلى هنا.",
-                                        "麦克风权限被拒绝。请在系统设置 → 隐私与安全性 → 麦克风中打开 AlterC，然后回到这里。",
-                                    )
-                                    .to_owned(),
-                                )));
+                                true,
+                                tr(
+                                    lang,
+                                    "Microphone access granted. Try recording now.",
+                                    "دسترسی میکروفون داده شد. حالا ضبط را امتحان کن.",
+                                    "تم منح إذن الميكروفون. جرّب التسجيل الآن.",
+                                    "已授予麦克风权限。现在可以尝试录音。",
+                                )
+                                .to_owned(),
+                            )));
                         }
-                        1 => {
-                            let _ = sidecars::open_system_settings("Privacy_Microphone");
+                        Ok(2) => {
+                            let _ = sidecars::open_permission_settings("microphone");
+                            status_after_request
+                                .set(sidecars::permission_doctor_with_mic_probe(false));
                             hint_state.set(Some((
-                                    false,
-                                    tr(
-                                        lang,
-                                        "Microphone access is restricted by this Mac's policy. Check System Settings → Privacy & Security → Microphone.",
-                                        "دسترسی میکروفون توسط سیاست این مک محدود شده است. تنظیمات سیستم → حریم خصوصی و امنیت → میکروفون را بررسی کن.",
-                                        "إذن الميكروفون مقيّد بسياسة هذا الـ Mac. راجع إعدادات النظام ← الخصوصية والأمان ← الميكروفون.",
-                                        "此 Mac 的策略限制了麦克风权限。请检查系统设置 → 隐私与安全性 → 麦克风。",
-                                    )
-                                    .to_owned(),
-                                )));
+                                false,
+                                tr(
+                                    lang,
+                                    "Microphone access is blocked. Enable AlterC in System Settings → Privacy & Security → Microphone.",
+                                    "دسترسی میکروفون مسدود است. در تنظیمات سیستم → حریم خصوصی و امنیت → میکروفون AlterC را روشن کن.",
+                                    "إذن الميكروفون محظور. شغّل AlterC في إعدادات النظام ← الخصوصية والأمان ← الميكروفون.",
+                                    "麦克风权限被拒绝。请在系统设置 → 隐私与安全性 → 麦克风中打开 AlterC。",
+                                )
+                                .to_owned(),
+                            )));
                         }
-                        _ => {
-                            let _ = sidecars::open_system_settings("Privacy_Microphone");
+                        Ok(code) => {
+                            let _ = sidecars::open_permission_settings("microphone");
+                            status_after_request
+                                .set(sidecars::permission_doctor_with_mic_probe(false));
                             hint_state.set(Some((
-                                    false,
+                                false,
+                                format!(
+                                    "{} (status {code})",
                                     tr(
                                         lang,
-                                        "Microphone access was not granted. Enable AlterC in System Settings → Privacy & Security → Microphone, then press Refresh.",
-                                        "دسترسی میکروفون داده نشد. در تنظیمات سیستم → حریم خصوصی و امنیت → میکروفون AlterC را روشن کن و بعد Refresh را بزن.",
-                                        "لم يُمنح إذن الميكروفون. شغّل AlterC في إعدادات النظام ← الخصوصية والأمان ← الميكروفون ثم اضغط تحديث.",
-                                        "未授予麦克风权限。请在系统设置 → 隐私与安全性 → 麦克风中打开 AlterC，然后点击刷新。",
+                                        "Microphone access was not granted.",
+                                        "دسترسی میکروفون داده نشد.",
+                                        "لم يُمنح إذن الميكروفون.",
+                                        "未授予麦克风权限。",
                                     )
-                                    .to_owned(),
-                                )));
+                                ),
+                            )));
+                        }
+                        Err(err) => {
+                            hint_state.set(Some((false, err)));
                         }
                     }
-                }
-                Err(err) => {
-                    let _ = sidecars::open_system_settings("Privacy_Microphone");
-                    hint_state.set(Some((false, err)));
-                }
+                });
             },
         )
     } else {
@@ -3998,10 +4316,92 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
             false,
             p,
             move |_| {
-                let _ = sidecars::open_system_settings("Privacy_Microphone");
+                let _ = sidecars::open_permission_settings("microphone");
             },
         )
     };
+    let input_button = action_button(
+        tr(
+            lang,
+            "Input Monitoring",
+            "شنود ورودی",
+            "مراقبة الإدخال",
+            "输入监控",
+        ),
+        false,
+        p,
+        move |_| {
+            let _ = sidecars::request_input_monitoring();
+            let _ = sidecars::open_permission_settings("input_monitoring");
+        },
+    );
+    let mut reset_hint = hint;
+    let reset_row = action_row(
+        rtl,
+        8.,
+        vec![
+            action_button(
+                tr(
+                    lang,
+                    "Reset Accessibility",
+                    "بازنشانی دسترس‌پذیری",
+                    "إعادة تعيين إمكانية الوصول",
+                    "重置辅助功能",
+                ),
+                false,
+                p,
+                move |_| match sidecars::reset_or_regrant("accessibility") {
+                    Ok(()) => {}
+                    Err(err) => reset_hint.set(Some((false, err))),
+                },
+            ),
+            action_button(
+                tr(
+                    lang,
+                    "Reset Screen Recording",
+                    "بازنشانی ضبط صفحه",
+                    "إعادة تعيين تسجيل الشاشة",
+                    "重置屏幕录制",
+                ),
+                false,
+                p,
+                move |_| match sidecars::reset_or_regrant("screen_recording") {
+                    Ok(()) => {}
+                    Err(err) => reset_hint.set(Some((false, err))),
+                },
+            ),
+            action_button(
+                tr(
+                    lang,
+                    "Reset Microphone",
+                    "بازنشانی میکروفون",
+                    "إعادة تعيين الميكروفون",
+                    "重置麦克风",
+                ),
+                false,
+                p,
+                move |_| match sidecars::reset_or_regrant("microphone") {
+                    Ok(()) => {}
+                    Err(err) => reset_hint.set(Some((false, err))),
+                },
+            ),
+            action_button(
+                tr(
+                    lang,
+                    "Reset Input",
+                    "بازنشانی ورودی",
+                    "إعادة تعيين الإدخال",
+                    "重置输入监控",
+                ),
+                false,
+                p,
+                move |_| match sidecars::reset_or_regrant("input_monitoring") {
+                    Ok(()) => {}
+                    Err(err) => reset_hint.set(Some((false, err))),
+                },
+            ),
+        ],
+    );
     let mut refresh_header = refresh;
     let mut relaunch_hint = hint;
     let relaunch_click = move |_: Event<PressEventData>| {
@@ -4010,20 +4410,117 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
         }
     };
 
+    let identity = value.get("identity").cloned().unwrap_or_else(|| json!({}));
+    let warnings: Vec<String> = value
+        .get("warnings")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| item.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+    let bundle_id = identity
+        .get("bundle_id")
+        .and_then(Value::as_str)
+        .unwrap_or("?");
+    let version = identity
+        .get("version")
+        .and_then(Value::as_str)
+        .unwrap_or("?");
+    let inside_app = identity
+        .get("inside_app")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let executable = identity
+        .get("executable_path")
+        .and_then(Value::as_str)
+        .unwrap_or("?");
+    let signature = identity
+        .get("signature")
+        .cloned()
+        .unwrap_or_else(|| json!({}));
+    let adhoc = signature
+        .get("adhoc")
+        .and_then(Value::as_bool)
+        .unwrap_or(true);
+    let authorities = signature
+        .get("authorities")
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| item.as_str().map(str::to_owned))
+                .collect::<Vec<_>>()
+                .join(", ")
+        })
+        .unwrap_or_default();
+    let requirement = signature
+        .get("designated_requirement")
+        .and_then(Value::as_str)
+        .unwrap_or("?");
+    let identity_text = format!(
+        "bundle={bundle_id} version={version} inside_app={inside_app}\nexe={executable}\nsigner={}\nrequirement={}",
+        if adhoc {
+            "ad-hoc (grants reset on rebuild)".to_owned()
+        } else if authorities.is_empty() {
+            "signed".to_owned()
+        } else {
+            authorities
+        },
+        requirement
+    );
+    let mut identity_card = card(p)
+        .spacing(6.)
+        .child(card_title(
+            tr(
+                lang,
+                "Bundle & signature",
+                "بسته و امضا",
+                "الحزمة والتوقيع",
+                "应用包与签名",
+            ),
+            p,
+            lang,
+        ))
+        .child(
+            label()
+                .text(identity_text)
+                .font_family("Menlo")
+                .font_size(10.5)
+                .color(p.text)
+                .max_lines(5)
+                .text_align(align)
+                .width(Size::fill()),
+        );
+    if !warnings.is_empty() {
+        identity_card = identity_card.child(
+            label()
+                .text(warnings.join("\n"))
+                .font_family(ui_font(lang))
+                .font_size(11.)
+                .color(p.signal)
+                .max_lines(4)
+                .text_align(align)
+                .width(Size::fill()),
+        );
+    }
     let mut out = rect()
         .spacing(14.)
         .child(section_header(
             tr(lang, "Permissions", "دسترسی‌ها", "الأذونات", "权限"),
             tr(
                 lang,
-                "These checks run in the AlterC.app process itself. Use Grant to make macOS list AlterC; then return here. Screen Recording takes effect after Relaunch AlterC.",
-                "این بررسی‌ها داخل خود پردازش AlterC.app اجرا می‌شوند. با Grant، AlterC در macOS ثبت می‌شود؛ بعد به همین صفحه برگرد. Screen Recording بعد از Relaunch AlterC اعمال می‌شود.",
-                "تُنفَّذ هذه الفحوص داخل عملية AlterC.app نفسها. استخدم Grant لإضافة AlterC في macOS ثم ارجع هنا. يسري تسجيل الشاشة بعد إعادة تشغيل AlterC.",
-                "这些检查直接在 AlterC.app 进程里运行。点“授权”让 macOS 列出 AlterC，然后回到这里。屏幕录制需要重启 AlterC 后生效。",
+                "These checks and probes run in the AlterC.app process itself. Use Grant to make macOS list AlterC; then return here. Screen Recording takes effect after Relaunch AlterC.",
+                "این بررسی‌ها و پروب‌ها داخل خود پردازش AlterC.app اجرا می‌شوند. با Grant، AlterC در macOS ثبت می‌شود؛ بعد به همین صفحه برگرد. Screen Recording بعد از Relaunch AlterC اعمال می‌شود.",
+                "تُنفَّذ هذه الفحوص والاختبارات داخل عملية AlterC.app نفسها. استخدم Grant لإضافة AlterC في macOS ثم ارجع هنا. يسري تسجيل الشاشة بعد إعادة تشغيل AlterC.",
+                "这些检查和探针直接在 AlterC.app 进程里运行。点“授权”让 macOS 列出 AlterC，然后回到这里。屏幕录制需要重启 AlterC 后生效。",
             ),
             p,
             lang,
         ))
+        .child(identity_card)
         .child(
             rect()
                 .width(Size::fill())
@@ -4090,28 +4587,74 @@ fn permissions_section(p: Palette, lang: Lang) -> Rect {
     out = out
         .child(permission_row(
             "Screen Recording",
-            permission_word_ok(screen, lang),
-            screen,
+            format!(
+                "{} · probe {}",
+                permission_word_ok(screen, lang),
+                if screen_probe { "ok" } else { "failed" }
+            ),
+            screen && screen_probe,
             p,
             lang,
             screen_button,
         ))
         .child(permission_row(
             "Accessibility",
-            permission_word_ok(ax, lang),
-            ax,
+            format!(
+                "{} · probe {}",
+                permission_word_ok(ax, lang),
+                if ax_probe { "ok" } else { "failed" }
+            ),
+            ax && ax_probe,
             p,
             lang,
             ax_button,
         ))
         .child(permission_row(
             "Microphone",
-            mic_label,
-            mic_raw == 3,
+            format!(
+                "{} · probe {}",
+                mic_label,
+                if mic_probe { "ok" } else { "not run" }
+            ),
+            mic_raw == 3 && mic_probe,
             p,
             lang,
             mic_button,
         ))
+        .child(permission_row(
+            "Input Monitoring",
+            format!(
+                "{} · probe {}",
+                permission_word_ok(input_ok, lang),
+                if input_probe { "ok" } else { "failed" }
+            ),
+            input_ok && input_probe,
+            p,
+            lang,
+            input_button,
+        ))
+        .child(reset_row)
+        .child(
+            card(p).spacing(4.).child(
+                label()
+                    .text(bidi_ui_text(
+                        &format!(
+                            "accessibility: {}\nscreen_recording: {}\nmicrophone: {}\ninput_monitoring: {}",
+                            probe_detail("accessibility"),
+                            probe_detail("screen_recording"),
+                            probe_detail("microphone"),
+                            probe_detail("input_monitoring"),
+                        ),
+                        lang,
+                    ))
+                    .font_family("Menlo")
+                    .font_size(10.0)
+                    .color(p.faint)
+                    .max_lines(6)
+                    .text_align(align)
+                    .width(Size::fill()),
+            ),
+        )
         .child(
             card(p)
                 .child(card_title(
@@ -4414,10 +4957,20 @@ fn session_meta(session: &config_store::HistorySession, lang: Lang) -> String {
     let time = isolate_ltr(&format!("{:.2}s", session.elapsed_ms as f64 / 1000.0));
     let tools = isolate_ltr(&tool_calls.to_string());
     let steps = isolate_ltr(&planner_steps.to_string());
-    crate::catalog::t("history.meta", lang)
+    let base = crate::catalog::t("history.meta", lang)
         .replace("{time}", &time)
         .replace("{tools}", &tools)
-        .replace("{steps}", &steps)
+        .replace("{steps}", &steps);
+    match &session.state {
+        Some(state) => {
+            let mut extra = format!("{base} · state={}", state.label());
+            if let Some(skill) = &session.skill_id {
+                extra.push_str(&format!(" · skill={skill}"));
+            }
+            extra
+        }
+        None => base,
+    }
 }
 
 fn privacy_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
@@ -4642,6 +5195,35 @@ fn privacy_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                         .text_overflow(TextOverflow::Ellipsis)
                         .width(Size::fill()),
                 );
+            {
+                let prompt_for_run = prompt.clone();
+                let mut run_buttons = vec![action_button(
+                    tr(lang, "Run again", "اجرای دوباره", "تشغيل مجددًا", "再次运行"),
+                    false,
+                    p,
+                    move |_| {
+                        crate::request_run_again(prompt_for_run.clone());
+                    },
+                )];
+                if session.can_teach() {
+                    run_buttons.push(action_button(
+                        tr(
+                            lang,
+                            "Teach from this",
+                            "آموزش از این",
+                            "علّم من هذا",
+                            "据此示教",
+                        ),
+                        false,
+                        p,
+                        move |_| match start_settings_teach() {
+                            Ok(()) => {}
+                            Err(err) => set_skill_notice(false, err),
+                        },
+                    ));
+                }
+                item = item.child(action_row(rtl, 8., run_buttons));
+            }
             if i + 1 < sessions.len().min(4) {
                 item = item.border(
                     Border::new()
@@ -4782,6 +5364,35 @@ fn privacy_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                             .text_overflow(TextOverflow::Ellipsis)
                             .width(Size::fill()),
                     )
+                    .child({
+                        let prompt_for_run = session.prompt.clone();
+                        let mut buttons = vec![action_button(
+                            tr(lang, "Run again", "اجرای دوباره", "تشغيل مجددًا", "再次运行"),
+                            false,
+                            p,
+                            move |_| {
+                                crate::request_run_again(prompt_for_run.clone());
+                            },
+                        )];
+                        if session.can_teach() {
+                            buttons.push(action_button(
+                                tr(
+                                    lang,
+                                    "Teach from this",
+                                    "آموزش از این",
+                                    "علّم من هذا",
+                                    "据此示教",
+                                ),
+                                false,
+                                p,
+                                move |_| match start_settings_teach() {
+                                    Ok(()) => {}
+                                    Err(err) => set_skill_notice(false, err),
+                                },
+                            ));
+                        }
+                        action_row(rtl, 8., buttons)
+                    })
                     .child(
                         label()
                             .text(bidi_ui_text(&meta, lang))
@@ -4902,6 +5513,406 @@ fn summarize_prompt(prompt: &str) -> String {
 // --- About --------------------------------------------------------------------
 
 const TOTAL_ROUTER_BYTES_FALLBACK: u64 = 86 + 11_647_800 + 64_000_088;
+
+fn skills_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
+    let rtl = is_rtl(lang);
+    let align = align_for(lang);
+    let mut revision = use_state(|| 0u32);
+    let _rev = *revision.read();
+    let (store, load_errors) = config_store::load_skills();
+    let (profile, profile_warning) = config_store::load_chess_profile();
+    let recording = TEACH_RECORDER
+        .lock()
+        .ok()
+        .map(|slot| slot.is_some())
+        .unwrap_or(false);
+    let notice = SKILL_NOTICE.lock().ok().and_then(|slot| slot.clone());
+    let notice_body = notice.clone();
+    let skills_root = config_store::skills_dir().to_string_lossy().into_owned();
+    let traces_root = config_store::data_dir().join("traces");
+
+    let mut rev_start = revision;
+    let start_button = action_button(
+        tr(
+            lang,
+            "Start Teach",
+            "شروع ضبط آموزش",
+            "بدء التعليم",
+            "开始示教录制",
+        ),
+        true,
+        p,
+        move |_| {
+            if let Err(err) = start_settings_teach() {
+                set_skill_notice(false, err);
+            }
+            let next = rev_start.read().wrapping_add(1);
+            rev_start.set(next);
+        },
+    );
+    let mut rev_stop = revision;
+    let stop_button = action_button_enabled(
+        tr(
+            lang,
+            "Stop & save demo",
+            "توقف و ذخیرهٔ دمو",
+            "إيقاف وحفظ العرض",
+            "停止并保存演示",
+        ),
+        false,
+        recording,
+        p,
+        move |_| {
+            match stop_settings_teach() {
+                Ok(_) => {}
+                Err(err) => set_skill_notice(false, err),
+            }
+            let next = rev_stop.read().wrapping_add(1);
+            rev_stop.set(next);
+        },
+    );
+    let mut rev_compile = revision;
+    let compile_button = action_button(
+        tr(
+            lang,
+            "Compile demo to Draft",
+            "کامپایل دمو به پیش‌نویس",
+            "تجميع العرض إلى مسودة",
+            "编译演示为草稿",
+        ),
+        false,
+        p,
+        move |_| {
+            if let Err(err) = compile_latest_demo() {
+                set_skill_notice(false, err);
+            }
+            let next = rev_compile.read().wrapping_add(1);
+            rev_compile.set(next);
+        },
+    );
+    let mut rev_refresh = revision;
+    let refresh_button = action_button(
+        tr(lang, "Refresh", "به‌روزرسانی", "تحديث", "刷新"),
+        false,
+        p,
+        move |_| {
+            let next = rev_refresh.read().wrapping_add(1);
+            rev_refresh.set(next);
+        },
+    );
+
+    let teach_card = card(p)
+        .spacing(8.)
+        .child(card_title(
+            tr(lang, "Teach by demo", "آموزش با دمو", "التعليم بعرض", "通过演示示教"),
+            p,
+            lang,
+        ))
+        .child(card_note(
+            tr(
+                lang,
+                "Records global clicks/keys/app switches in AlterC.app (Accessibility + Input Monitoring), enriches them with AX role/label/identifier, and never stores secure-field characters or screenshots. A Demo starts as a redacted JSON trace; compile creates a Draft; only an independent Test & verify run with all-passing evidence promotes it to Verified.",
+                "کلیک‌ها/کلیدها/تعویض اپ را داخل AlterC.app ضبط می‌کند (Accessibility + Input Monitoring)، با نقش/برچسب/شناسهٔ AX غنی می‌کند و هیچ کاراکتر فیلد امن یا اسکرین‌شاتی ذخیره نمی‌کند. دمو به‌صورت JSON redacted شروع می‌شود؛ کامپایل یک Draft می‌سازد و فقط اجرای مستقل Test & verify با شواهد کامل آن را Verified می‌کند.",
+                "يسجّل النقرات/المفاتيح/تبديل التطبيقات داخل AlterC.app (إمكانية الوصول + مراقبة الإدخال)، ويثريه بنوع/عنوان/معرّف AX، ولا يحفظ أحرف الحقول الآمنة أو لقطات الشاشة. يبدأ العرض كـ JSON محرّر؛ والتجميع ينشئ مسودة، والتحقق المستقل الناجح فقط يرقّيها إلى Verified.",
+                "在 AlterC.app 内录制全局点击/按键/应用切换（辅助功能 + 输入监控），补充 AX 角色/标签/标识符，绝不保存安全字段字符或截图。演示为脱敏 JSON；编译生成草稿，只有独立 Test & verify 且证据全部通过才变为 Verified。",
+            ),
+            p,
+            lang,
+        ))
+        .child(card_note(
+            format!("skills={} · traces={}", skills_root, traces_root.display()),
+            p,
+            lang,
+        ))
+        .child(action_row(
+            rtl,
+            8.,
+            vec![start_button, stop_button, compile_button, refresh_button],
+        ));
+
+    if let Some((ok, text)) = notice_body.as_ref().cloned() {
+        let note = label()
+            .text(bidi_ui_text(&text, lang))
+            .font_family(ui_font(lang))
+            .font_size(11.5)
+            .color(if ok { p.text } else { p.signal })
+            .text_align(align)
+            .width(Size::fill());
+        // Stored as a card below.
+        let _ = note;
+    }
+
+    let calibration_text = if profile.calibrated() {
+        format!(
+            "chess board calibration: {:.3},{:.3},{:.3},{:.3} (calibrated)",
+            profile.regions.board.unwrap_or_default().x,
+            profile.regions.board.unwrap_or_default().y,
+            profile.regions.board.unwrap_or_default().w,
+            profile.regions.board.unwrap_or_default().h,
+        )
+    } else {
+        tr(
+            lang,
+            "chess board calibration: not set. Run `AlterC --calibrate-chess <x> <y> <w> <h>` once with the measured window-relative board rect; no coordinates are guessed.",
+            "کالیبراسیون صفحهٔ شطرنج: تنظیم نشده. یک بار `AlterC --calibrate-chess <x> <y> <w> <h>` را با مستطیل نسبی اندازه‌گیری‌شدهٔ صفحه اجرا کن؛ هیچ مختصاتی حدس زده نمی‌شود.",
+            "معايرة لوحة الشطرنج: غير مضبوطة. شغّل مرة `AlterC --calibrate-chess <x> <y> <w> <h>` بمستطيل اللوحة المقاس نسبيًا للنافذة؛ لا تُخمَّن الإحداثيات.",
+            "国际象棋棋盘校准：未设置。请按实测的窗口内棋盘矩形运行一次 `AlterC --calibrate-chess <x> <y> <w> <h>`；不会猜测坐标。",
+        )
+        .to_owned()
+    };
+
+    let mut out = rect()
+        .spacing(14.)
+        .child(section_header(
+            crate::catalog::t("section.skills", lang),
+            tr(
+                lang,
+                "Declarative JSON skills with Draft/Verified status, Teach-by-demo recording, verify-before-store, and data-only built-in profiles. No model weights are bundled.",
+                "مهارت‌های داده‌ای JSON با وضعیت Draft/Verified، ضبط Teach-by-demo، verify-before-store و پروفایل‌های داده‌محور داخلی. هیچ وزن مدلی در بسته نیست.",
+                "مهارات JSON تصريحية بحالة مسودة/موثّق، تسجيل التعليم بعرض، التحقق قبل الحفظ، وملفات تعريف مبنية على البيانات فقط. لا توجد أوزان نماذج مضمّنة.",
+                "声明式 JSON 技能（草稿/已验证）、演示示教录制、先验证后保存，以及纯数据内置配置。不捆绑模型权重。",
+            ),
+            p,
+            lang,
+        ))
+        .child(teach_card);
+
+    if let Some((ok, text)) = notice {
+        out = out.child(
+            rect()
+                .width(Size::fill())
+                .padding(Gaps::new(9., 12., 9., 12.))
+                .background(if ok { p.signal_soft } else { p.surface_2 })
+                .corner_radius(squircle(9., 0.3))
+                .child(
+                    label()
+                        .text(bidi_ui_text(&text, lang))
+                        .font_family(ui_font(lang))
+                        .font_size(11.5)
+                        .color(p.text)
+                        .text_align(align)
+                        .width(Size::fill()),
+                ),
+        );
+    }
+
+    out = out.child(
+        card(p)
+            .spacing(6.)
+            .child(card_title(
+                tr(
+                    lang,
+                    "App profiles",
+                    "پروفایل‌های اپ",
+                    "ملفات التطبيقات",
+                    "应用配置",
+                ),
+                p,
+                lang,
+            ))
+            .child(card_note(calibration_text, p, lang))
+            .child(card_note(
+                profile_warning.unwrap_or_else(|| {
+                    format!("profile: {} ({})", profile.name, profile.bundle_id)
+                }),
+                p,
+                lang,
+            )),
+    );
+
+    if !load_errors.is_empty() {
+        out = out.child(card(p).child(card_note(
+            format!(
+                "{}: {}",
+                tr(
+                    lang,
+                    "Skill load errors",
+                    "خطاهای بارگذاری مهارت",
+                    "أخطاء تحميل المهارات",
+                    "技能加载错误"
+                ),
+                load_errors.join(" | ")
+            ),
+            p,
+            lang,
+        )));
+    }
+    if store.skills.is_empty() {
+        out = out.child(card(p).child(card_note(
+            tr(
+                lang,
+                "No skills installed yet. Start Teach, record a short task, stop, then compile.",
+                "هنوز مهارتی نصب نشده. Teach را شروع کن، یک کار کوتاه ضبط کن، متوقف کن و بعد کامپایل کن.",
+                "لا مهارات مثبتة بعد. ابدأ التعليم وسجّل مهمة قصيرة ثم أوقف وجمّع.",
+                "尚未安装技能。开始示教录制，记录一个短任务，停止后编译。",
+            ),
+            p,
+            lang,
+        )));
+    }
+
+    for (index, skill) in store.skills.iter().enumerate() {
+        let skill_id = skill.id.clone();
+        let is_builtin = skill.source == alterc_core::skill::SkillSource::Builtin;
+        let status_label = match skill.status {
+            alterc_core::skill::SkillStatus::Draft => tr(lang, "DRAFT", "پیش‌نویس", "مسودة", "草稿"),
+            alterc_core::skill::SkillStatus::Verified => {
+                tr(lang, "VERIFIED", "تأییدشده", "موثّق", "已验证")
+            }
+            alterc_core::skill::SkillStatus::Disabled => {
+                tr(lang, "DISABLED", "غیرفعال", "معطّل", "已停用")
+            }
+        };
+        let params_label = if skill.params.is_empty() {
+            tr(lang, "no parameters", "بدون پارامتر", "بلا معاملات", "无参数").to_owned()
+        } else {
+            skill
+                .params
+                .iter()
+                .map(|param| format!("{}:{}", param.name, param.ty))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let meta = format!(
+            "id={} · source={:?} · status={} · version={} · params={} · last_verified={}",
+            skill.id,
+            skill.source,
+            status_label,
+            skill.version,
+            params_label,
+            skill
+                .last_verified_at
+                .map(|t| t.to_string())
+                .unwrap_or_else(|| "never".to_owned())
+        );
+        let mut card_node = card(p)
+            .key(index)
+            .spacing(6.)
+            .child(card_title(
+                format!("{} — {}", skill.name, status_label),
+                p,
+                lang,
+            ))
+            .child(card_note(skill.description.clone(), p, lang))
+            .child(
+                label()
+                    .text(bidi_ui_text(&meta, lang))
+                    .font_family("Menlo")
+                    .font_size(10.)
+                    .color(p.faint)
+                    .text_align(align)
+                    .width(Size::fill()),
+            );
+
+        let mut buttons: Vec<Button> = Vec::new();
+        let mut rev_export = revision;
+        let export_result = store.export_json(&skill_id);
+        buttons.push(action_button(
+            tr(lang, "Export", "خروجی", "تصدير", "导出"),
+            false,
+            p,
+            {
+                let id = skill_id.clone();
+                move |_| {
+                    let written = export_result.clone().and_then(|json| {
+                        let dir = config_store::data_dir().join("exports");
+                        std::fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
+                        let path = dir.join(format!("AlterC-skill-{id}.json"));
+                        std::fs::write(&path, json).map_err(|err| err.to_string())?;
+                        Ok(path.to_string_lossy().into_owned())
+                    });
+                    match written {
+                        Ok(path) => set_skill_notice(true, format!("Exported skill to {path}")),
+                        Err(err) => set_skill_notice(false, err),
+                    }
+                    let next = rev_export.read().wrapping_add(1);
+                    rev_export.set(next);
+                }
+            },
+        ));
+        if !is_builtin {
+            let mut rev_verify = revision;
+            buttons.push(action_button(
+                tr(
+                    lang,
+                    "Test & verify",
+                    "تست و تأیید",
+                    "اختبار وتحقق",
+                    "测试并验证",
+                ),
+                true,
+                p,
+                {
+                    let id = skill_id.clone();
+                    move |_| {
+                        match verify_skill_now(&id) {
+                            Ok(msg) => set_skill_notice(true, msg),
+                            Err(err) => set_skill_notice(false, err),
+                        }
+                        let next = rev_verify.read().wrapping_add(1);
+                        rev_verify.set(next);
+                    }
+                },
+            ));
+            let mut rev_toggle = revision;
+            buttons.push(action_button(
+                if skill.status == alterc_core::skill::SkillStatus::Disabled {
+                    tr(
+                        lang,
+                        "Enable as Draft",
+                        "فعال‌سازی به‌عنوان پیش‌نویس",
+                        "تفعيل كمسودة",
+                        "启用为草稿",
+                    )
+                } else {
+                    tr(lang, "Disable", "غیرفعال‌سازی", "تعطيل", "停用")
+                },
+                false,
+                p,
+                {
+                    let id = skill_id.clone();
+                    let target = if skill.status == alterc_core::skill::SkillStatus::Disabled {
+                        alterc_core::skill::SkillStatus::Draft
+                    } else {
+                        alterc_core::skill::SkillStatus::Disabled
+                    };
+                    move |_| {
+                        let (mut store, _) = config_store::load_skills();
+                        match store.set_status(&config_store::skills_dir(), &id, target) {
+                            Ok(()) => {
+                                set_skill_notice(true, format!("Skill `{id}` status updated."))
+                            }
+                            Err(err) => set_skill_notice(false, err),
+                        }
+                        let next = rev_toggle.read().wrapping_add(1);
+                        rev_toggle.set(next);
+                    }
+                },
+            ));
+            let mut rev_delete = revision;
+            buttons.push(action_button(
+                tr(lang, "Delete", "حذف", "حذف", "删除"),
+                false,
+                p,
+                {
+                    let id = skill_id.clone();
+                    move |_| {
+                        let (mut store, _) = config_store::load_skills();
+                        match store.delete(&config_store::skills_dir(), &id) {
+                            Ok(()) => set_skill_notice(true, format!("Deleted skill `{id}`.")),
+                            Err(err) => set_skill_notice(false, err),
+                        }
+                        let next = rev_delete.read().wrapping_add(1);
+                        rev_delete.set(next);
+                    }
+                },
+            ));
+        }
+        card_node = card_node.child(action_row(rtl, 8., buttons));
+        out = out.child(card_node);
+    }
+    out
+}
 
 fn recipes_section(_config: &AppConfig, p: Palette, lang: Lang) -> Rect {
     let rtl = is_rtl(lang);
@@ -5919,8 +6930,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sidebar_has_eight_numbered_sections_and_three_separators() {
-        assert_eq!(Section::ALL.len(), 8);
+    fn sidebar_has_nine_numbered_sections_and_three_separators() {
+        assert_eq!(Section::ALL.len(), 9);
         assert_eq!(
             Section::ALL,
             [
@@ -5928,6 +6939,7 @@ mod tests {
                 Section::Providers,
                 Section::Voice,
                 Section::Recipes,
+                Section::Skills,
                 Section::Permissions,
                 Section::Mcp,
                 Section::Privacy,
@@ -5935,7 +6947,8 @@ mod tests {
             ]
         );
         assert_eq!(Section::ALL[3], Section::Recipes);
-        assert_eq!(Section::ALL[7], Section::About);
+        assert_eq!(Section::ALL[4], Section::Skills);
+        assert_eq!(Section::ALL[8], Section::About);
         let separator_count = (0..Section::ALL.len())
             .filter(|index| section_has_separator(*index))
             .count();
@@ -5946,7 +6959,7 @@ mod tests {
                 [Lang::En, Lang::Fa, Lang::Ar, Lang::Zh].map(|lang| section.label(lang))
             })
             .collect();
-        assert_eq!(labels.len(), 8 * 4);
+        assert_eq!(labels.len(), 9 * 4);
     }
 
     #[test]
@@ -5964,9 +6977,10 @@ mod tests {
         assert!(!section_has_separator(2));
         assert!(section_has_separator(3));
         assert!(!section_has_separator(4));
-        assert!(section_has_separator(5));
-        assert!(!section_has_separator(6));
+        assert!(!section_has_separator(5));
+        assert!(section_has_separator(6));
         assert!(!section_has_separator(7));
+        assert!(!section_has_separator(8));
         for lang in [Lang::En, Lang::Fa, Lang::Ar, Lang::Zh] {
             assert_eq!(
                 Section::Providers.label(lang),

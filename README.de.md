@@ -22,7 +22,7 @@ Mac-Automatisierung heißt meistens entweder auswendig gelernte Kurzbefehle oder
 
 ## Herunterladen und installieren
 
-Erfordert einen Mac mit Apple silicon (arm64) und macOS 13 Ventura oder neuer.
+Erfordert einen Mac mit Apple silicon (arm64) und macOS 14 Sonoma oder neuer.
 
 **Homebrew:**
 

@@ -414,6 +414,14 @@ pub const ENTRIES: &[Entry] = &[
         note: "Sidebar 04; same wording as glossary Recipes.",
     },
     Entry {
+        key: "section.skills",
+        en: "Skills",
+        fa: "مهارت‌ها",
+        ar: "المهارات",
+        zh: "技能",
+        note: "Sidebar 05; taught/compiled skills and Teach mode.",
+    },
+    Entry {
         key: "section.permissions",
         en: "Permissions",
         fa: "دسترسی‌ها",

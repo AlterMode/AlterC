@@ -44,7 +44,7 @@ def render_cask(version: str, sha256: str) -> str:
   end
 
   depends_on arch: :arm64
-  depends_on macos: :ventura
+  depends_on macos: :sonoma
 
   app "AlterC.app"
 

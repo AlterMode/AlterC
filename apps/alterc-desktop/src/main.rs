@@ -3,6 +3,7 @@
 //! peek, live panel and report share one ink window and one state machine.
 
 mod agent;
+mod audio;
 mod bench;
 mod catalog;
 mod config_store;
@@ -18,8 +19,11 @@ mod orchestrator;
 mod palette;
 mod progress_ui;
 mod router;
+#[cfg(feature = "gui-v2")]
+mod session_runtime;
 mod settings;
 mod sidecars;
+mod teach;
 mod tinyasr_worker;
 mod voice_models;
 
@@ -78,6 +82,61 @@ fn main() {
             .map(std::path::PathBuf::from)
             .unwrap_or_else(tinyasr_worker::default_models_dir);
         std::process::exit(tinyasr_worker::run_cli(&wav, &models_dir));
+    }
+    if let Some(index) = args.iter().position(|arg| arg == "--calibrate-chess") {
+        let values: Vec<f64> = args
+            .iter()
+            .skip(index + 1)
+            .take(4)
+            .filter_map(|arg| arg.parse::<f64>().ok())
+            .collect();
+        if values.len() != 4 {
+            eprintln!(
+                "usage: alterc-desktop --calibrate-chess <x> <y> <w> <h>  (normalized 0..1 window-relative board rect)"
+            );
+            std::process::exit(2);
+        }
+        let rect = alterc_core::watch::WatchRect {
+            x: values[0],
+            y: values[1],
+            w: values[2],
+            h: values[3],
+        };
+        let (profile, warning) = config_store::load_chess_profile();
+        if let Some(warning) = warning {
+            eprintln!("warning: {warning}");
+        }
+        match profile.with_board_region(rect).and_then(|profile| {
+            config_store::save_chess_profile(&profile).map(|path| (profile, path))
+        }) {
+            Ok((profile, path)) => {
+                println!(
+                    "calibrated Chess board region {:.3},{:.3},{:.3},{:.3} for {} -> {}",
+                    rect.x,
+                    rect.y,
+                    rect.w,
+                    rect.h,
+                    profile.bundle_id,
+                    path.display()
+                );
+                std::process::exit(0);
+            }
+            Err(err) => {
+                eprintln!("error: {err}");
+                std::process::exit(1);
+            }
+        }
+    }
+    if args.iter().any(|arg| arg == "--permission-doctor") {
+        match sidecars::permission_doctor_with_mic_probe(false) {
+            value => {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&value).unwrap_or_default()
+                );
+                std::process::exit(0);
+            }
+        }
     }
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -375,6 +434,24 @@ struct Handles {
 
 fn kick(handles: Handles) {
     handles.kick.read().notify_one();
+}
+
+static RUN_REQUESTS: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
+static RUN_NOTIFY: OnceLock<tokio::sync::Notify> = OnceLock::new();
+
+fn run_requests() -> &'static Mutex<Vec<String>> {
+    RUN_REQUESTS.get_or_init(|| Mutex::new(Vec::new()))
+}
+fn run_notify() -> &'static tokio::sync::Notify {
+    RUN_NOTIFY.get_or_init(tokio::sync::Notify::new)
+}
+/// Called by Settings → History "Run again": queues a fresh task with the same
+/// prompt and wakes the host window.
+pub(crate) fn request_run_again(prompt: String) {
+    if let Ok(mut queue) = run_requests().lock() {
+        queue.push(prompt);
+    }
+    run_notify().notify_one();
 }
 
 fn ms_since(start: Instant, now: Instant) -> u64 {
@@ -1064,6 +1141,266 @@ struct TraceCapture {
     summary: String,
 }
 
+fn is_chess_hands_free_request(prompt: &str) -> bool {
+    let lower = prompt.to_lowercase();
+    let mentions = lower.contains("chess") || lower.contains("شطرنج");
+    let intent = lower.contains("play")
+        || lower.contains("start")
+        || lower.contains("open")
+        || lower.contains("باز")
+        || lower.contains("بازی")
+        || lower.contains("شروع")
+        || lower.contains("بدأ")
+        || lower.contains("开始")
+        || lower.contains("玩");
+    mentions && intent
+}
+
+#[cfg(feature = "gui-v2")]
+fn start_chess_session(
+    prompt: String,
+    mut handles: Handles,
+    config: alterc_core::AppConfig,
+    lang: Lang,
+) {
+    let now = Instant::now();
+    let (profile, warning) = config_store::load_chess_profile();
+    if let Some(warning) = warning {
+        eprintln!("chess profile warning: {warning}");
+    }
+    if !profile.calibrated() {
+        handles.command.set(String::new());
+        let message = tr(
+            lang,
+            "Hands-free Chess needs a one-time board calibration: run `AlterC --calibrate-chess <x> <y> <w> <h>` with the board's normalized window rect. No guessed coordinates are used.",
+            "شطرنج دست‌آزاد به یک کالیبراسیون یک‌بارهٔ صفحه نیاز دارد: دستور `AlterC --calibrate-chess <x> <y> <w> <h>` را با مختصات نرمال‌شدهٔ صفحه اجرا کن. هیچ مختصات حدسی استفاده نمی‌شود.",
+            "يحتاج الشطرنج بدون يدين إلى معايرة لوحة لمرة واحدة: شغّل `AlterC --calibrate-chess <x> <y> <w> <h>` بمستطيل اللوحة النسبي للنافذة. لا تُستخدم إحداثيات تخمينية.",
+            "免手国际象棋需要一次性棋盘校准：用棋盘在窗口内的归一化矩形运行 `AlterC --calibrate-chess <x> <y> <w> <h>`。不会使用猜测的坐标。",
+        )
+        .to_owned();
+        handles.notice.set(Some(Notice {
+            ok: false,
+            text: message.clone(),
+        }));
+        handles
+            .notice_action
+            .set(Some((message, NoticeAction::Models)));
+        kick(handles);
+        return;
+    }
+    let Some(backend) = agent::standalone_gui_backend() else {
+        handles.notice.set(Some(Notice {
+            ok: false,
+            text: "GUI backend unavailable in this build. Rebuild with --features gui-v2-native or use ALTERC_GUI_BACKEND=mock for tests.".to_owned(),
+        }));
+        kick(handles);
+        return;
+    };
+    handles.command.set(String::new());
+    handles.overlay.set(Overlay::None);
+    handles.closing.set(None);
+    handles.notice.set(Some(Notice {
+        ok: true,
+        text: tr(
+            lang,
+            "Hands-free Chess started. Speak a move like “e2 to e4”; while the opponent thinks the microphone stays closed.",
+            "شطرنج دست‌آزاد شروع شد. حرکتی مثل «e2 به e4» بگو؛ وقتی حریف فکر می‌کند میکروفون کاملاً بسته می‌ماند.",
+            "بدأ الشطرنج بدون يدين. قل حركة مثل «e2 إلى e4»؛ أثناء تفكير الخصم يبقى الميكروفون مغلقًا.",
+            "免手国际象棋已开始。说出类似“e2 到 e4”的走法；对手思考时麦克风保持关闭。",
+        )
+        .to_owned(),
+    }));
+    handles.notice_action.set(None);
+    handles.outcome.set(Outcome::Working);
+    handles.outcome_at.set(None);
+    handles.task_started.set(Some(now));
+    handles.progress.set(None);
+    handles.final_peek_ready.set(false);
+    {
+        let mut entries = handles.entries.write();
+        entries.clear();
+        entries.push(LogEntry::User(prompt.clone()));
+    }
+    let cancel_flag = Arc::new(AtomicBool::new(false));
+    handles.cancel.set(cancel_flag.clone());
+    handles.running.set(true);
+    kick(handles);
+
+    let mut entries = handles.entries;
+    let mut running = handles.running;
+    let mut outcome_state = handles.outcome;
+    let mut outcome_at = handles.outcome_at;
+    let mut notice = handles.notice;
+    let mut notice_action = handles.notice_action;
+    let mut progress = handles.progress;
+    let mut overlay = handles.overlay;
+    let mut kick_state = handles.kick;
+    let mut cancel_state = handles.cancel;
+    let mut final_peek = handles.final_peek_ready;
+    let speak_turns = config.voice.speak_replies;
+    let allow_region = config.privacy.share_screenshots
+        && config
+            .active_provider()
+            .map(|provider| provider.vision)
+            .unwrap_or(false);
+    let prompt_for_run = prompt.clone();
+    let prompt_for_history = prompt.clone();
+    let now_epoch = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as u64)
+        .unwrap_or(0);
+
+    spawn_in_window(async move {
+        match audio::request_microphone_async().await {
+            Ok(3) => {}
+            Ok(code) => {
+                running.set(false);
+                notice.set(Some(Notice {
+                    ok: false,
+                    text: format!(
+                        "Microphone permission status is {code} (3 = authorized). Open Settings → Permissions and grant Microphone."
+                    ),
+                }));
+                notice_action.set(None);
+                outcome_state.set(Outcome::Failed);
+                kick_state.read().notify_one();
+                return;
+            }
+            Err(err) => {
+                running.set(false);
+                notice.set(Some(Notice {
+                    ok: false,
+                    text: err,
+                }));
+                notice_action.set(None);
+                outcome_state.set(Outcome::Failed);
+                kick_state.read().notify_one();
+                return;
+            }
+        }
+        let backend_for_launch = backend.clone();
+        let launch = tokio::task::spawn_blocking(move || {
+            backend_for_launch.launch_app("com.apple.Chess", 8000)
+        })
+        .await;
+        match launch {
+            Ok(Ok(_)) => {}
+            Ok(Err(err)) => {
+                running.set(false);
+                notice.set(Some(Notice {
+                    ok: false,
+                    text: format!("Could not open Chess: {err}"),
+                }));
+                notice_action.set(None);
+                outcome_state.set(Outcome::Failed);
+                kick_state.read().notify_one();
+                return;
+            }
+            Err(err) => {
+                running.set(false);
+                notice.set(Some(Notice {
+                    ok: false,
+                    text: format!("Chess launch task failed: {err}"),
+                }));
+                notice_action.set(None);
+                outcome_state.set(Outcome::Failed);
+                kick_state.read().notify_one();
+                return;
+            }
+        }
+        let Some(skill) = alterc_core::skill::builtin_skill("chess-play") else {
+            running.set(false);
+            notice.set(Some(Notice {
+                ok: false,
+                text: "Built-in chess-play skill is missing or invalid.".to_owned(),
+            }));
+            outcome_state.set(Outcome::Failed);
+            kick_state.read().notify_one();
+            return;
+        };
+        let cancel_for_task = cancel_flag.clone();
+        let result = tokio::task::spawn_blocking(move || {
+            let mut io = session_runtime::RealSessionIo {
+                backend: session_runtime::BackendSkillBackend {
+                    backend,
+                    app: "Chess".to_owned(),
+                    allow_screenshots: allow_region,
+                    frontmost_override: None,
+                    profile_override: None,
+                },
+                speak_turns,
+                allow_region_screenshots: allow_region,
+            };
+            let (session, outcome) = session_runtime::run_skill_session(
+                skill,
+                std::collections::BTreeMap::new(),
+                &prompt_for_run,
+                &mut io,
+                &cancel_for_task,
+                now_epoch,
+                |_| {},
+            );
+            (session, outcome)
+        })
+        .await;
+        let (session, outcome) = match result {
+            Ok(pair) => pair,
+            Err(err) => {
+                running.set(false);
+                progress.set(None);
+                entries.write().push(LogEntry::Assistant(format!(
+                    "Hands-free session task failed: {err}"
+                )));
+                outcome_state.set(Outcome::Failed);
+                outcome_at.set(Some(Instant::now()));
+                kick_state.read().notify_one();
+                return;
+            }
+        };
+        let lines: Vec<String> = session
+            .turns
+            .iter()
+            .map(|turn| format!("{}: {}", turn.role.to_uppercase(), turn.text))
+            .collect();
+        {
+            let mut list = entries.write();
+            list.clear();
+            list.push(LogEntry::User(prompt_for_history.clone()));
+            list.push(LogEntry::Assistant(outcome.report.clone()));
+        }
+        config_store::upsert_task_session(&session, &outcome.report, lines);
+        running.set(false);
+        progress.set(None);
+        overlay.set(Overlay::None);
+        notice.set(None);
+        notice_action.set(None);
+        final_peek.set(false);
+        outcome_state.set(match outcome.status {
+            OutcomeStatus::VerifiedSuccess => Outcome::Done,
+            OutcomeStatus::Cancelled => Outcome::Stopped,
+            _ => Outcome::Failed,
+        });
+        outcome_at.set(Some(Instant::now()));
+        kick_state.read().notify_one();
+        let fresh = Arc::new(AtomicBool::new(false));
+        cancel_state.set(fresh);
+    });
+}
+
+#[cfg(not(feature = "gui-v2"))]
+fn start_chess_session(
+    _prompt: String,
+    mut handles: Handles,
+    _config: alterc_core::AppConfig,
+    _lang: Lang,
+) {
+    handles.notice.set(Some(Notice {
+        ok: false,
+        text: "Hands-free Chess needs a build with --features gui-v2-native.".to_owned(),
+    }));
+    kick(handles);
+}
+
 fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConfig, lang: Lang) {
     let prompt = raw.trim().to_owned();
     if prompt.is_empty() {
@@ -1092,6 +1429,25 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
     }
     handles.pending_confirmation.set(None);
     let ui_lang = resolve(config.language);
+
+    if config.voice.hands_free && is_chess_hands_free_request(&prompt) {
+        #[cfg(feature = "gui-v2")]
+        {
+            start_chess_session(prompt, handles, config, lang);
+            return;
+        }
+        #[cfg(not(feature = "gui-v2"))]
+        {
+            handles.command.set(String::new());
+            let _ = lang;
+            show_local_message(
+                prompt,
+                "Hands-free Chess needs the gui-v2-native build (cargo build --features gui-v2-native).".to_owned(),
+                handles,
+            );
+            return;
+        }
+    }
 
     let target = config.planner_target();
     let provider_ready = target.is_some();
@@ -2114,7 +2470,11 @@ fn start_pointer_pick(mut handles: Handles, lang: Lang) {
 
 // --- Voice ---------------------------------------------------------------------
 
-static VOICE_PID: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+static VOICE_CANCEL: OnceLock<Mutex<Option<Arc<AtomicBool>>>> = OnceLock::new();
+
+fn voice_cancel_slot() -> &'static Mutex<Option<Arc<AtomicBool>>> {
+    VOICE_CANCEL.get_or_init(|| Mutex::new(None))
+}
 
 fn voice_notice(_lang: Lang, text: String) -> Notice {
     Notice { ok: false, text }
@@ -2129,21 +2489,6 @@ fn start_voice(mut handles: Handles, _config: alterc_core::AppConfig, lang: Lang
     if *handles.running.read() || *handles.mic_busy.read() {
         return;
     }
-    let Some(bin) = sidecars::sidecar_path("alterc-system") else {
-        handles.notice.set(Some(voice_notice(
-            lang,
-            tr(
-                lang,
-                "Voice helper is missing from this build.",
-                "هلپر صدا در این بیلد نیست.",
-                "أداة الصوت غير موجودة في هذا الإصدار.",
-                "此构建缺少语音辅助程序。",
-            )
-            .to_owned(),
-        )));
-        handles.notice_action.set(None);
-        return;
-    };
     if !voice_models::tinyasr_ready() {
         let message = crate::catalog::t("notice.voice_missing_kit", lang).to_owned();
         handles
@@ -2178,31 +2523,20 @@ fn start_voice(mut handles: Handles, _config: alterc_core::AppConfig, lang: Lang
     let mut vu = handles.vu;
     let mut rec_started = handles.rec_started;
     let mut kick_state = handles.kick;
-    let json_path = std::env::temp_dir().join(format!("alterc-voice-{}.json", std::process::id()));
-    let json_string = json_path.to_string_lossy().into_owned();
-    let wav_path = std::env::temp_dir().join(format!("alterc-voice-{}.wav", std::process::id()));
+    let wav_path = std::env::temp_dir().join(format!(
+        "alterc-voice-{}-{}.wav",
+        std::process::id(),
+        now.elapsed().as_nanos()
+    ));
     let wav_string = wav_path.to_string_lossy().into_owned();
 
     mic_busy.set(true);
     spawn_in_window(async move {
-        let mut cmd = tokio::process::Command::new(&bin);
-        // TinyASR-only voice: the helper records a 16 kHz mono PCM WAV;
-        // language detection and recognition run in the Rust worker.
-        cmd.args([
-            "record",
-            "--max-seconds",
-            "15",
-            "--out",
-            &json_string,
-            "--wav",
-            &wav_string,
-            "--levels",
-        ]);
-        cmd.stdout(std::process::Stdio::null());
-        cmd.stderr(std::process::Stdio::piped());
-        let child = cmd.spawn();
-        let mut child = match child {
-            Ok(child) => child,
+        // Microphone authorization happens in the app process itself (main
+        // queue prompt). The same process owns the capture stream, so TCC
+        // attributes the grant to AlterC.app, not a bare helper.
+        let auth = match audio::request_microphone_async().await {
+            Ok(code) => code,
             Err(err) => {
                 recording.set(false);
                 rec_started.set(None);
@@ -2213,10 +2547,10 @@ fn start_voice(mut handles: Handles, _config: alterc_core::AppConfig, lang: Lang
                         "{} {err}",
                         tr(
                             lang,
-                            "Could not start voice helper:",
-                            "شروع هلپر صدا ممکن نشد:",
-                            "تعذّر بدء أداة الصوت:",
-                            "无法启动语音辅助程序：",
+                            "Microphone permission:",
+                            "دسترسی میکروفون:",
+                            "إذن الميكروفون:",
+                            "麦克风权限：",
                         )
                     ),
                 )));
@@ -2225,38 +2559,85 @@ fn start_voice(mut handles: Handles, _config: alterc_core::AppConfig, lang: Lang
                 return;
             }
         };
-        VOICE_PID.store(child.id().unwrap_or(0) as i32, Ordering::SeqCst);
-        let stderr = child.stderr.take();
-        let wait_result;
-        {
-            use tokio::io::{AsyncBufReadExt, BufReader};
-            let reader = async {
-                if let Some(stderr) = stderr {
-                    let mut lines = BufReader::new(stderr).lines();
-                    while let Ok(Some(line)) = lines.next_line().await {
-                        if let Some(rest) = line.trim().strip_prefix("LV ") {
-                            if let Ok(v) = rest.trim().parse::<f32>() {
-                                let mut state = vu.read().clone();
-                                state.push(v.clamp(0.0, 1.0));
-                                vu.set(state);
-                            }
-                        }
+        if auth != 3 {
+            recording.set(false);
+            rec_started.set(None);
+            mic_busy.set(false);
+            notice.set(Some(voice_notice(
+                lang,
+                tr(
+                    lang,
+                    "Microphone permission is not granted. Open Settings → Permissions and grant Microphone.",
+                    "دسترسی میکروفون داده نشده. تنظیمات → دسترسی‌ها را باز کن و Microphone را بده.",
+                    "لم يُمنح إذن الميكروفون. افتح الإعدادات ← الأذونات وامنح الميكروفون.",
+                    "未授予麦克风权限。请打开设置 → 权限并授权麦克风。",
+                )
+                .to_owned(),
+            )));
+            notice_action.set(None);
+            kick_state.read().notify_one();
+            return;
+        }
+
+        let (level_tx, mut level_rx) = tokio::sync::mpsc::unbounded_channel::<f32>();
+        let levels_cb: Arc<dyn Fn(f32) + Send + Sync> = Arc::new(move |level: f32| {
+            let _ = level_tx.send(level);
+        });
+        let handle = match audio::start_recording(15, wav_path.clone(), Some(levels_cb)) {
+            Ok(handle) => handle,
+            Err(err) => {
+                recording.set(false);
+                rec_started.set(None);
+                mic_busy.set(false);
+                notice.set(Some(voice_notice(
+                    lang,
+                    format!(
+                        "{} {err}",
+                        tr(
+                            lang,
+                            "Could not start recording:",
+                            "شروع ضبط صدا ممکن نشد:",
+                            "تعذّر بدء التسجيل:",
+                            "无法开始录音：",
+                        )
+                    ),
+                )));
+                notice_action.set(None);
+                kick_state.read().notify_one();
+                return;
+            }
+        };
+        let cancel_flag = handle.cancel_flag();
+        if let Ok(mut slot) = voice_cancel_slot().lock() {
+            *slot = Some(cancel_flag.clone());
+        }
+        let mut wait = tokio::task::spawn_blocking(move || handle.wait());
+        let wait_result = loop {
+            tokio::select! {
+                joined = &mut wait => {
+                    break joined.unwrap_or_else(|err| Err(format!("Microphone task failed: {err}")));
+                }
+                maybe = level_rx.recv() => {
+                    if let Some(level) = maybe {
+                        let mut state = vu.read().clone();
+                        state.push(level.clamp(0.0, 1.0));
+                        vu.set(state);
                     }
                 }
-            };
-            let waiter = async { child.wait().await };
-            let (wait, _) = tokio::join!(waiter, reader);
-            wait_result = wait;
+            }
+        };
+        while let Ok(level) = level_rx.try_recv() {
+            let mut state = vu.read().clone();
+            state.push(level.clamp(0.0, 1.0));
+            vu.set(state);
         }
-        VOICE_PID.store(0, Ordering::SeqCst);
-        let was_cancelled = !*recording.read();
+        if let Ok(mut slot) = voice_cancel_slot().lock() {
+            *slot = None;
+        }
+        let was_cancelled = cancel_flag.load(Ordering::SeqCst) || !*recording.read();
         recording.set(false);
-        let parsed: Option<Value> = std::fs::read_to_string(&json_string)
-            .ok()
-            .and_then(|raw| serde_json::from_str(&raw).ok());
-        sidecars::remove_file_quiet(&json_string);
         if was_cancelled {
-            sidecars::remove_file_quiet(&wav_string);
+            audio::remove_file_quiet(&wav_string);
             transcribing.set(false);
             mic_busy.set(false);
             notice.set(None);
@@ -2264,70 +2645,46 @@ fn start_voice(mut handles: Handles, _config: alterc_core::AppConfig, lang: Lang
             kick_state.read().notify_one();
             return;
         }
-        if let Err(err) = wait_result {
-            sidecars::remove_file_quiet(&wav_string);
-            transcribing.set(false);
-            mic_busy.set(false);
-            notice.set(Some(voice_notice(
-                lang,
-                format!(
-                    "{} {err}",
-                    tr(
-                        lang,
-                        "Voice helper failed:",
-                        "هلپر صدا خطا داد:",
-                        "فشلت أداة الصوت:",
-                        "语音辅助程序失败：",
-                    )
-                ),
-            )));
-            notice_action.set(None);
-            kick_state.read().notify_one();
-            return;
-        }
-        let Some(value) = parsed else {
-            sidecars::remove_file_quiet(&wav_string);
-            transcribing.set(false);
-            mic_busy.set(false);
-            notice.set(Some(voice_notice(
-                lang,
-                tr(
+        let outcome = match wait_result {
+            Ok(outcome) => outcome,
+            Err(err) => {
+                audio::remove_file_quiet(&wav_string);
+                transcribing.set(false);
+                mic_busy.set(false);
+                notice.set(Some(voice_notice(
                     lang,
-                    "Voice helper returned no result. Check Microphone permission in Settings → Permissions.",
-                    "هلپر صدا نتیجه‌ای برنگرداند. دسترسی میکروفون را در تنظیمات → دسترسی‌ها بررسی کن.",
-                    "لم تُرجع أداة الصوت نتيجة. تحقق من إذن الميكروفون في الإعدادات ← الأذونات.",
-                    "语音辅助程序没有返回结果。请在设置 → 权限检查麦克风权限。",
-                )
-                .to_owned(),
-            )));
-            notice_action.set(None);
-            kick_state.read().notify_one();
-            return;
+                    format!(
+                        "{} {err}",
+                        tr(
+                            lang,
+                            "Voice recording failed:",
+                            "ضبط صدا خطا داد:",
+                            "فشل تسجيل الصوت:",
+                            "录音失败：",
+                        )
+                    ),
+                )));
+                notice_action.set(None);
+                kick_state.read().notify_one();
+                return;
+            }
         };
-        if let Some(err) = value.get("error").and_then(Value::as_str) {
-            sidecars::remove_file_quiet(&wav_string);
+        if !outcome.speech_detected {
+            audio::remove_file_quiet(&wav_string);
             transcribing.set(false);
             mic_busy.set(false);
-            notice.set(Some(voice_notice(
-                lang,
-                format!(
-                    "{} {err}",
-                    tr(
-                        lang,
-                        "Voice recording:",
-                        "ضبط صدا:",
-                        "تسجيل الصوت:",
-                        "录音：",
-                    )
-                ),
-            )));
+            let message = outcome
+                .error_message()
+                .map(str::to_owned)
+                .unwrap_or_else(|| "No speech was detected.".to_owned());
+            notice.set(Some(voice_notice(lang, message)));
             notice_action.set(None);
             kick_state.read().notify_one();
             return;
         }
 
-        // The helper has finished: from here until the transcript is ready the
-        // dock shows the honest "Transcribing…" orbit. No fake partial text.
+        // Capture finished: from here until the transcript is ready the dock
+        // shows the honest "Transcribing…" orbit. No fake partial text.
         transcribing.set(true);
         kick_state.read().notify_one();
         let wav_for_worker = wav_string.clone();
@@ -2336,7 +2693,7 @@ fn start_voice(mut handles: Handles, _config: alterc_core::AppConfig, lang: Lang
             tinyasr_worker::transcribe_wav(std::path::Path::new(&wav_for_worker), &models_dir)
         })
         .await;
-        sidecars::remove_file_quiet(&wav_string);
+        audio::remove_file_quiet(&wav_string);
         transcribing.set(false);
         mic_busy.set(false);
 
@@ -2446,14 +2803,17 @@ fn cancel_voice(mut handles: Handles) {
     }
     handles.recording.set(false);
     handles.rec_started.set(None);
-    let pid = VOICE_PID.load(Ordering::SeqCst);
-    if pid > 0 {
-        let _ = std::process::Command::new("/bin/kill")
-            .args(["-TERM", &pid.to_string()])
-            .status();
+    if let Ok(slot) = voice_cancel_slot().lock()
+        && let Some(flag) = slot.as_ref()
+    {
+        flag.store(true, Ordering::SeqCst);
     }
     handles.notice.set(None);
     kick(handles);
+}
+
+fn remove_file_quiet(path: &str) {
+    let _ = std::fs::remove_file(path);
 }
 
 // --- Shared UI helpers ---------------------------------------------------------
@@ -4467,6 +4827,30 @@ fn app() -> impl IntoElement {
                     }));
                     hh.notice_action.set(None);
                     kick(hh);
+                }
+            });
+        }
+    });
+    // Settings → History "Run again" queues a fresh task with the same prompt.
+    use_hook({
+        let h = handles;
+        move || {
+            spawn(async move {
+                loop {
+                    run_notify().notified().await;
+                    loop {
+                        let next = run_requests()
+                            .lock()
+                            .ok()
+                            .and_then(|mut q| q.drain(..).next());
+                        let Some(prompt) = next else {
+                            break;
+                        };
+                        let cfg = config_store::snapshot();
+                        let l = resolve(cfg.language);
+                        let mut hh = h;
+                        submit_prompt(prompt, hh, cfg, l);
+                    }
                 }
             });
         }

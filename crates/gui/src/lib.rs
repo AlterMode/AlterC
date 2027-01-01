@@ -77,6 +77,9 @@ pub struct Element {
     /// Platform/accessibility role (for example `AXButton`, `AXTextField`).
     pub role: String,
     pub label: Option<String>,
+    /// Accessibility identifier (AXIdentifier) when available.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identifier: Option<String>,
     /// Never populated for secure fields.
     pub value: Option<String>,
     pub enabled: bool,
@@ -104,11 +107,14 @@ impl fmt::Debug for Screenshot {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WindowInfo {
     pub id: String,
     pub title: Option<String>,
     pub app: String,
+    /// Window frame in screen points when the backend knows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame: Option<Rect>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -272,6 +278,11 @@ pub enum Action {
         from: Rect,
         to: Rect,
     },
+    /// Invoke an application menu item by its path (top-level menu title
+    /// followed by submenu items, e.g. ["File", "Save"]).
+    Menu {
+        path: Vec<String>,
+    },
     WaitFor {
         predicate: Predicate,
         timeout_ms: u64,
@@ -291,6 +302,24 @@ pub enum Predicate {
     },
     TextAppears {
         text: String,
+    },
+    /// Match the current window title; uses the small dependency-free regex
+    /// subset from `alterc_core::pattern`.
+    WindowTitleMatches {
+        pattern: String,
+    },
+    ElementValue {
+        target: ElementRef,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        equals: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        contains: Option<String>,
+    },
+    ElementEnabled {
+        target: ElementRef,
+    },
+    ElementPresent {
+        target: ElementRef,
     },
 }
 
@@ -539,6 +568,31 @@ pub type GuiResult<T> = Result<T, GuiError>;
 pub trait DesktopBackend: Send + Sync {
     fn observe(&self, req: &ObserveRequest) -> GuiResult<Observation>;
     fn act(&self, plan: ActionPlan, cancel: &AtomicBool) -> GuiResult<ActOutcome>;
+
+    /// Launch an app by bundle id, path or name and wait (bounded) until its
+    /// AX tree/window is usable. Backends without launch support return a
+    /// clear backend error rather than pretending success.
+    fn launch_app(&self, target: &str, timeout_ms: u64) -> GuiResult<Observation> {
+        let _ = (target, timeout_ms);
+        Err(GuiError::Backend(
+            "this GUI backend does not support in-process app launch".to_owned(),
+        ))
+    }
+
+    /// Mine the application's menu bar into declarative AppMap actions.
+    fn mine_menu_actions(&self, app: &str) -> GuiResult<Vec<alterc_core::appmap::MenuAction>> {
+        let _ = app;
+        Err(GuiError::Backend(
+            "this GUI backend does not support menu mining".to_owned(),
+        ))
+    }
+
+    /// Bundle id + source fingerprint for AppMap cache validation. `None`
+    /// means the backend cannot provide a stable identity (mine fresh).
+    fn app_identity(&self, app: &str) -> Option<(String, alterc_core::appmap::AppSource)> {
+        let _ = app;
+        None
+    }
 }
 
 /// Shared query/page slicing for backends. Returns the page plus whether
@@ -633,11 +687,13 @@ mod tests {
                 id: "main".to_owned(),
                 title: Some("Notes".to_owned()),
                 app: "Notes".to_owned(),
+                frame: Some(Rect::new(10.0, 20.0, 400.0, 300.0)),
             }),
             elements: vec![Element {
                 id: ElementId(1),
                 role: "AXStaticText".to_owned(),
                 label: Some(label.to_owned()),
+                identifier: None,
                 value: Some(format!("value {label}")),
                 enabled: true,
                 focused: false,

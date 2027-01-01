@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "bundle_id": "com.apple.Chess",
+  "name": "Chess",
+  "calibration_required": true,
+  "window_title": {
+    "user_turn": "\\(White to Move\\)",
+    "opponent_turn": "\\(Black to Move\\)|Thinking"
+  },
+  "regions": {
+    "board": null,
+    "status": null
+  },
+  "board": {
+    "cols": 8,
+    "rows": 8,
+    "drag": true
+  },
+  "capabilities": [
+    "voice_moves",
+    "hands_free_watch"
+  ]
+}
