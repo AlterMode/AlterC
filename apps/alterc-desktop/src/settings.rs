@@ -574,7 +574,7 @@ fn render_sidebar(
         .child(settings_mark(24., p));
     let brand_text = rect()
         .vertical()
-        .spacing(0.)
+        .spacing(4.)
         .width(Size::flex(1.))
         .child(
             label()
@@ -5008,6 +5008,34 @@ fn log_line_element(raw: String, p: Palette, lang: Lang) -> Element {
         .into_element()
 }
 
+fn history_timeline(session: &config_store::HistorySession, lang: Lang) -> Option<String> {
+    let mut events: Vec<String> = session
+        .lines
+        .iter()
+        .filter(|line| {
+            line.starts_with("WAIT ")
+                || line.starts_with("WAKE ")
+                || line.starts_with("CHANGE ")
+                || line.starts_with("PAUSED")
+                || line.starts_with("ROUTE ")
+        })
+        .map(|line| sidecars::truncate(line, 96))
+        .collect();
+    if events.is_empty() {
+        if let Some(wait) = &session.interaction.wait {
+            events.push(format!("WAIT {}", wait.reason));
+        }
+        if let Some(wake) = &session.interaction.last_wake {
+            events.push(format!("WAKE {}", wake.reason.label()));
+        }
+    }
+    if events.is_empty() {
+        return None;
+    }
+    let label = tr(lang, "Timeline", "خط زمانی", "الخط الزمني", "时间线");
+    Some(format!("{label}: {}", events.join(" → ")))
+}
+
 fn session_meta(session: &config_store::HistorySession, lang: Lang) -> String {
     let tool_calls = session
         .lines
@@ -5260,16 +5288,47 @@ fn privacy_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                         .text_overflow(TextOverflow::Ellipsis)
                         .width(Size::fill()),
                 );
+            if let Some(timeline) = history_timeline(session, lang) {
+                item = item.child(
+                    label()
+                        .text(bidi_ui_text(&timeline, lang))
+                        .font_family(ui_font(lang))
+                        .font_size(10.5)
+                        .line_height(16.0 / 10.5)
+                        .color(if session.can_resume() {
+                            p.signal
+                        } else {
+                            p.faint
+                        })
+                        .text_align(align)
+                        .max_lines(2)
+                        .text_overflow(TextOverflow::Ellipsis)
+                        .width(Size::fill()),
+                );
+            }
             {
                 let prompt_for_run = prompt.clone();
-                let mut run_buttons = vec![action_button(
+                let resume_id = session.id.clone();
+                let resume_prompt = session.prompt.clone();
+                let mut run_buttons = Vec::new();
+                if session.can_resume() && !resume_id.is_empty() {
+                    run_buttons.push(action_button(
+                        tr(lang, "Resume", "ادامه", "استئناف", "继续"),
+                        false,
+                        p,
+                        move |_| {
+                            crate::request_resume_session(resume_id.clone(), resume_prompt.clone());
+                        },
+                    ));
+                }
+                run_buttons.push(action_button(
                     tr(lang, "Run again", "اجرای دوباره", "تشغيل مجددًا", "再次运行"),
                     false,
                     p,
                     move |_| {
                         crate::request_run_again(prompt_for_run.clone());
                     },
-                )];
+                ));
                 if session.can_teach() {
                     run_buttons.push(action_button(
                         tr(
@@ -5431,14 +5490,30 @@ fn privacy_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                     )
                     .child({
                         let prompt_for_run = session.prompt.clone();
-                        let mut buttons = vec![action_button(
+                        let resume_id = session.id.clone();
+                        let resume_prompt = session.prompt.clone();
+                        let mut buttons = Vec::new();
+                        if session.can_resume() && !resume_id.is_empty() {
+                            buttons.push(action_button(
+                                tr(lang, "Resume", "ادامه", "استئناف", "继续"),
+                                false,
+                                p,
+                                move |_| {
+                                    crate::request_resume_session(
+                                        resume_id.clone(),
+                                        resume_prompt.clone(),
+                                    );
+                                },
+                            ));
+                        }
+                        buttons.push(action_button(
                             tr(lang, "Run again", "اجرای دوباره", "تشغيل مجددًا", "再次运行"),
                             false,
                             p,
                             move |_| {
                                 crate::request_run_again(prompt_for_run.clone());
                             },
-                        )];
+                        ));
                         if session.can_teach() {
                             buttons.push(action_button(
                                 tr(
@@ -5468,6 +5543,24 @@ fn privacy_section(config: &AppConfig, p: Palette, lang: Lang) -> Rect {
                             .text_align(align)
                             .width(Size::fill()),
                     );
+                if let Some(timeline) = history_timeline(session, lang) {
+                    entry = entry.child(
+                        label()
+                            .text(bidi_ui_text(&timeline, lang))
+                            .font_family(ui_font(lang))
+                            .font_size(10.5)
+                            .line_height(16.0 / 10.5)
+                            .color(if session.can_resume() {
+                                p.signal
+                            } else {
+                                p.faint
+                            })
+                            .text_align(align)
+                            .max_lines(2)
+                            .text_overflow(TextOverflow::Ellipsis)
+                            .width(Size::fill()),
+                    );
+                }
                 let max_lines = 120usize;
                 let mut log_box = rect()
                     .width(Size::fill())

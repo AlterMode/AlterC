@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::interaction::Prerequisite;
 use crate::policy::{Evidence, OutcomeStatus, TaskOutcome};
 use crate::watch::WatchSpec;
 
@@ -284,6 +285,11 @@ pub struct Skill {
     pub params: Vec<SkillParam>,
     #[serde(default)]
     pub preconditions: Vec<Check>,
+    /// Runtime prerequisites (native permission, calibration, app presence).
+    /// Checked before any action; missing ones yield NeedsInput, never a
+    /// guessed action or planner loop.
+    #[serde(default)]
+    pub prerequisites: Vec<Prerequisite>,
     pub states: Vec<SkillState>,
     pub verify: Vec<Check>,
     pub source: SkillSource,
@@ -339,6 +345,12 @@ impl Skill {
         }
         validate_checks(&self.preconditions)?;
         validate_checks(&self.verify)?;
+        if self.prerequisites.len() > MAX_CHECKS {
+            return Err(format!("too many prerequisites (max {MAX_CHECKS})"));
+        }
+        for prerequisite in &self.prerequisites {
+            prerequisite.validate()?;
+        }
         if self.states.is_empty() || self.states.len() > MAX_STATES {
             return Err(format!(
                 "skill states must be 1..={MAX_STATES} (got {})",
@@ -994,6 +1006,7 @@ pub fn compile_demo_trace(trace: &DemoTrace, now: u64) -> Option<Skill> {
         app_bundle_id: clean.app_bundle_id.clone(),
         params,
         preconditions,
+        prerequisites: Vec::new(),
         states,
         verify,
         source: SkillSource::Taught,

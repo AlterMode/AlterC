@@ -203,7 +203,7 @@ dependencies = [
 
 [[package]]
 name = "alterc-core"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -211,7 +211,7 @@ dependencies = [
 
 [[package]]
 name = "alterc-desktop"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "alterc-core",
  "alterc-gui",
@@ -240,7 +240,7 @@ dependencies = [
 
 [[package]]
 name = "alterc-gui"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "alterc-core",
  "computer-use-rs",
@@ -254,7 +254,7 @@ dependencies = [
 
 [[package]]
 name = "alterc-llm"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "alterc-core",
  "base64 0.22.1",

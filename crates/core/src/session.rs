@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::interaction::InteractionState;
 use crate::policy::{OutcomeStatus, TaskOutcome};
 use crate::watch::WatchSpec;
 
@@ -112,6 +113,10 @@ pub struct TaskSession {
     pub outcome: Option<TaskOutcome>,
     /// Prompt used for Run again; kept even if turns are trimmed.
     pub prompt: String,
+    /// Structured interaction runtime state (phase, control owner, wait set,
+    /// action ledger, active-time accounting). Old history defaults to Idle.
+    #[serde(default)]
+    pub interaction: InteractionState,
 }
 
 impl Default for TaskSession {
@@ -127,6 +132,7 @@ impl Default for TaskSession {
             skill_id: None,
             outcome: None,
             prompt: String::new(),
+            interaction: InteractionState::default(),
         }
     }
 }
@@ -199,6 +205,7 @@ impl TaskSession {
             skill_id,
             outcome: None,
             prompt,
+            interaction: InteractionState::default(),
         }
     }
 
@@ -285,6 +292,8 @@ pub struct HistorySession {
     pub skill_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<TaskOutcome>,
+    #[serde(default, skip_serializing_if = "InteractionState::is_default")]
+    pub interaction: InteractionState,
 }
 
 impl Default for HistorySession {
@@ -301,6 +310,7 @@ impl Default for HistorySession {
             wait: None,
             skill_id: None,
             outcome: None,
+            interaction: InteractionState::default(),
         }
     }
 }
@@ -323,6 +333,7 @@ impl HistorySession {
             wait: session.wait.clone(),
             skill_id: session.skill_id.clone(),
             outcome: session.outcome.clone(),
+            interaction: session.interaction.clone(),
         }
     }
 
@@ -368,6 +379,7 @@ impl HistorySession {
             skill_id: self.skill_id.clone(),
             outcome: self.outcome.clone(),
             prompt: self.prompt.clone(),
+            interaction: self.interaction.clone(),
         }
     }
 

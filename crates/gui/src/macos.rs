@@ -10,7 +10,7 @@
 use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -22,10 +22,10 @@ use computer_use::{
 };
 
 use crate::{
-    ActOutcome, Action, ActionPlan, DesktopBackend, Element, ElementId, ElementRef, GuiError,
-    GuiResult, MAX_TEXT_LEN, MAX_WALK_NODES, Observation, ObserveRequest, Predicate, Rect,
-    Screenshot, SnapshotId, Step, StepResult, WindowInfo, diff_elements, select_page,
-    truncate_text,
+    ActOutcome, Action, ActionPlan, DesktopBackend, DesktopEvent, DesktopEventKind,
+    DesktopEventStream, Element, ElementId, ElementRef, EventInterest, GuiError, GuiResult,
+    MAX_TEXT_LEN, MAX_WALK_NODES, Observation, ObserveRequest, Predicate, Rect, Screenshot,
+    SnapshotId, Step, StepResult, WindowInfo, diff_elements, select_page, truncate_text,
 };
 
 const MAX_PLAN_STEPS: usize = 256;
@@ -314,6 +314,411 @@ impl DesktopBackend for MacDesktop {
 
     fn app_identity(&self, app: &str) -> Option<(String, alterc_core::appmap::AppSource)> {
         mac_ax::app_identity(app)
+    }
+
+    fn subscribe_events(
+        &self,
+        target: &alterc_core::interaction::WindowTarget,
+        interests: EventInterest,
+    ) -> GuiResult<Box<dyn DesktopEventStream>> {
+        mac_events::subscribe(target, interests)
+    }
+
+    fn frontmost_app_name(&self) -> Option<String> {
+        let workspace = objc2_app_kit::NSWorkspace::sharedWorkspace();
+        workspace
+            .frontmostApplication()
+            .and_then(|app| app.localizedName().map(|name| name.to_string()))
+    }
+}
+
+/// Native event adapter: AXObserver on a dedicated CFRunLoop thread plus
+/// NSWorkspace frontmost polling. The callback only enqueues a compact event
+/// (never calls observe/AX), so it cannot deadlock MacDesktop's mutex.
+mod mac_events {
+    use super::*;
+    use alterc_core::interaction::WindowTarget;
+    use objc2_app_kit::NSWorkspace;
+    use std::ffi::c_void;
+    use std::ptr;
+    use std::sync::Arc;
+
+    type CFStringRef = *const c_void;
+    type CFTypeRef = *const c_void;
+    type AXObserverRef = *const c_void;
+    type AXUIElementRef = *const c_void;
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFStringCreateWithCString(
+            allocator: *const c_void,
+            string: *const i8,
+            encoding: u32,
+        ) -> CFStringRef;
+        fn CFRelease(value: CFTypeRef);
+    }
+    #[link(name = "ApplicationServices", kind = "framework")]
+    unsafe extern "C" {
+        fn AXObserverCreate(
+            application: i32,
+            callback: unsafe extern "C" fn(AXObserverRef, AXUIElementRef, CFStringRef, *mut c_void),
+            out_observer: *mut AXObserverRef,
+        ) -> i32;
+        fn AXObserverGetRunLoopSource(observer: AXObserverRef) -> CFTypeRef;
+        fn AXObserverAddNotification(
+            observer: AXObserverRef,
+            element: AXUIElementRef,
+            notification: CFStringRef,
+            refcon: *mut c_void,
+        ) -> i32;
+        fn AXUIElementCreateApplication(pid: i32) -> AXUIElementRef;
+    }
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFRunLoopGetCurrent() -> CFTypeRef;
+        fn CFRunLoopAddSource(rl: CFTypeRef, source: CFTypeRef, mode: CFStringRef);
+        fn CFRunLoopRunInMode(mode: CFStringRef, seconds: f64, return_after_source: bool) -> i32;
+    }
+
+    const UTF8: u32 = 0x0800_0100;
+
+    struct SenderBox {
+        tx: mpsc::Sender<DesktopEvent>,
+        app: String,
+        window_id: Option<String>,
+        next_seq: Arc<std::sync::atomic::AtomicU64>,
+        started: Instant,
+    }
+
+    unsafe extern "C" fn observer_callback(
+        _observer: AXObserverRef,
+        _element: AXUIElementRef,
+        notification: CFStringRef,
+        refcon: *mut c_void,
+    ) {
+        if refcon.is_null() || notification.is_null() {
+            return;
+        }
+        let sink = unsafe { &mut *(refcon as *mut SenderBox) };
+        let kind = unsafe { cfstring_to_string(notification) }
+            .map(|name| map_notification(&name))
+            .unwrap_or(DesktopEventKind::ExternalChange);
+        let event = DesktopEvent {
+            seq: sink
+                .next_seq
+                .fetch_add(1, Ordering::SeqCst)
+                .saturating_add(1),
+            at_ms: sink.started.elapsed().as_millis() as u64,
+            app: sink.app.clone(),
+            window_id: sink.window_id.clone(),
+            kind,
+            summary: format!("native event: {kind:?}"),
+        };
+        let _ = sink.tx.send(event);
+    }
+
+    unsafe fn cfstring_to_string(value: CFStringRef) -> Option<String> {
+        // CFStringGetCString via raw FFI to keep callback tiny; bounded buffer.
+        #[link(name = "CoreFoundation", kind = "framework")]
+        unsafe extern "C" {
+            fn CFStringGetCString(
+                string: CFStringRef,
+                buffer: *mut i8,
+                buffer_size: isize,
+                encoding: u32,
+            ) -> bool;
+        }
+        let mut buf = [0i8; 256];
+        let ok = unsafe { CFStringGetCString(value, buf.as_mut_ptr(), buf.len() as isize, UTF8) };
+        if !ok {
+            return None;
+        }
+        Some(
+            unsafe { std::ffi::CStr::from_ptr(buf.as_ptr()) }
+                .to_string_lossy()
+                .into_owned(),
+        )
+    }
+
+    fn map_notification(name: &str) -> DesktopEventKind {
+        match name {
+            "AXWindowCreated" | "AXWindowMiniaturized" => DesktopEventKind::WindowAppeared,
+            "AXUIElementDestroyed" => DesktopEventKind::ElementDisappeared,
+            "AXTitleChanged" => DesktopEventKind::WindowTitleChanged,
+            "AXFocusedWindowChanged" | "AXFocusedUIElementChanged" => {
+                DesktopEventKind::FocusChanged
+            }
+            "AXValueChanged" | "AXSelectedTextChanged" => DesktopEventKind::ElementChanged,
+            "AXApplicationActivated" => DesktopEventKind::AppActivated,
+            "AXApplicationDeactivated" => DesktopEventKind::AppDeactivated,
+            "AXWindowMoved" | "AXWindowResized" => DesktopEventKind::ExternalChange,
+            _ => DesktopEventKind::ExternalChange,
+        }
+    }
+
+    fn cf_string_raw(text: &str) -> Option<CFStringRef> {
+        let c = std::ffi::CString::new(text).ok()?;
+        let ptr = unsafe { CFStringCreateWithCString(ptr::null(), c.as_ptr(), UTF8) };
+        (!ptr.is_null()).then_some(ptr)
+    }
+
+    struct MacEventStream {
+        rx: mpsc::Receiver<DesktopEvent>,
+        stop: Arc<AtomicBool>,
+        join: Option<thread::JoinHandle<()>>,
+        interests: EventInterest,
+        closed: bool,
+        connected: bool,
+    }
+
+    impl DesktopEventStream for MacEventStream {
+        fn drain(&mut self, _now_ms: Option<u64>) -> Vec<DesktopEvent> {
+            if self.closed {
+                return Vec::new();
+            }
+            let mut out = Vec::new();
+            while let Ok(event) = self.rx.try_recv() {
+                if self.interests.includes(event.kind) {
+                    out.push(event);
+                }
+            }
+            out
+        }
+        fn recv_timeout(&mut self, timeout_ms: u64) -> crate::EventPoll {
+            if self.closed || !self.connected {
+                return crate::EventPoll::Disconnected;
+            }
+            let deadline = Instant::now() + Duration::from_millis(timeout_ms.max(1));
+            loop {
+                let mut out = Vec::new();
+                while let Ok(event) = self.rx.try_recv() {
+                    if self.interests.includes(event.kind) {
+                        out.push(event);
+                    }
+                }
+                if !out.is_empty() {
+                    return crate::EventPoll::Events(out);
+                }
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    return crate::EventPoll::Timeout;
+                }
+                match self
+                    .rx
+                    .recv_timeout(remaining.min(Duration::from_millis(50)))
+                {
+                    Ok(event) => {
+                        if self.interests.includes(event.kind) {
+                            out.push(event);
+                        }
+                        while let Ok(event) = self.rx.try_recv() {
+                            if self.interests.includes(event.kind) {
+                                out.push(event);
+                            }
+                        }
+                        if !out.is_empty() {
+                            return crate::EventPoll::Events(out);
+                        }
+                    }
+                    Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                    Err(mpsc::RecvTimeoutError::Disconnected) => {
+                        return crate::EventPoll::Disconnected;
+                    }
+                }
+            }
+        }
+
+        fn close(&mut self) {
+            if self.closed {
+                return;
+            }
+            self.closed = true;
+            self.stop.store(true, Ordering::SeqCst);
+            if let Some(join) = self.join.take() {
+                let _ = join.join();
+            }
+        }
+        fn is_connected(&self) -> bool {
+            !self.closed && self.connected
+        }
+    }
+    impl Drop for MacEventStream {
+        fn drop(&mut self) {
+            self.close();
+        }
+    }
+
+    pub fn subscribe(
+        target: &WindowTarget,
+        interests: EventInterest,
+    ) -> GuiResult<Box<dyn DesktopEventStream>> {
+        let pid = mac_ax::pid_for_app(target.app.trim())
+            .or_else(|| target.bundle_id.as_deref().and_then(mac_ax::pid_for_app))
+            .ok_or(GuiError::AppNotFound)?;
+        // Accessibility trust check: AXIsProcessTrusted is false for an
+        // unauthorized process; return a permission error so the runtime
+        // falls back to polling with a clear notice.
+        if !unsafe { ax_trusted() } {
+            return Err(GuiError::PermissionDenied);
+        }
+        let (tx, rx) = mpsc::channel::<DesktopEvent>();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stop_thread = stop.clone();
+        let app = target.app.clone();
+        let window_id = target.window_id.clone();
+        let join = thread::Builder::new()
+            .name("alterc-ax-events".to_owned())
+            .spawn(move || run_observer(pid, tx, app, window_id, stop_thread))
+            .map_err(|err| GuiError::Backend(format!("could not start event thread: {err}")))?;
+        Ok(Box::new(MacEventStream {
+            rx,
+            stop,
+            join: Some(join),
+            interests,
+            closed: false,
+            connected: true,
+        }))
+    }
+
+    #[link(name = "ApplicationServices", kind = "framework")]
+    unsafe extern "C" {
+        fn AXIsProcessTrusted() -> bool;
+    }
+    unsafe fn ax_trusted() -> bool {
+        unsafe { AXIsProcessTrusted() }
+    }
+
+    fn run_observer(
+        pid: i32,
+        tx: mpsc::Sender<DesktopEvent>,
+        app: String,
+        window_id: Option<String>,
+        stop: Arc<AtomicBool>,
+    ) {
+        let seq = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let sink = Box::new(SenderBox {
+            tx: tx.clone(),
+            app: app.clone(),
+            window_id: window_id.clone(),
+            next_seq: seq.clone(),
+            started: Instant::now(),
+        });
+        let sink_ptr = Box::into_raw(sink);
+        let mut observer: AXObserverRef = ptr::null();
+        let err = unsafe { AXObserverCreate(pid, observer_callback, &mut observer) };
+        let observer_ok = err == 0 && !observer.is_null();
+        let mut source: CFTypeRef = ptr::null();
+        let mut mode_ref: CFStringRef = ptr::null();
+        if observer_ok {
+            let app_element = unsafe { AXUIElementCreateApplication(pid) };
+            if !app_element.is_null() {
+                let notifications = [
+                    "AXWindowCreated",
+                    "AXFocusedWindowChanged",
+                    "AXFocusedUIElementChanged",
+                    "AXTitleChanged",
+                    "AXValueChanged",
+                    "AXUIElementDestroyed",
+                    "AXApplicationActivated",
+                    "AXApplicationDeactivated",
+                    "AXWindowMoved",
+                    "AXWindowResized",
+                ];
+                for name in notifications {
+                    if let Some(cf) = cf_string_raw(name) {
+                        unsafe {
+                            let _ = AXObserverAddNotification(
+                                observer,
+                                app_element,
+                                cf,
+                                sink_ptr.cast(),
+                            );
+                            CFRelease(cf);
+                        }
+                    }
+                }
+                unsafe { CFRelease(app_element) };
+            }
+            source = unsafe { AXObserverGetRunLoopSource(observer) };
+            if let Some(mode) = unsafe { k_cf_run_loop_default_mode() } {
+                mode_ref = mode;
+            } else if let Some(mode) = cf_string_raw("kCFRunLoopDefaultMode") {
+                mode_ref = mode;
+            }
+            let run_loop = unsafe { CFRunLoopGetCurrent() };
+            if !source.is_null() && !run_loop.is_null() && !mode_ref.is_null() {
+                unsafe { CFRunLoopAddSource(run_loop, source, mode_ref) };
+            }
+        }
+        // NSWorkspace activation polling is a coarse supplement; it emits only
+        // on an actual frontmost app change and never calls AX/observe.
+        let workspace = NSWorkspace::sharedWorkspace();
+        let mut last_front = workspace
+            .frontmostApplication()
+            .and_then(|app| app.localizedName().map(|name| name.to_string()));
+        let mut last_ns = Instant::now();
+        while !stop.load(Ordering::SeqCst) {
+            if observer_ok && !source.is_null() && !mode_ref.is_null() {
+                unsafe {
+                    let _ = CFRunLoopRunInMode(mode_ref, 0.1, true);
+                }
+            } else {
+                thread::sleep(Duration::from_millis(100));
+            }
+            if last_ns.elapsed() >= Duration::from_millis(250) {
+                last_ns = Instant::now();
+                let current = workspace
+                    .frontmostApplication()
+                    .and_then(|app| app.localizedName().map(|name| name.to_string()));
+                if current != last_front {
+                    if let Some(previous) = last_front.take() {
+                        let _ = tx.send(DesktopEvent {
+                            seq: seq.fetch_add(1, Ordering::SeqCst).saturating_add(1),
+                            at_ms: sink_started_ms(),
+                            app: previous,
+                            window_id: None,
+                            kind: DesktopEventKind::AppDeactivated,
+                            summary: "frontmost app deactivated".to_owned(),
+                        });
+                    }
+                    if let Some(current) = current.clone() {
+                        let _ = tx.send(DesktopEvent {
+                            seq: seq.fetch_add(1, Ordering::SeqCst).saturating_add(1),
+                            at_ms: sink_started_ms(),
+                            app: current,
+                            window_id: window_id.clone(),
+                            kind: DesktopEventKind::FocusChanged,
+                            summary: "frontmost app changed".to_owned(),
+                        });
+                    }
+                    last_front = current;
+                }
+            }
+        }
+        if observer_ok {
+            unsafe { CFRelease(observer) };
+        }
+        // Reclaim the callback refcon box after the run loop has stopped and
+        // the callback can no longer run.
+        unsafe {
+            drop(Box::from_raw(sink_ptr));
+        }
+    }
+
+    fn sink_started_ms() -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0)
+    }
+
+    unsafe fn k_cf_run_loop_default_mode() -> Option<CFStringRef> {
+        #[link(name = "CoreFoundation", kind = "framework")]
+        unsafe extern "C" {
+            static kCFRunLoopDefaultMode: CFTypeRef;
+        }
+        let ptr = unsafe { kCFRunLoopDefaultMode };
+        if ptr.is_null() { None } else { Some(ptr) }
     }
 }
 
@@ -1266,7 +1671,7 @@ mod mac_ax {
         }
     }
 
-    fn pid_for_app(app: &str) -> Option<i32> {
+    pub(super) fn pid_for_app(app: &str) -> Option<i32> {
         let query = app.trim();
         if query.is_empty() {
             return None;

@@ -186,3 +186,60 @@ timezone). Only when EventKit fails for a non-permission reason does it fall
 back to `osascript` with the title and minutes passed through `argv` (never
 string interpolation). Tests use `FakeStore`; real TCC rows are not touched by
 tests. Settings → Permissions shows the raw EventKit status and reset action.
+
+
+## Interaction Runtime (2.2.0)
+
+`crates/core/src/interaction.rs` is a pure, clock-injected model for multi-turn
+sessions with live apps. It does not touch threads, GUI, network or models.
+
+- **Control and phase.** `ControlOwner` is `Assistant`, `User` or `External`.
+  `InteractionPhase` distinguishes `Planning`, `Acting`, `WaitingExternal`,
+  `WaitingUser`, `Paused`, `NeedsConfirmation`, `Done` and `Failed`; the old
+  `SessionState` remains compatible and `TaskSession.interaction` is
+  `#[serde(default)]`. Waiting never jumps directly to Acting: a wake returns
+  through Planning (or NeedsConfirmation/Paused). Actions require
+  `owner == Assistant` and a valid phase/snapshot.
+- **WaitSet.** `WaitSet` wraps a recursive `WaitExpr` (`Condition`, `Any`,
+  `All`, bounded to 16 leaves and depth 4). Conditions cover targeted window
+  titles/AX elements/focus, app frontmost, window appear/disappear, region
+  stable/changed (privacy-gated by the existing screenshot opt-ins), timer,
+  hotkey, user input and external change. Every leaf/group supports
+  `stable_for_ms` and `debounce_ms`; the effective hold is the maximum so an
+  event must remain true rather than fire on a transient frame. Old
+  `WatchSpec` maps losslessly with `WaitSet::from_watch_spec`; `WatchEngine`
+  stays for old callers. `WaitEngine::tick` returns `WakeReason`
+  (`PredicateMet{index,detail}`, `ExternalChange{detail}`, `UserInput{kind}`,
+  `Timeout`, `Cancelled`, `BackendUnavailable{detail}`).
+- **Stable target window.** `WindowTarget` stores app/bundle id, optional
+  window id, title hint and anchor label. `resolve_target_observation` observes
+  that exact window and verifies identity/anchor; if the title or anchor no longer
+  matches it returns a clear error and the runtime moves to NeedsInput/Paused.
+  It never guesses the frontmost window. Mock supports popups, non-frontmost
+  windows and disappearing windows.
+- **State card, changes, ledger.** `StateCard` is versioned with
+  snapshot/phase/owner/focused/actionable elements/delta/wait/last wake/last
+  action/last change and renders fenced, escaped `<ui-data>`. Secure values
+  are never copied. `classify_change` returns `Expected`, `External`, `Mixed`
+  or `NoChange`. `ActionLedger` records planned/started/succeeded/failed/
+  unknown side effects with signature, snapshot and pre/postcondition; a
+  succeeded signature cannot replay and an unresolved started/unknown attempt
+  requires independent verification first. Read-only observe can repeat.
+- **Active time vs waiting time.** `InteractionState::advance_clock` only
+  increments `active_elapsed_ms` in Planning/Acting; waiting time is tracked
+  separately in `waiting_elapsed_ms`. The planner soft/hard time budget is fed
+  from `active_elapsed_ms`, no-progress fingerprints only count active rounds,
+  and waking resets the active baseline. Wait timeout is handled by the
+  WaitSet deadline, not the planner budget.
+- **Prerequisites and native-first.** `Skill.prerequisites` accepts
+  `Permission`, `Calibration`, `AppAvailable` and `Custom` entries with an
+  actionable message. `run_skill_session` checks them before any action or
+  microphone use; missing ones return NeedsInput. `CapabilityRegistry` is a
+  descriptor-only registry for native-first intent providers (EventKit
+  Reminders is the existing registered example); core does not branch on a
+  specific app and no new app-specific route was added in `main.rs`.
+- **Steering and takeover.** The UI sends Pause/TakeOver/Continue through
+  `RunControl`; the planner pauses at a step/tool boundary, takeover releases
+  control to the user without focusing any window, and Continue hands control
+  back with a fresh state card and the ledger preserved. `session_wait`
+  interrupts on pause/takeover/user input/cancel instead of waiting blindly.

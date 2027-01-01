@@ -287,19 +287,31 @@ def fixture_history() -> dict:
             lines.append(
                 'TOOL scan_window({"app":"Finder"}) -> error (0.34s): ui-scan exited with exit status: 1 | ui-scan: no capturable window for app \'Finder\' (hidden or not running?)'
             )
+        lines.insert(0, 'WAIT started phase=waiting_external owner=External reason="waiting for a new message in Chat" target=Chat')
+        lines.insert(1, 'WAKE reason="predicate_met:0: new message appeared" phase=planning owner=Assistant')
+        lines.insert(2, 'CHANGE class=External phase=planning')
         lines.append("YOU: صدای مک رو ۶۰ کن")
         lines.append(
             "ALTREC: صدای مک روی ۶۰ تنظیم شد و بررسی شد. این یک گزارش طولانی فارسی برای بررسی شکستن خطوط و راست‌چین ماندن متن در بخش لاگ‌ها است."
         )
-        sessions.append(
-            {
-                "at_epoch": now - i * 3600,
-                "prompt": prompt,
-                "summary": summary,
-                "lines": lines,
-                "elapsed_ms": 23150,
+        record = {
+            "at_epoch": now - i * 3600,
+            "prompt": prompt,
+            "summary": summary,
+            "lines": lines,
+            "elapsed_ms": 23150,
+            "id": f"fixture-session-{i}",
+        }
+        if i == 0:
+            record["state"] = "paused"
+            record["interaction"] = {
+                "phase": "paused",
+                "owner": "user",
+                "active_elapsed_ms": 8200,
+                "waiting_elapsed_ms": 20000,
+                "revision": 4,
             }
-        )
+        sessions.append(record)
     return {"sessions": sessions}
 
 

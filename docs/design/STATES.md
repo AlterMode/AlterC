@@ -225,3 +225,40 @@ Related smoke checks:
 - **Recipes:** Test validation feedback is rendered inline directly under the clicked workflow row (`Workflow valid: …`) so it is visible even when the list is scrolled. Other row actions (toggle, confirm, export, edit save) also report inline; destructive removal/import notices stay in the list banner.
 - **T1 optional router:** install runs in a window-scoped task and publishes a global watch progress (`RouterPhase`: Downloading / Verifying / Installed / Failed / Cancelled). Settings shows a real 4 px progress bar with decimal MB and percent, disables the install button while busy, survives switching sections, shows SHA-256 verification state and failures inline, and offers **Cancel download**. Cancellation interrupts both the HTTP response wait and streaming loop, removes the staging directory and returns the UI to an installable state. The client timeout is 300 s and the router benchmark still verifies the full download → SHA-256 → atomic activation path.
 - **Permissions TCC caveat:** ad-hoc rebuilds change the app's code signature, so macOS may reset Screen Recording / Accessibility / Microphone grants for that copy. Release 1.0.3 uses a stable self-signed release identity (`AlterC Release Signing`) stored in GitHub Actions secrets so future updates share one designated requirement; Developer ID signing/notarization remains the trusted long-term path. See `docs/SIGNING_AND_UPDATES.md`.
+
+
+## Interaction runtime states (2.2.0)
+
+The floating host now reads the active `StateCard` from `AgentEvent::Interaction` and overlays interaction state without adding a modal:
+
+- **Live panel / peek** — While the planner works, the status line shows the
+  phase: active planning/acting, “Waiting for change in {app}…”, “Waiting for
+  you…”, “Paused — press Continue”, or “Needs input — press Continue”. The
+  meta line shows active time separately from waiting time, the wait target,
+  last wake reason, an external-change notice (“external change seen;
+  re-reading”), and the steer hint. Waiting time never counts as active time.
+  Live panel footer has localized **Pause** (turns into **Continue** when paused
+  or needing input), **Take over**, and **Stop**; peek keeps the existing 24 px
+  Stop button while inheriting the same status/meta text. All controls are
+  focusable buttons with localized labels and hit areas ≥ 24 px; labels still
+  carry state without relying on colour alone.
+- **Steer vs new request** — Sending while a task is running queues a steer
+  instruction for the next planner step (existing behavior) and the composer
+  notice says the message is steering the running task; the active session
+  meta also shows “send a message to steer”. Stop ends the task; a fresh prompt
+  after it starts a new task. Take over releases control without focusing or
+  moving the target window.
+- **History timeline** — Settings → History & logs shows a compact timeline
+  derived from persisted `WAIT started`, `WAKE reason`, `CHANGE class`, `ROUTE`
+  and `PAUSED` lines, plus a **Resume** button for paused/waiting/needs-input
+  sessions (separate from **Run again**). Resume queues the same prompt with a
+  resume state-card note, restored interaction ledger/wake history and a fresh
+  active budget baseline; terminal sessions only offer Run again.
+- **Reduce Motion / RTL / LTR** — No new animation is required for these
+  states; existing 120 ms fade/reduced-motion rules apply. Persian/Arabic mirror
+  the button row and status alignment; English/Chinese stay LTR. Long status
+  text wraps at the existing two-line cap and is normalized/truncated instead
+  of resizing the overlay. The full auditor captures the History timeline and
+  Resume control; live-panel controls are covered by compile/unit checks and
+  manual review because the auditor's static fixture matrix does not start a
+  live planner task.

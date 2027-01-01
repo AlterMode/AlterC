@@ -1,4 +1,4 @@
-# Release checklist (first public release v1.0.0; current release v2.1.0)
+# Release checklist (first public release v1.0.0; current release v2.2.0)
 
 This file documents the 1.0.0 first-release setup and remains the release
 checklist. Current patch releases use their own notes file
@@ -18,7 +18,7 @@ cargo deny check advisories bans licenses sources
 cargo audit
 ```
 
-The workspace version and crate lock must both read the release version (2.1.0 for the current release):
+The workspace version and crate lock must both read the release version (2.2.0 for the current release):
 
 ```bash
 grep '^version' Cargo.toml

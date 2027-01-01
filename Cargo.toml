@@ -3,7 +3,7 @@ resolver = "2"
 members = ["apps/alterc-desktop", "crates/core", "crates/gui", "crates/llm"]
 
 [workspace.package]
-version = "2.1.0"
+version = "2.2.0"
 edition = "2024"
 authors = ["Morteza Bahmani (@mortezabahmani)"]
 repository = "https://github.com/AlterMode/alterc"

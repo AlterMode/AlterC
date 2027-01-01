@@ -12,131 +12,17 @@ use alterc_core::chess::{
     AppProfile, ChessMove, move_drag_rects, parse_ax_piece_label, parse_spoken_move,
     validate_move_with_ax_pieces,
 };
+use alterc_core::interaction::{ControlWaitOwner, Prerequisite, WaitOutcome, WaitSet, WakeReason};
 use alterc_core::policy::{Evidence, OutcomeStatus, TaskOutcome, Tier};
 use alterc_core::session::{SessionState, SessionTurn, TaskSession};
 use alterc_core::skill::{
     Check, Locator, Skill, SkillAction, SkillBackend, SkillPerform, SkillRuntime, SkillStep,
     TargetSpec,
 };
-use alterc_core::watch::{WatchEngine, WatchEvent, WatchProbe, WatchRect, WatchSpec};
+use alterc_core::watch::{WatchEvent, WatchRect, WatchSpec};
 use alterc_gui::{
     Action, ActionPlan, DesktopBackend, ElementRef, GuiError, ObserveRequest, Rect, Step,
 };
-
-/// WatchProbe backed by the in-process DesktopBackend. Each tick performs at
-/// most one cheap observation; screenshots are only requested when the caller
-/// already has both privacy opt-ins and a region condition explicitly asks.
-pub struct BackendWatchProbe {
-    pub backend: Arc<dyn DesktopBackend>,
-    pub allow_screenshots: bool,
-}
-
-impl WatchProbe for BackendWatchProbe {
-    fn window_title(&mut self, app: &str) -> Option<String> {
-        self.backend
-            .observe(&ObserveRequest::new(app))
-            .ok()
-            .and_then(|obs| obs.window.and_then(|window| window.title))
-    }
-
-    fn ax_element(
-        &mut self,
-        app: &str,
-        role: Option<&str>,
-        label_contains: Option<&str>,
-        state: Option<&str>,
-    ) -> Option<bool> {
-        let obs = self.backend.observe(&ObserveRequest::new(app)).ok()?;
-        let needle = label_contains.unwrap_or("").to_lowercase();
-        Some(obs.elements.iter().any(|element| {
-            let role_ok = role.is_none_or(|wanted| {
-                element.role.eq_ignore_ascii_case(wanted)
-                    || element
-                        .role
-                        .eq_ignore_ascii_case(wanted.strip_prefix("AX").unwrap_or(wanted))
-            });
-            let label_ok = element
-                .label
-                .as_deref()
-                .map(|label| label.to_lowercase().contains(&needle))
-                .unwrap_or(needle.is_empty());
-            let state_ok = match state.map(str::to_ascii_lowercase).as_deref() {
-                None | Some("exists" | "present") => true,
-                Some("enabled") => element.enabled,
-                Some("disabled") => !element.enabled,
-                Some("focused") => element.focused,
-                Some("editable") => element.editable,
-                _ => true,
-            };
-            role_ok && label_ok && state_ok
-        }))
-    }
-
-    fn frontmost_app(&mut self) -> Option<String> {
-        crate::native::frontmost_app().ok()
-    }
-
-    fn region_signature(
-        &mut self,
-        app: &str,
-        _region: &WatchRect,
-        baseline: Option<u64>,
-    ) -> Option<(u64, f32)> {
-        if !self.allow_screenshots {
-            return None;
-        }
-        let mut request = ObserveRequest::new(app);
-        request.include_screenshot = true;
-        request.page_size = Some(1);
-        let obs = self.backend.observe(&request).ok()?;
-        let screenshot = obs.screenshot?;
-        let mut hash: u64 = 0xcbf29ce484222325;
-        for byte in &screenshot.png {
-            hash ^= u64::from(*byte);
-            hash = hash.wrapping_mul(0x100000001b3);
-        }
-        let diff = match baseline {
-            None => 0.0,
-            Some(previous) if previous == hash => 0.0,
-            Some(_) => 1.0,
-        };
-        Some((hash, diff))
-    }
-}
-
-/// Blocking watcher loop used by background session tasks. No model calls,
-/// no microphone access; cancellation is checked every poll.
-pub fn wait_for_watch(
-    backend: Arc<dyn DesktopBackend>,
-    spec: &WatchSpec,
-    cancel: &AtomicBool,
-    allow_screenshots: bool,
-) -> WatchEvent {
-    let Ok(mut engine) = WatchEngine::new(spec.clone()) else {
-        return WatchEvent::Timeout { elapsed_ms: 0 };
-    };
-    let mut probe = BackendWatchProbe {
-        backend,
-        allow_screenshots,
-    };
-    let started = Instant::now();
-    let poll = Duration::from_millis(spec.poll_ms.max(20));
-    loop {
-        let now = started.elapsed().as_millis() as u64;
-        let cancelled = cancel.load(Ordering::SeqCst);
-        let event = engine.tick(&mut probe, now, cancelled);
-        if !matches!(event, WatchEvent::Pending) {
-            return event;
-        }
-        let remaining = Duration::from_millis(spec.timeout_ms.saturating_sub(now));
-        if remaining.is_zero() {
-            return WatchEvent::Timeout {
-                elapsed_ms: started.elapsed().as_millis() as u64,
-            };
-        }
-        std::thread::sleep(poll.min(remaining));
-    }
-}
 
 /// Adapter from the desktop backend to the core skill runtime.
 pub struct BackendSkillBackend {
@@ -609,6 +495,12 @@ pub trait SessionIo {
     fn listen(&mut self, max_ms: u64, cancel: &Arc<AtomicBool>) -> Result<String, String>;
     fn say(&mut self, text: &str) -> Result<(), String>;
     fn wait(&mut self, spec: &WatchSpec, cancel: &AtomicBool) -> WatchEvent;
+    /// Generic prerequisite check. Fakes default to ready; RealSessionIo maps
+    /// permission/calibration/app checks to native probes.
+    fn prerequisite_ready(&mut self, prerequisite: &Prerequisite) -> bool {
+        let _ = prerequisite;
+        true
+    }
 }
 
 pub struct RealSessionIo {
@@ -699,12 +591,70 @@ impl SessionIo for RealSessionIo {
     }
 
     fn wait(&mut self, spec: &WatchSpec, cancel: &AtomicBool) -> WatchEvent {
-        wait_for_watch(
+        let set = WaitSet::from_watch_spec(spec, "waiting for the app to reach the desired state");
+        let outcome = crate::interaction_runtime::wait_for_wait_set_sync(
             self.backend.backend.clone(),
-            spec,
+            &set,
             cancel,
             self.allow_region_screenshots,
-        )
+            None,
+        );
+        match outcome.reason {
+            WakeReason::PredicateMet { detail, .. } | WakeReason::ExternalChange { detail } => {
+                WatchEvent::Triggered {
+                    detail,
+                    elapsed_ms: outcome.elapsed_ms,
+                }
+            }
+            WakeReason::UserInput { kind } => WatchEvent::Triggered {
+                detail: format!("user input: {kind}"),
+                elapsed_ms: outcome.elapsed_ms,
+            },
+            WakeReason::Timeout | WakeReason::BackendUnavailable { .. } => WatchEvent::Timeout {
+                elapsed_ms: outcome.elapsed_ms,
+            },
+            WakeReason::Cancelled => WatchEvent::Cancelled {
+                elapsed_ms: outcome.elapsed_ms,
+            },
+        }
+    }
+
+    fn prerequisite_ready(&mut self, prerequisite: &Prerequisite) -> bool {
+        match prerequisite {
+            Prerequisite::Permission { service, .. } => {
+                let doctor = crate::sidecars::permission_doctor_with_mic_probe(false);
+                match service.as_str() {
+                    "accessibility" => doctor
+                        .get("accessibility")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false),
+                    "screen_recording" => doctor
+                        .get("screen_capture")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false),
+                    "microphone" => doctor.get("microphone").and_then(|v| v.as_i64()) == Some(3),
+                    "input_monitoring" => doctor
+                        .get("input_monitoring")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false),
+                    "reminders" => matches!(crate::reminders::authorization_raw(), 3 | 4),
+                    _ => false,
+                }
+            }
+            Prerequisite::Calibration { profile_id, .. } => {
+                if profile_id == "chess" {
+                    crate::config_store::load_chess_profile().0.calibrated()
+                } else {
+                    false
+                }
+            }
+            Prerequisite::AppAvailable { app, .. } => self
+                .backend
+                .backend
+                .observe(&ObserveRequest::new(app))
+                .is_ok(),
+            Prerequisite::Custom { .. } => false,
+        }
     }
 }
 
@@ -788,6 +738,28 @@ pub fn run_skill_session(
         );
         return (session, outcome);
     };
+    for prerequisite in &skill.prerequisites {
+        if !io.prerequisite_ready(prerequisite) {
+            session.state = SessionState::NeedsInput;
+            add_turn(
+                &mut session,
+                "event",
+                format!("needs input: {}", prerequisite.message()),
+                started_at,
+            );
+            session.interaction.phase =
+                alterc_core::interaction::InteractionPhase::NeedsConfirmation;
+            session.interaction.owner = alterc_core::interaction::ControlOwner::User;
+            let outcome = failed_outcome(
+                &skill,
+                OutcomeStatus::NeedsConfirmation,
+                prerequisite.message().to_owned(),
+                0,
+            );
+            on_state(&session.state);
+            return (session, outcome);
+        }
+    }
     let mut runtime = match SkillRuntime::new(skill.clone(), params, started_at) {
         Ok(runtime) => runtime,
         Err(err) => {
@@ -916,11 +888,18 @@ pub fn run_skill_session(
             SkillStep::Waiting { spec, .. } => {
                 transition(&mut session, SessionState::Waiting, now);
                 session.set_wait(Some(spec.clone()));
+                let wait_set =
+                    WaitSet::from_watch_spec(&spec, format!("waiting for {:?}", spec.condition));
+                let _ = session.interaction.begin_wait(
+                    wait_set.clone(),
+                    ControlWaitOwner::External,
+                    now,
+                );
                 add_turn(
                     &mut session,
                     "event",
                     format!(
-                        "waiting: {:?} (microphone closed, no planner call)",
+                        "waiting started: {:?} (microphone closed, no planner call)",
                         spec.condition
                     ),
                     now,
@@ -929,11 +908,28 @@ pub fn run_skill_session(
                 let event = io.wait(&spec, cancel);
                 now = now.saturating_add(1);
                 match event {
-                    WatchEvent::Triggered { detail, .. } => {
+                    WatchEvent::Triggered { detail, elapsed_ms } => {
+                        let outcome = WaitOutcome {
+                            wait_id: wait_set.id,
+                            reason: WakeReason::PredicateMet {
+                                index: 0,
+                                detail: detail.clone(),
+                            },
+                            elapsed_ms,
+                        };
+                        let _ = session.interaction.record_wake(
+                            &outcome,
+                            alterc_core::interaction::InteractionPhase::Planning,
+                            now,
+                        );
                         add_turn(
                             &mut session,
                             "event",
-                            format!("watcher triggered: {detail}"),
+                            format!(
+                                "wake reason: {} (wait {} ms)",
+                                outcome.reason.label(),
+                                elapsed_ms
+                            ),
                             now,
                         );
                         let next = runtime.resume_after_wait(io.backend(), true, detail);
@@ -946,6 +942,22 @@ pub fn run_skill_session(
                         }
                     }
                     WatchEvent::Timeout { elapsed_ms } => {
+                        let outcome = WaitOutcome {
+                            wait_id: wait_set.id,
+                            reason: WakeReason::Timeout,
+                            elapsed_ms,
+                        };
+                        let _ = session.interaction.record_wake(
+                            &outcome,
+                            alterc_core::interaction::InteractionPhase::NeedsConfirmation,
+                            now,
+                        );
+                        add_turn(
+                            &mut session,
+                            "event",
+                            format!("wake reason: timeout after {elapsed_ms} ms; needs input"),
+                            now,
+                        );
                         let _ = runtime.resume_after_wait(
                             io.backend(),
                             false,
@@ -958,7 +970,8 @@ pub fn run_skill_session(
                         ));
                         break;
                     }
-                    WatchEvent::Cancelled { .. } => {
+                    WatchEvent::Cancelled { elapsed_ms } => {
+                        let _ = elapsed_ms;
                         terminal = Some((
                             OutcomeStatus::Cancelled,
                             "Session cancelled while waiting.".to_owned(),
@@ -1023,31 +1036,6 @@ mod tests {
     use alterc_gui::DesktopBackend;
 
     #[test]
-    fn backend_watch_probe_triggers_on_window_title_change_without_model() {
-        let mock = Arc::new(alterc_gui::MockDesktop::new());
-        let spec = WatchSpec {
-            condition: WatchCondition::WindowTitleMatches {
-                app: "Notes".to_owned(),
-                pattern: r"\(White to Move\)".to_owned(),
-            },
-            timeout_ms: 2000,
-            poll_ms: 40,
-        };
-        let mock_for_thread = mock.clone();
-        let handle = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(180));
-            mock_for_thread.set_window_title("Game 1 | Bahmani - Computer   (White to Move)");
-        });
-        let cancel = AtomicBool::new(false);
-        let event = wait_for_watch(mock, &spec, &cancel, false);
-        handle.join().unwrap();
-        assert!(
-            matches!(event, WatchEvent::Triggered { .. }),
-            "expected title trigger, got {event:?}"
-        );
-    }
-
-    #[test]
     fn backend_skill_backend_presses_ui_by_ref_and_verifies_value() {
         let mock = Arc::new(alterc_gui::MockDesktop::new());
         let mut backend = BackendSkillBackend::new(mock.clone(), "Notes");
@@ -1062,6 +1050,7 @@ mod tests {
             preconditions: vec![Check::AppFrontmost {
                 app: "Notes".to_owned(),
             }],
+            prerequisites: Vec::new(),
             states: vec![SkillState {
                 id: "toggle".to_owned(),
                 expect: vec![Check::AxElement {
@@ -1290,5 +1279,77 @@ mod tests {
         assert_eq!(outcome.status, OutcomeStatus::NeedsConfirmation);
         assert!(io.backend.moves.is_empty());
         assert!(outcome.report.contains("two squares"));
+    }
+    #[test]
+    fn missing_skill_prerequisite_returns_needs_input_without_actions() {
+        use alterc_core::interaction::Prerequisite;
+        struct GatedIo {
+            backend: FakeChessBackend,
+            listens: usize,
+            gate_ok: bool,
+        }
+        impl SessionIo for GatedIo {
+            fn backend(&mut self) -> &mut dyn SkillBackend {
+                &mut self.backend
+            }
+            fn listen(
+                &mut self,
+                _max_ms: u64,
+                _cancel: &Arc<AtomicBool>,
+            ) -> Result<String, String> {
+                self.listens += 1;
+                Ok("e2 to e4".to_owned())
+            }
+            fn say(&mut self, _text: &str) -> Result<(), String> {
+                Ok(())
+            }
+            fn wait(&mut self, _spec: &WatchSpec, _cancel: &AtomicBool) -> WatchEvent {
+                WatchEvent::Triggered {
+                    detail: "unexpected".to_owned(),
+                    elapsed_ms: 1,
+                }
+            }
+            fn prerequisite_ready(&mut self, prerequisite: &Prerequisite) -> bool {
+                let _ = prerequisite;
+                self.gate_ok
+            }
+        }
+        let mut skill = alterc_core::skill::builtin_skill("chess-play").unwrap();
+        skill.prerequisites.push(Prerequisite::Permission {
+            service: "accessibility".to_owned(),
+            message: "Grant Accessibility to AlterC first.".to_owned(),
+        });
+        let cancel = Arc::new(AtomicBool::new(false));
+        let mut io = GatedIo {
+            backend: FakeChessBackend {
+                moves: Vec::new(),
+                checks_ok: true,
+            },
+            listens: 0,
+            gate_ok: false,
+        };
+        let (session, outcome) = run_skill_session(
+            skill,
+            BTreeMap::new(),
+            "play chess",
+            &mut io,
+            &cancel,
+            100,
+            |_| {},
+        );
+        assert_eq!(
+            io.listens, 0,
+            "prerequisite must stop before microphone/actions"
+        );
+        assert!(io.backend.moves.is_empty());
+        assert_eq!(session.state, SessionState::NeedsInput);
+        assert!(
+            session
+                .turns
+                .iter()
+                .any(|t| t.text.contains("Grant Accessibility"))
+        );
+        assert_eq!(outcome.status, OutcomeStatus::NeedsConfirmation);
+        assert!(outcome.report.contains("Grant Accessibility"));
     }
 }

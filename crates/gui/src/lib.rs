@@ -9,11 +9,13 @@
 use std::fmt;
 use std::sync::atomic::AtomicBool;
 
+use alterc_core::interaction::WindowTarget;
+
 use serde::{Deserialize, Serialize};
 
 mod mock;
 
-pub use mock::MockDesktop;
+pub use mock::{MockDesktop, MockEventTransport, MockMutation};
 
 #[cfg(all(feature = "macos-native", target_os = "macos"))]
 mod macos;
@@ -115,6 +117,124 @@ pub struct WindowInfo {
     /// Window frame in screen points when the backend knows it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frame: Option<Rect>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DesktopEventKind {
+    WindowTitleChanged,
+    WindowAppeared,
+    WindowDisappeared,
+    ElementAppeared,
+    ElementDisappeared,
+    ElementChanged,
+    FocusChanged,
+    AppActivated,
+    AppDeactivated,
+    RegionChanged,
+    PermissionChanged,
+    BackendUnavailable,
+    ExternalChange,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DesktopEvent {
+    /// Monotonic per source; consumers de-duplicate/coalesce by sequence.
+    pub seq: u64,
+    pub at_ms: u64,
+    pub app: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_id: Option<String>,
+    pub kind: DesktopEventKind,
+    /// Compact, escaped-at-render summary (never includes secure field values).
+    pub summary: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EventInterest {
+    pub title: bool,
+    pub elements: bool,
+    pub focus: bool,
+    pub windows: bool,
+    pub region: bool,
+    pub availability: bool,
+}
+
+impl Default for EventInterest {
+    fn default() -> Self {
+        Self::all()
+    }
+}
+
+impl EventInterest {
+    pub const fn all() -> Self {
+        Self {
+            title: true,
+            elements: true,
+            focus: true,
+            windows: true,
+            region: true,
+            availability: true,
+        }
+    }
+
+    pub const fn none() -> Self {
+        Self {
+            title: false,
+            elements: false,
+            focus: false,
+            windows: false,
+            region: false,
+            availability: false,
+        }
+    }
+
+    pub fn includes(self, kind: DesktopEventKind) -> bool {
+        match kind {
+            DesktopEventKind::WindowTitleChanged => self.title,
+            DesktopEventKind::ElementAppeared
+            | DesktopEventKind::ElementDisappeared
+            | DesktopEventKind::ElementChanged
+            | DesktopEventKind::ExternalChange => self.elements,
+            DesktopEventKind::FocusChanged
+            | DesktopEventKind::AppActivated
+            | DesktopEventKind::AppDeactivated => self.focus,
+            DesktopEventKind::WindowAppeared | DesktopEventKind::WindowDisappeared => self.windows,
+            DesktopEventKind::RegionChanged => self.region,
+            DesktopEventKind::PermissionChanged | DesktopEventKind::BackendUnavailable => {
+                self.availability
+            }
+        }
+    }
+}
+
+/// Bounded event stream returned by a backend subscription. `drain` never
+/// blocks and must return events in increasing `seq` order (coalescing burst
+/// changes is allowed, dropping is reported via `disconnected`/summary).
+#[derive(Clone, Debug, PartialEq)]
+pub enum EventPoll {
+    Events(Vec<DesktopEvent>),
+    Timeout,
+    Disconnected,
+}
+
+pub trait DesktopEventStream: Send {
+    fn drain(&mut self, now_ms: Option<u64>) -> Vec<DesktopEvent>;
+    /// Blocking wait used only from background/skill threads. Planner waits
+    /// use the async timer loop and `drain`.
+    fn recv_timeout(&mut self, timeout_ms: u64) -> EventPoll {
+        let _ = timeout_ms;
+        match self.drain(None) {
+            events if !events.is_empty() => EventPoll::Events(events),
+            _ if !self.is_connected() => EventPoll::Disconnected,
+            _ => EventPoll::Timeout,
+        }
+    }
+    fn close(&mut self);
+    fn is_connected(&self) -> bool {
+        true
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -591,6 +711,34 @@ pub trait DesktopBackend: Send + Sync {
     /// means the backend cannot provide a stable identity (mine fresh).
     fn app_identity(&self, app: &str) -> Option<(String, alterc_core::appmap::AppSource)> {
         let _ = app;
+        None
+    }
+
+    /// Optional event subscription. Backends without native events return an
+    /// error and the runtime falls back to adaptive polling.
+    fn subscribe_events(
+        &self,
+        target: &WindowTarget,
+        interests: EventInterest,
+    ) -> GuiResult<Box<dyn DesktopEventStream>> {
+        let _ = (target, interests);
+        Err(GuiError::Backend(
+            "this GUI backend does not support event subscriptions".to_owned(),
+        ))
+    }
+
+    /// Enumerate windows for an app, including non-frontmost/popup windows
+    /// when the backend supports it. The default wraps a single observation.
+    fn list_windows(&self, app: &str) -> GuiResult<Vec<WindowInfo>> {
+        let mut req = ObserveRequest::new(app);
+        req.page_size = Some(1);
+        let obs = self.observe(&req)?;
+        Ok(obs.window.into_iter().collect())
+    }
+
+    /// Name of the frontmost app when the backend knows it (mock/fake or
+    /// NSWorkspace); `None` lets callers use the platform helper.
+    fn frontmost_app_name(&self) -> Option<String> {
         None
     }
 }

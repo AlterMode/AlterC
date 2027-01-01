@@ -44,6 +44,9 @@ pub struct ProviderRuntime {
     pub backend: Option<Arc<dyn DesktopBackend>>,
     pub budget: alterc_core::BudgetConfig,
     pub control: Option<Arc<RunControl>>,
+    /// Optional persisted interaction state (ledger/wake history) when
+    /// resuming a paused/waiting/needs-input session from History.
+    pub initial_interaction: Option<alterc_core::InteractionState>,
 }
 
 impl fmt::Debug for ProviderRuntime {
@@ -70,6 +73,7 @@ impl ProviderRuntime {
             api_key,
             budget: alterc_core::BudgetConfig::default(),
             control: None,
+            initial_interaction: None,
         }
     }
 
@@ -82,7 +86,16 @@ impl ProviderRuntime {
             backend: None,
             budget: alterc_core::BudgetConfig::default(),
             control: None,
+            initial_interaction: None,
         }
+    }
+
+    pub fn with_initial_interaction(
+        mut self,
+        state: Option<alterc_core::InteractionState>,
+    ) -> Self {
+        self.initial_interaction = state;
+        self
     }
 
     pub fn with_budget(mut self, budget: alterc_core::BudgetConfig) -> Self {
@@ -112,6 +125,8 @@ impl ProviderRuntime {
 pub struct RunControl {
     notify: tokio::sync::Notify,
     continue_flag: AtomicBool,
+    pause_flag: AtomicBool,
+    takeover_flag: AtomicBool,
 }
 
 impl RunControl {
@@ -119,6 +134,8 @@ impl RunControl {
         Self {
             notify: tokio::sync::Notify::new(),
             continue_flag: AtomicBool::new(false),
+            pause_flag: AtomicBool::new(false),
+            takeover_flag: AtomicBool::new(false),
         }
     }
 
@@ -129,6 +146,26 @@ impl RunControl {
 
     pub fn take_continue(&self) -> bool {
         self.continue_flag.swap(false, Ordering::SeqCst)
+    }
+
+    /// Soft pause after the current atomic step/tool boundary.
+    pub fn request_pause(&self) {
+        self.pause_flag.store(true, Ordering::SeqCst);
+    }
+
+    pub fn take_pause(&self) -> bool {
+        self.pause_flag.swap(false, Ordering::SeqCst)
+    }
+
+    /// User takeover: suspend assistant actions and release control to the
+    /// user without stealing focus; Continue explicitly returns control.
+    pub fn request_takeover(&self) {
+        self.takeover_flag.store(true, Ordering::SeqCst);
+        self.notify.notify_waiters();
+    }
+
+    pub fn take_takeover(&self) -> bool {
+        self.takeover_flag.swap(false, Ordering::SeqCst)
     }
 
     async fn wait_for_continue(&self, cancel: &AtomicBool) -> bool {
@@ -189,6 +226,8 @@ pub enum AgentEvent {
         summary: String,
         reason: String,
     },
+    /// Structured interaction state card for the live session UI/history.
+    Interaction(alterc_core::StateCard),
     Finished(String),
     Failed(String),
     Stopped,
@@ -372,12 +411,18 @@ fn gui_tool_specs() -> Vec<ToolSpec> {
         },
         ToolSpec {
             name: "session_wait".to_owned(),
-            description: "Block locally (no model calls) until a cheap watcher condition triggers or timeout. Conditions: window_title_matches{app,pattern}, ax_element{app,role?,label_contains?,state?}, app_frontmost{app}, region_stable{app,region{x,y,w,h},stable_ms,threshold} (requires Screen Recording + privacy opt-ins), region_changed{...}, timer{ms}, hotkey{combo}. Returns watch=triggered|timeout|cancelled with detail inside <ui-data>.".to_owned(),
+            description: "Suspend this session locally (zero planner/model calls, zero microphone, zero tokens) until a multi-condition WaitSet wakes or times out. Use `conditions` with `mode` any|all; each condition may set `stable_for_ms` / `debounce_ms` and a `target` window (app, window_id/title/anchor) is respected so focus/popups do not redirect actions. Conditions: window_title_matches, ax_element, app_frontmost, window_focused, window_appeared, window_disappeared, region_stable/region_changed (both privacy opt-ins required), timer, hotkey, user_input, external_change. A fresh state card/snapshot is returned after wake; timeout returns needs-input/pause. Never action on a pre-wake snapshot.".to_owned(),
             parameters: obj(json!({
-                "condition": {"type":"object","description":"Watch condition object with a `type` field; see tool description.","required":["type"]},
+                "condition": {"type":"object","description":"Legacy single condition `{type,...}` (still supported).","required":["type"]},
+                "conditions": {"type":"array","description":"Conditions for a WaitSet when mode is any or all.","items":{"type":"object","required":["type"]}},
+                "mode": {"type":"string","enum":["any","all"],"description":"WaitSet combination mode, default any."},
+                "stable_for_ms": {"type":"integer","minimum":0,"description":"Condition/group stability window."},
+                "debounce_ms": {"type":"integer","minimum":0,"description":"Condition/group debounce/coalescing window."},
+                "reason": {"type":"string","description":"Human-facing wait reason shown in the session card."},
+                "target": {"type":"object","description":"Stable target window {app, bundle_id?, window_id?, title_hint?, anchor_label?}."},
                 "timeout_ms": {"type":"integer","minimum":1,"maximum":86400000,"description":"Default 120000."},
-                "poll_ms": {"type":"integer","minimum":20,"maximum":10000,"description":"Default 250."}
-            }), vec!["condition"]),
+                "poll_ms": {"type":"integer","minimum":20,"maximum":10000,"description":"Fallback polling interval, default 250; native events are used when available."}
+            }), vec![]),
         },
     ]
 }
@@ -1019,6 +1064,8 @@ struct GuiCallOutput {
     images: Vec<ImageAttachment>,
     cancelled: bool,
     fingerprint: Option<u64>,
+    pause_summary: Option<String>,
+    fresh_observation: Option<alterc_gui::Observation>,
 }
 
 #[cfg(feature = "gui-v2")]
@@ -1093,20 +1140,18 @@ fn run_gui_tool(
             images: Vec::new(),
             cancelled: false,
             fingerprint: None,
+            pause_summary: None,
+            fresh_observation: None,
         };
     };
-    let backend_for_wait = session.backend.clone();
     let result = match name {
         "observe" => dispatch_gui_observe(backend.as_ref(), args, session),
         "act" => dispatch_gui_act(backend.as_ref(), args, cancel),
         "app_actions" => dispatch_gui_app_actions(backend.as_ref(), args),
         "app_launch" => dispatch_gui_app_launch(backend.as_ref(), args),
-        "session_wait" => match backend_for_wait {
-            Some(backend) => dispatch_gui_session_wait(backend, args, cancel),
-            None => Err(GuiError::Backend(
-                "GUI backend unavailable for session_wait".to_owned(),
-            )),
-        },
+        "session_wait" => Err(GuiError::Backend(
+            "session_wait is handled by the async interaction runtime".to_owned(),
+        )),
         other => Err(GuiError::Backend(format!("Unknown GUI tool: {other}"))),
     };
     match result {
@@ -1126,6 +1171,8 @@ fn run_gui_tool(
                 images: output.images,
                 cancelled: false,
                 fingerprint: output.fingerprint,
+                pause_summary: None,
+                fresh_observation: output.fresh_observation,
             }
         }
         Err(GuiError::Cancelled { partial }) => GuiCallOutput {
@@ -1134,6 +1181,8 @@ fn run_gui_tool(
             images: Vec::new(),
             cancelled: true,
             fingerprint: None,
+            pause_summary: None,
+            fresh_observation: None,
         },
         Err(err) => GuiCallOutput {
             ok: false,
@@ -1141,8 +1190,149 @@ fn run_gui_tool(
             images: Vec::new(),
             cancelled: false,
             fingerprint: None,
+            pause_summary: None,
+            fresh_observation: None,
         },
     }
+}
+
+#[cfg(feature = "gui-v2")]
+fn finish_session_wait_tool(
+    session: &GuiSession,
+    backend: &Arc<dyn DesktopBackend>,
+    set: &alterc_core::WaitSet,
+    outcome: &alterc_core::WaitOutcome,
+    interaction: &mut alterc_core::InteractionState,
+    wall_ms: u64,
+) -> (
+    GuiCallOutput,
+    Option<alterc_core::StateCard>,
+    Option<String>,
+) {
+    use alterc_core::interaction::classify_change;
+    use alterc_core::{InteractionPhase, WakeReason};
+    let cancelled = matches!(outcome.reason, WakeReason::Cancelled);
+    let pause_kind = match &outcome.reason {
+        WakeReason::UserInput { kind } if kind == "pause" || kind == "takeover" => {
+            Some(kind.clone())
+        }
+        _ => None,
+    };
+    let needs_user = pause_kind.is_some()
+        || matches!(
+            outcome.reason,
+            WakeReason::Timeout | WakeReason::BackendUnavailable { .. }
+        );
+    let next_phase = if cancelled || needs_user {
+        InteractionPhase::NeedsConfirmation
+    } else {
+        InteractionPhase::Planning
+    };
+    let _ = interaction.record_wake(outcome, next_phase, wall_ms);
+    if matches!(outcome.reason, WakeReason::ExternalChange { .. }) {
+        interaction.record_change(classify_change(
+            true,
+            false,
+            &["external event".to_owned()],
+            false,
+        ));
+    }
+    let app = set
+        .target
+        .as_ref()
+        .map(|target| target.app.clone())
+        .or_else(|| {
+            alterc_core::WaitEngine::new(set.clone())
+                .ok()
+                .and_then(|engine| engine.primary_app())
+        })
+        .unwrap_or_default();
+    let mut target_error = None;
+    let observation = if let Some(target) = &set.target {
+        match crate::interaction_runtime::resolve_target_observation(backend.as_ref(), target) {
+            Ok(obs) => Some(obs),
+            Err(err) => {
+                target_error = Some(err);
+                None
+            }
+        }
+    } else if !app.trim().is_empty() {
+        let mut req = ObserveRequest::new(&app);
+        req.page_size = Some(120);
+        match backend.observe(&req) {
+            Ok(obs) => Some(obs),
+            Err(err) => {
+                target_error = Some(format!("could not re-observe after wake: {err}"));
+                None
+            }
+        }
+    } else {
+        None
+    };
+    let mut fingerprint = None;
+    let mut card = None;
+    if let Some(obs) = &observation {
+        fingerprint = Some(observation_fingerprint(obs));
+        let key = GuiSession::observation_key(&obs.app, obs.window.as_ref().map(|w| w.id.as_str()));
+        let key_app_only = GuiSession::observation_key(&obs.app, None);
+        session.remember(key, obs.clone());
+        session.remember(key_app_only, obs.clone());
+        card = Some(crate::interaction_runtime::state_card_from_observation(
+            obs,
+            interaction,
+            set.target.as_ref(),
+            Some("fresh observation after wake; pre-wake refs are stale".to_owned()),
+        ));
+    }
+    let mut content = format!(
+        "watch=woken wake_reason=\"{}\" wait_id={} elapsed_ms={} planner_calls_during_wait=0 microphone=closed\n",
+        outcome.reason.label(),
+        outcome.wait_id,
+        outcome.elapsed_ms
+    );
+    if let Some(err) = &target_error {
+        content.push_str(&format!(
+            "target_error=\"{}\" needs_input=true\n",
+            alterc_gui::escape_ui_data(&sidecars::truncate(err, 300))
+        ));
+    }
+    if let Some(card) = &card {
+        content.push_str(&card.render());
+    } else {
+        content.push_str(&format!(
+            "<ui-data>\nwaiting done: wake={} but no fresh observation is available; re-observe before acting.\n</ui-data>",
+            outcome.reason.label()
+        ));
+    }
+    let pause_summary = if cancelled {
+        None
+    } else if needs_user || target_error.is_some() {
+        Some(format!(
+            "Session paused after wait: {}{}. Press Continue to re-read a fresh state card before acting.",
+            outcome.reason.label(),
+            target_error
+                .as_ref()
+                .map(|err| format!(" ({err})"))
+                .unwrap_or_default()
+        ))
+    } else {
+        None
+    };
+    let ok =
+        !matches!(outcome.reason, WakeReason::BackendUnavailable { .. }) && target_error.is_none();
+    (
+        GuiCallOutput {
+            ok,
+            content,
+            images: Vec::new(),
+            cancelled,
+            fingerprint,
+            pause_summary: pause_summary.clone(),
+            fresh_observation: observation,
+        },
+        card,
+        pause_summary,
+    )
 }
 
 #[cfg(feature = "gui-v2")]
@@ -1326,145 +1516,6 @@ fn dispatch_gui_app_actions(
     }
     Ok(GuiToolOutput {
         content: format!("<ui-data>\n{body}</ui-data>"),
-        images: Vec::new(),
-        fingerprint: None,
-        fresh_observation: None,
-    })
-}
-
-#[cfg(feature = "gui-v2")]
-fn parse_watch_spec(args: &Value) -> Result<alterc_core::watch::WatchSpec, String> {
-    use alterc_core::watch::{WatchCondition, WatchRect, WatchSpec};
-    let condition = args
-        .get("condition")
-        .ok_or_else(|| "session_wait requires condition".to_owned())?;
-    let kind = condition
-        .get("type")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    let required_str = |key: &str| -> Result<String, String> {
-        condition
-            .get(key)
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned)
-            .ok_or_else(|| format!("condition requires `{key}`"))
-    };
-    let optional_str = |key: &str| -> Option<String> {
-        condition
-            .get(key)
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned)
-    };
-    let parse_region = || -> Result<WatchRect, String> {
-        let region = condition
-            .get("region")
-            .ok_or_else(|| "region condition requires region".to_owned())?;
-        let number = |key: &str| -> Result<f64, String> {
-            region
-                .get(key)
-                .and_then(Value::as_f64)
-                .ok_or_else(|| format!("region.{key} must be a number"))
-        };
-        Ok(WatchRect {
-            x: number("x")?,
-            y: number("y")?,
-            w: number("w")?,
-            h: number("h")?,
-        })
-    };
-    let parsed = match kind.as_str() {
-        "window_title_matches" => WatchCondition::WindowTitleMatches {
-            app: required_str("app")?,
-            pattern: required_str("pattern")?,
-        },
-        "ax_element" => WatchCondition::AxElement {
-            app: required_str("app")?,
-            role: optional_str("role"),
-            label_contains: optional_str("label_contains"),
-            state: optional_str("state"),
-        },
-        "app_frontmost" => WatchCondition::AppFrontmost {
-            app: required_str("app")?,
-        },
-        "region_stable" => WatchCondition::RegionStable {
-            app: required_str("app")?,
-            region: parse_region()?,
-            stable_ms: condition
-                .get("stable_ms")
-                .and_then(Value::as_u64)
-                .unwrap_or(400),
-            threshold: condition
-                .get("threshold")
-                .and_then(Value::as_f64)
-                .unwrap_or(0.02) as f32,
-        },
-        "region_changed" => WatchCondition::RegionChanged {
-            app: required_str("app")?,
-            region: parse_region()?,
-            threshold: condition
-                .get("threshold")
-                .and_then(Value::as_f64)
-                .unwrap_or(0.1) as f32,
-        },
-        "timer" => WatchCondition::Timer {
-            ms: condition.get("ms").and_then(Value::as_u64).unwrap_or(1000),
-        },
-        "hotkey" => WatchCondition::Hotkey {
-            combo: required_str("combo")?,
-        },
-        other => return Err(format!("unknown session_wait condition `{other}`")),
-    };
-    let spec = WatchSpec {
-        condition: parsed,
-        timeout_ms: args
-            .get("timeout_ms")
-            .and_then(Value::as_u64)
-            .unwrap_or(120_000),
-        poll_ms: args.get("poll_ms").and_then(Value::as_u64).unwrap_or(250),
-    };
-    spec.validate()?;
-    Ok(spec)
-}
-
-#[cfg(feature = "gui-v2")]
-fn dispatch_gui_session_wait(
-    backend: Arc<dyn DesktopBackend>,
-    args: &Value,
-    cancel: &AtomicBool,
-) -> GuiResult<GuiToolOutput> {
-    let spec = parse_watch_spec(args).map_err(GuiError::Backend)?;
-    let event = crate::session_runtime::wait_for_watch(backend, &spec, cancel, false);
-    let content = match event {
-        alterc_core::watch::WatchEvent::Triggered { detail, elapsed_ms } => format!(
-            "watch=triggered elapsed_ms={elapsed_ms}\n<ui-data>\n{}</ui-data>",
-            alterc_gui::escape_ui_data(&sidecars::truncate(&detail, 240))
-        ),
-        alterc_core::watch::WatchEvent::Timeout { elapsed_ms } => {
-            format!("watch=timeout elapsed_ms={elapsed_ms}")
-        }
-        alterc_core::watch::WatchEvent::Cancelled { elapsed_ms } => {
-            format!("watch=cancelled elapsed_ms={elapsed_ms}")
-        }
-        alterc_core::watch::WatchEvent::Pending => "watch=pending".to_owned(),
-    };
-    if cancel.load(Ordering::SeqCst) {
-        return Err(GuiError::Cancelled {
-            partial: Box::new(ActOutcome {
-                results: Vec::new(),
-                delta: alterc_gui::ObservationDelta::default(),
-                new_snapshot: None,
-                observation: None,
-            }),
-        });
-    }
-    Ok(GuiToolOutput {
-        content,
         images: Vec::new(),
         fingerprint: None,
         fresh_observation: None,
@@ -2004,6 +2055,21 @@ async fn run_task_inner<F: FnMut(AgentEvent)>(
     let task_started = Instant::now();
     let mut budget = alterc_core::BudgetManager::new(runtime.budget.clone(), 0);
     let mut planner_round: usize = 0;
+    let mut interaction = runtime.initial_interaction.clone().unwrap_or_else(|| {
+        alterc_core::InteractionState::with_phase(
+            alterc_core::InteractionPhase::Planning,
+            alterc_core::ControlOwner::Assistant,
+        )
+    });
+    interaction.phase = alterc_core::InteractionPhase::Planning;
+    interaction.owner = alterc_core::ControlOwner::Assistant;
+    interaction.wait = None;
+    interaction.last_clock_ms = None;
+    interaction.last_fingerprint = None;
+    interaction.no_progress_active_rounds = 0;
+    interaction.active_elapsed_ms = 0;
+    interaction.advance_clock(0);
+    let steer_for_wait = steer.clone();
     // T2 only (T0/T1 already ran); a clear "open <installed app> and ..."
     // request pre-launches the app in the background without stealing focus.
     if let Some(note) = speculative_preopen(prompt) {
@@ -2025,7 +2091,74 @@ async fn run_task_inner<F: FnMut(AgentEvent)>(
             emit(AgentEvent::Stopped);
             return;
         }
-        let now_ms = task_started.elapsed().as_millis() as u64;
+        let wall_ms = task_started.elapsed().as_millis() as u64;
+        interaction.advance_clock(wall_ms);
+        if let Some(control) = runtime.control.clone() {
+            let takeover = control.take_takeover();
+            let pause = !takeover && control.take_pause();
+            if takeover || pause {
+                let reason = if takeover {
+                    "user_takeover"
+                } else {
+                    "user_pause"
+                };
+                let summary = if takeover {
+                    "Control moved to you. AlterC will not steal focus or run actions; press Continue to hand control back with a fresh state card."
+                } else {
+                    "Paused after the current step. Press Continue to resume with a fresh state card; completed side effects are not replayed."
+                };
+                let _ = interaction.set_phase(alterc_core::InteractionPhase::Paused, wall_ms);
+                interaction.owner = alterc_core::ControlOwner::User;
+                emit(AgentEvent::Interaction(alterc_core::StateCard {
+                    version: interaction.revision,
+                    app: String::new(),
+                    phase: interaction.phase,
+                    owner: interaction.owner,
+                    wait: None,
+                    last_wake: interaction.last_wake.clone(),
+                    active_elapsed_ms: interaction.active_elapsed_ms(),
+                    last_action: interaction.ledger.last_side_effect().cloned(),
+                    last_change: interaction.last_change,
+                    ..Default::default()
+                }));
+                emit(AgentEvent::Progress(String::new()));
+                emit(AgentEvent::Paused {
+                    summary: summary.to_owned(),
+                    reason: reason.to_owned(),
+                });
+                let Some(control) = runtime.control.clone() else {
+                    emit(AgentEvent::Stopped);
+                    return;
+                };
+                if !control.wait_for_continue(&cancel).await {
+                    emit(AgentEvent::Stopped);
+                    return;
+                }
+                let resumed_wall = task_started.elapsed().as_millis() as u64;
+                interaction.advance_clock(resumed_wall);
+                let _ =
+                    interaction.set_phase(alterc_core::InteractionPhase::Planning, resumed_wall);
+                interaction.owner = alterc_core::ControlOwner::Assistant;
+                compact_turns_for_context(&mut turns);
+                turns.push(Turn::User(format!(
+                    "[Resumed after explicit Continue ({reason}) — phase=planning owner=assistant active_ms={}; take a fresh snapshot and do not replay completed side effects]",
+                    interaction.active_elapsed_ms()
+                )));
+                emit(AgentEvent::Interaction(alterc_core::StateCard {
+                    version: interaction.revision,
+                    app: String::new(),
+                    phase: interaction.phase,
+                    owner: interaction.owner,
+                    active_elapsed_ms: interaction.active_elapsed_ms(),
+                    last_action: interaction.ledger.last_side_effect().cloned(),
+                    ..Default::default()
+                }));
+                emit(AgentEvent::Plan(
+                    "Resumed after explicit Continue with a compact state card.".to_owned(),
+                ));
+            }
+        }
+        let now_ms = interaction.active_elapsed_ms();
         match budget.before_planner_round(now_ms) {
             alterc_core::BudgetVerdict::Allow => {}
             alterc_core::BudgetVerdict::Extended(note) => {
@@ -2049,6 +2182,10 @@ async fn run_task_inner<F: FnMut(AgentEvent)>(
                     detail,
                     budget.state_card(now_ms)
                 );
+                let wall = task_started.elapsed().as_millis() as u64;
+                interaction.advance_clock(wall);
+                let _ = interaction.set_phase(alterc_core::InteractionPhase::Paused, wall);
+                interaction.owner = alterc_core::ControlOwner::User;
                 emit(AgentEvent::Progress(String::new()));
                 emit(AgentEvent::Paused {
                     summary: summary.clone(),
@@ -2064,7 +2201,12 @@ async fn run_task_inner<F: FnMut(AgentEvent)>(
                     emit(AgentEvent::Stopped);
                     return;
                 }
-                let resumed_ms = task_started.elapsed().as_millis() as u64;
+                let resumed_wall = task_started.elapsed().as_millis() as u64;
+                interaction.advance_clock(resumed_wall);
+                let _ =
+                    interaction.set_phase(alterc_core::InteractionPhase::Planning, resumed_wall);
+                interaction.owner = alterc_core::ControlOwner::Assistant;
+                let resumed_ms = interaction.active_elapsed_ms();
                 let _ = budget.continue_after_pause(resumed_ms);
                 compact_turns_for_context(&mut turns);
                 let resume_card = format!(
@@ -2072,6 +2214,15 @@ async fn run_task_inner<F: FnMut(AgentEvent)>(
                     budget.state_card(resumed_ms)
                 );
                 turns.push(Turn::User(resume_card));
+                emit(AgentEvent::Interaction(alterc_core::StateCard {
+                    version: interaction.revision,
+                    app: String::new(),
+                    phase: interaction.phase,
+                    owner: interaction.owner,
+                    active_elapsed_ms: interaction.active_elapsed_ms(),
+                    last_action: interaction.ledger.last_side_effect().cloned(),
+                    ..Default::default()
+                }));
                 emit(AgentEvent::Plan(
                     "Resumed after explicit Continue with a compact state card.".to_owned(),
                 ));
@@ -2234,6 +2385,11 @@ async fn run_task_inner<F: FnMut(AgentEvent)>(
             text: reply.text.clone(),
             tool_calls: reply.tool_calls.clone(),
         });
+        {
+            let wall = task_started.elapsed().as_millis() as u64;
+            interaction.advance_clock(wall);
+            let _ = interaction.set_phase(alterc_core::InteractionPhase::Acting, wall);
+        }
 
         // Independent read-only calls in one planner reply run concurrently.
         // Anything that can mutate the screen/window stays strictly ordered.
@@ -2367,6 +2523,11 @@ async fn run_task_inner<F: FnMut(AgentEvent)>(
                 });
             }
             budget.note_state_fingerprint(round_fingerprint.unwrap_or(0));
+            let fp = round_fingerprint.unwrap_or(0);
+            interaction.note_active_fingerprint(fp);
+            let wall = task_started.elapsed().as_millis() as u64;
+            interaction.advance_clock(wall);
+            let _ = interaction.set_phase(alterc_core::InteractionPhase::Planning, wall);
             continue;
         }
 
@@ -2403,8 +2564,168 @@ async fn run_task_inner<F: FnMut(AgentEvent)>(
 
             #[cfg(feature = "gui-v2")]
             if is_gui_v2_tool(&call.name) {
-                let output =
-                    run_gui_tool(&gui_session, &call.name, &effective_args, cancel.as_ref());
+                let mut ledger_id: Option<u64> = None;
+                let mut pause_after_wait: Option<String> = None;
+                let mut blocked: Option<GuiCallOutput> = None;
+                let wall_before = task_started.elapsed().as_millis() as u64;
+                interaction.advance_clock(wall_before);
+                if call.name == "act" {
+                    if !interaction.owner.assistant_can_act()
+                        || !matches!(
+                            interaction.phase,
+                            alterc_core::InteractionPhase::Planning
+                                | alterc_core::InteractionPhase::Acting
+                        )
+                    {
+                        blocked = Some(GuiCallOutput {
+                            ok: false,
+                            content: "Action not executed: control is not with the assistant (waiting/paused/user/external). Observe or ask the user first.".to_owned(),
+                            images: Vec::new(),
+                            cancelled: false,
+                            fingerprint: None,
+                            pause_summary: None,
+                            fresh_observation: None,
+                        });
+                    } else {
+                        let mut sig_args = effective_args.clone();
+                        if let Value::Object(map) = &mut sig_args {
+                            map.remove("snapshot");
+                            map.remove("stop_on_error");
+                        }
+                        let sig = format!("act:{}", sig_args);
+                        let snapshot = effective_args.get("snapshot").and_then(Value::as_u64);
+                        match interaction.ledger.begin(
+                            "act",
+                            &sig,
+                            &sidecars::truncate(&effective_args.to_string(), 140),
+                            snapshot,
+                            true,
+                            wall_before,
+                        ) {
+                            Ok(id) => {
+                                interaction.ledger.set_contracts(
+                                    id,
+                                    Some("control=assistant and snapshot valid".to_owned()),
+                                    Some("post-action observation/delta verified".to_owned()),
+                                );
+                                interaction
+                                    .ledger
+                                    .mark(id, alterc_core::LedgerStatus::Started);
+                                ledger_id = Some(id);
+                            }
+                            Err(err) => {
+                                blocked = Some(GuiCallOutput {
+                                    ok: false,
+                                    content: format!(
+                                        "Action blocked by the idempotency ledger: {err}. Observe/verify current state instead of replaying."
+                                    ),
+                                    images: Vec::new(),
+                                    cancelled: false,
+                                    fingerprint: None,
+                                    pause_summary: None,
+                                    fresh_observation: None,
+                                });
+                            }
+                        }
+                    }
+                }
+                let output = if let Some(blocked) = blocked {
+                    blocked
+                } else if call.name == "session_wait" {
+                    match crate::interaction_runtime::begin_wait_from_args(
+                        &effective_args,
+                        &mut interaction,
+                        wall_before,
+                    ) {
+                        Ok((set, waiting_card)) => {
+                            emit(AgentEvent::Interaction(waiting_card));
+                            match gui_session.backend.clone() {
+                                Some(backend) => {
+                                    let outcome =
+                                        crate::interaction_runtime::wait_for_wait_set_async(
+                                            backend.clone(),
+                                            &set,
+                                            cancel.clone(),
+                                            gui_session.allow_screenshots,
+                                            steer_for_wait.clone(),
+                                            runtime.control.clone(),
+                                        )
+                                        .await;
+                                    let wall_after =
+                                        task_started.elapsed().as_millis() as u64;
+                                    let (out, card_after, pause) =
+                                        finish_session_wait_tool(
+                                            &gui_session,
+                                            &backend,
+                                            &set,
+                                            &outcome,
+                                            &mut interaction,
+                                            wall_after,
+                                        );
+                                    if let Some(card) = card_after {
+                                        emit(AgentEvent::Interaction(card));
+                                    }
+                                    pause_after_wait = pause;
+                                    out
+                                }
+                                None => GuiCallOutput {
+                                    ok: false,
+                                    content:
+                                        "GUI backend unavailable for session_wait; no planner call was made."
+                                            .to_owned(),
+                                    images: Vec::new(),
+                                    cancelled: false,
+                                    fingerprint: None,
+                                    pause_summary: None,
+                                    fresh_observation: None,
+                                },
+                            }
+                        }
+                        Err(err) => GuiCallOutput {
+                            ok: false,
+                            content: format!("session_wait rejected: {err}"),
+                            images: Vec::new(),
+                            cancelled: false,
+                            fingerprint: None,
+                            pause_summary: None,
+                            fresh_observation: None,
+                        },
+                    }
+                } else {
+                    run_gui_tool(&gui_session, &call.name, &effective_args, cancel.as_ref())
+                };
+                if let Some(id) = ledger_id {
+                    if output.ok {
+                        interaction
+                            .ledger
+                            .mark(id, alterc_core::LedgerStatus::Succeeded);
+                        interaction.record_change(alterc_core::interaction::classify_change(
+                            true,
+                            true,
+                            &[],
+                            false,
+                        ));
+                    } else if output.cancelled {
+                        interaction
+                            .ledger
+                            .mark(id, alterc_core::LedgerStatus::Unknown);
+                    } else {
+                        interaction
+                            .ledger
+                            .mark(id, alterc_core::LedgerStatus::Failed);
+                    }
+                }
+                if call.name != "session_wait"
+                    && let Some(obs) = &output.fresh_observation
+                {
+                    let card = crate::interaction_runtime::state_card_from_observation(
+                        obs,
+                        &interaction,
+                        Some(&alterc_core::WindowTarget::app(&obs.app)),
+                        Some("latest observation; pre-action refs are stale".to_owned()),
+                    );
+                    emit(AgentEvent::Interaction(card));
+                }
                 let ok = output.ok;
                 let mut content = output.content;
                 let images = output.images;
@@ -2431,9 +2752,7 @@ async fn run_task_inner<F: FnMut(AgentEvent)>(
                         }
                     }
                 }
-                if !is_read_only_tool(&call.name) {
-                    // A GUI action mutates the screen; later legacy scans must
-                    // be fresh. Old window ids survive same-window actions.
+                if !is_read_only_tool(&call.name) && call.name != "session_wait" {
                     ui_generation = ui_generation.wrapping_add(1);
                 }
                 emit(AgentEvent::ToolFinished {
@@ -2452,6 +2771,61 @@ async fn run_task_inner<F: FnMut(AgentEvent)>(
                     content,
                     images,
                 });
+                if let Some(summary) = pause_after_wait {
+                    let wall = task_started.elapsed().as_millis() as u64;
+                    interaction.advance_clock(wall);
+                    let _ = interaction.set_phase(alterc_core::InteractionPhase::Paused, wall);
+                    interaction.owner = alterc_core::ControlOwner::User;
+                    emit(AgentEvent::Interaction(alterc_core::StateCard {
+                        version: interaction.revision,
+                        app: String::new(),
+                        phase: interaction.phase,
+                        owner: interaction.owner,
+                        last_wake: interaction.last_wake.clone(),
+                        wait: None,
+                        active_elapsed_ms: interaction.active_elapsed_ms(),
+                        last_action: interaction.ledger.last_side_effect().cloned(),
+                        last_change: interaction.last_change,
+                        ..Default::default()
+                    }));
+                    emit(AgentEvent::Progress(String::new()));
+                    emit(AgentEvent::Paused {
+                        summary: summary.clone(),
+                        reason: "wait_needs_input".to_owned(),
+                    });
+                    let Some(control) = runtime.control.clone() else {
+                        emit(AgentEvent::Stopped);
+                        return;
+                    };
+                    if !control.wait_for_continue(&cancel).await {
+                        emit(AgentEvent::Stopped);
+                        return;
+                    }
+                    let resumed_wall = task_started.elapsed().as_millis() as u64;
+                    interaction.advance_clock(resumed_wall);
+                    let _ = interaction
+                        .set_phase(alterc_core::InteractionPhase::Planning, resumed_wall);
+                    interaction.owner = alterc_core::ControlOwner::Assistant;
+                    compact_turns_for_context(&mut turns);
+                    turns.push(Turn::User(format!(
+                        "[Resumed after wait needs input — state card refreshed; active_ms={}]",
+                        interaction.active_elapsed_ms()
+                    )));
+                    emit(AgentEvent::Interaction(alterc_core::StateCard {
+                        version: interaction.revision,
+                        app: String::new(),
+                        phase: interaction.phase,
+                        owner: interaction.owner,
+                        last_wake: interaction.last_wake.clone(),
+                        active_elapsed_ms: interaction.active_elapsed_ms(),
+                        last_action: interaction.ledger.last_side_effect().cloned(),
+                        last_change: interaction.last_change,
+                        ..Default::default()
+                    }));
+                    emit(AgentEvent::Plan(
+                        "Resumed after wait needs-input with a fresh state card.".to_owned(),
+                    ));
+                }
                 continue;
             }
 
@@ -2565,6 +2939,11 @@ async fn run_task_inner<F: FnMut(AgentEvent)>(
             }
         }
         budget.note_state_fingerprint(round_fingerprint.unwrap_or(0));
+        let fp = round_fingerprint.unwrap_or(0);
+        interaction.note_active_fingerprint(fp);
+        let wall = task_started.elapsed().as_millis() as u64;
+        interaction.advance_clock(wall);
+        let _ = interaction.set_phase(alterc_core::InteractionPhase::Planning, wall);
     }
 }
 
@@ -2911,7 +3290,7 @@ mod tests {
             )
             .await;
         });
-        for _ in 0..100 {
+        for _ in 0..20_000 {
             if events
                 .lock()
                 .unwrap()
@@ -2920,7 +3299,7 @@ mod tests {
             {
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            tokio::task::yield_now().await;
         }
         assert!(events
             .lock()

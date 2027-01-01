@@ -11,6 +11,8 @@ mod host;
 mod hotkey;
 mod i18n;
 mod icons;
+#[cfg(feature = "gui-v2")]
+mod interaction_runtime;
 mod mark;
 mod motion;
 mod native;
@@ -434,6 +436,7 @@ struct Handles {
     steer: State<Arc<Mutex<Vec<String>>>>,
     auto_send: State<bool>,
     run_control: State<Option<Arc<agent::RunControl>>>,
+    interaction_card: State<Option<alterc_core::StateCard>>,
 }
 
 fn kick(handles: Handles) {
@@ -441,6 +444,9 @@ fn kick(handles: Handles) {
 }
 
 static RUN_REQUESTS: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
+static RESUME_REQUESTS: OnceLock<Mutex<Vec<(String, String)>>> = OnceLock::new();
+static PENDING_RESUME_STATE: OnceLock<Mutex<Option<alterc_core::InteractionState>>> =
+    OnceLock::new();
 static RUN_NOTIFY: OnceLock<tokio::sync::Notify> = OnceLock::new();
 
 fn run_requests() -> &'static Mutex<Vec<String>> {
@@ -454,6 +460,24 @@ fn run_notify() -> &'static tokio::sync::Notify {
 pub(crate) fn request_run_again(prompt: String) {
     if let Ok(mut queue) = run_requests().lock() {
         queue.push(prompt);
+    }
+    run_notify().notify_one();
+}
+
+fn resume_requests() -> &'static Mutex<Vec<(String, String)>> {
+    RESUME_REQUESTS.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+fn pending_resume_state() -> &'static Mutex<Option<alterc_core::InteractionState>> {
+    PENDING_RESUME_STATE.get_or_init(|| Mutex::new(None))
+}
+
+/// Called by History → Resume for paused/waiting/needs-input sessions. It
+/// queues the original prompt with a resume state-card note; the UI keeps a
+/// separate Run again path for terminal sessions.
+pub(crate) fn request_resume_session(id: String, prompt: String) {
+    if let Ok(mut queue) = resume_requests().lock() {
+        queue.push((id, prompt));
     }
     run_notify().notify_one();
 }
@@ -1979,9 +2003,14 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
     let steer_queue = handles.steer.read().clone();
     let run_control = Arc::new(agent::RunControl::new());
     handles.run_control.set(Some(run_control.clone()));
+    let resume_interaction = pending_resume_state()
+        .lock()
+        .ok()
+        .and_then(|mut slot| slot.take());
     let runtime = ProviderRuntime::new(runtime_provider, api_key)
         .with_budget(config.planner_budget.clone())
-        .with_control(Some(run_control.clone()));
+        .with_control(Some(run_control.clone()))
+        .with_initial_interaction(resume_interaction);
     #[cfg(feature = "gui-v2")]
     let runtime = runtime.with_gui(config.privacy.share_screenshots, None);
     let mut entries = handles.entries;
@@ -2008,6 +2037,7 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
     let prompt_for_conversation = prompt.clone();
     let mut conversation_state = handles.conversation;
     let mut run_control_state = handles.run_control;
+    let mut interaction_card_state = handles.interaction_card;
     let task_started = now;
     let trace_capture = Arc::new(Mutex::new(TraceCapture::default()));
     let trace_events = trace_capture.clone();
@@ -2141,6 +2171,61 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     notice_action_state.set(Some((summary, NoticeAction::Continue)));
                     kick_state.read().notify_one();
                 }
+                AgentEvent::Interaction(card) => {
+                    let previous = interaction_card_state.read().clone();
+                    let new_wait = card.wait.is_some()
+                        && previous
+                            .as_ref()
+                            .and_then(|old| old.wait.as_ref())
+                            .map(|wait| wait.wait_id)
+                            != card.wait.as_ref().map(|wait| wait.wait_id);
+                    let new_wake = card.last_wake.is_some()
+                        && previous
+                            .as_ref()
+                            .and_then(|old| old.last_wake.as_ref())
+                            .map(|wake| (wake.at_ms, wake.reason.label()))
+                            != card
+                                .last_wake
+                                .as_ref()
+                                .map(|wake| (wake.at_ms, wake.reason.label()));
+                    {
+                        let mut list = entries.write();
+                        if new_wait && let Some(wait) = &card.wait {
+                            list.push(LogEntry::Workflow(format!(
+                                "WAIT started phase={} owner={:?} reason=\"{}\" target={}",
+                                card.phase.label(),
+                                card.owner,
+                                wait.reason,
+                                wait.target
+                                    .as_ref()
+                                    .map(|target| target.app.as_str())
+                                    .unwrap_or("app")
+                            )));
+                        }
+                        if new_wake && let Some(wake) = &card.last_wake {
+                            list.push(LogEntry::Workflow(format!(
+                                "WAKE reason=\"{}\" phase={} owner={:?}",
+                                wake.reason.label(),
+                                card.phase.label(),
+                                card.owner
+                            )));
+                        }
+                        if let Some(change) = card.last_change
+                            && previous
+                                .as_ref()
+                                .and_then(|old| old.last_change)
+                                != Some(change)
+                        {
+                            list.push(LogEntry::Workflow(format!(
+                                "CHANGE class={:?} phase={}",
+                                change,
+                                card.phase.label()
+                            )));
+                        }
+                    }
+                    interaction_card_state.set(Some(card));
+                    kick_state.read().notify_one();
+                }
                 AgentEvent::Finished(summary) => {
                     {
                         let mut trace = trace_events.lock().unwrap();
@@ -2176,6 +2261,7 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     running.set(false);
                     outcome_state.set(Outcome::Done);
                     run_control_state.set(None);
+                    interaction_card_state.set(None);
                     outcome_at_state.set(Some(now));
                     overlay_state.set(Overlay::None);
                     closing_state.set(None);
@@ -2217,6 +2303,7 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     running.set(false);
                     outcome_state.set(Outcome::Stopped);
                     run_control_state.set(None);
+                    interaction_card_state.set(None);
                     outcome_at_state.set(Some(now));
                     overlay_state.set(Overlay::None);
                     closing_state.set(None);
@@ -2256,6 +2343,7 @@ fn submit_prompt(raw: String, mut handles: Handles, config: alterc_core::AppConf
                     running.set(false);
                     outcome_state.set(Outcome::Failed);
                     run_control_state.set(None);
+                    interaction_card_state.set(None);
                     outcome_at_state.set(Some(now));
                     overlay_state.set(Overlay::None);
                     closing_state.set(None);
@@ -4584,17 +4672,93 @@ fn build_live_inner(
         );
     }
 
-    // Footer Stop button 32 px, signal fill, ink text, at row end.
+    // Footer controls: session Pause/Continue, Takeover, and Stop. All are
+    // ordinary focusable text buttons with localized labels; nothing overlaps
+    // the 32 px footer row.
+    let control = handles.run_control.read().clone();
+    let paused = handles
+        .interaction_card
+        .read()
+        .as_ref()
+        .is_some_and(|card| {
+            matches!(
+                card.phase,
+                alterc_core::InteractionPhase::Paused
+                    | alterc_core::InteractionPhase::NeedsConfirmation
+            )
+        });
+    let stop_label = copy_stop(lang).to_owned();
+    let gap = 8.0;
+    let stop_w = button_width(&stop_label, lang, 32.0, 68.0);
+    let stop_x = if rtl { inner_x } else { inner_right - stop_w };
+    let stop_y = card.bottom() - host::CARD_PAD - 32.0;
     let stop_handles = handles;
     let stop = move |_: Event<PressEventData>| cancel_running(stop_handles, lang);
-    let stop_label = copy_stop(lang).to_owned();
-    let bw = button_width(&stop_label, lang, 32.0, 68.0);
-    let stop_x = if rtl { inner_x } else { inner_right - bw };
-    let stop_y = card.bottom() - host::CARD_PAD - 32.0;
     inner = inner.child(
-        at(HRect::new(stop_x, stop_y, bw, 32.0), card.x, card.y)
-            .child(text_button(p, bw, 32.0, stop_label, true, lang, stop)),
+        at(HRect::new(stop_x, stop_y, stop_w, 32.0), card.x, card.y)
+            .child(text_button(p, stop_w, 32.0, stop_label, true, lang, stop)),
     );
+    let mut cursor = if rtl {
+        stop_x + stop_w + gap
+    } else {
+        stop_x - gap
+    };
+    if control.is_some() {
+        let pause_label = if paused {
+            tr(lang, "Continue", "ادامه", "متابعة", "继续").to_owned()
+        } else {
+            tr(lang, "Pause", "توقف", "إيقاف مؤقت", "暂停").to_owned()
+        };
+        let w = button_width(&pause_label, lang, 32.0, 64.0);
+        let x = if rtl { cursor } else { cursor - w };
+        cursor = if rtl {
+            cursor + w + gap
+        } else {
+            cursor - w - gap
+        };
+        let pause_handles = handles;
+        let pause_cb = move |_: Event<PressEventData>| {
+            let mut h = pause_handles;
+            if let Some(control) = h.run_control.read().clone() {
+                if paused {
+                    control.request_continue();
+                    h.notice.set(None);
+                    h.notice_action.set(None);
+                } else {
+                    control.request_pause();
+                }
+            }
+            kick(h);
+        };
+        inner = inner.child(
+            at(HRect::new(x, stop_y, w, 32.0), card.x, card.y).child(text_button(
+                p,
+                w,
+                32.0,
+                pause_label,
+                paused,
+                lang,
+                pause_cb,
+            )),
+        );
+        if !paused {
+            let takeover_label =
+                tr(lang, "Take over", "کنترل را بگیر", "تولَّ التحكم", "接管").to_owned();
+            let w = button_width(&takeover_label, lang, 32.0, 72.0);
+            let x = if rtl { cursor } else { cursor - w };
+            let takeover_handles = handles;
+            let takeover = move |_: Event<PressEventData>| {
+                let mut h = takeover_handles;
+                if let Some(control) = h.run_control.read().clone() {
+                    control.request_takeover();
+                }
+                kick(h);
+            };
+            inner = inner.child(at(HRect::new(x, stop_y, w, 32.0), card.x, card.y).child(
+                text_button(p, w, 32.0, takeover_label, false, lang, takeover),
+            ));
+        }
+    }
     inner
 }
 
@@ -4976,6 +5140,133 @@ fn build_menu(
     card
 }
 
+fn session_status_meta(handles: &Handles, lang: Lang) -> Option<(String, String)> {
+    use alterc_core::{ControlOwner, InteractionPhase};
+    let card = handles.interaction_card.read().clone()?;
+    let active_s = card.active_elapsed_ms / 1000;
+    let waiting_s = card
+        .wait
+        .as_ref()
+        .map(|wait| {
+            let now_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(wait.started_at_ms);
+            now_ms.saturating_sub(wait.started_at_ms) / 1000
+        })
+        .unwrap_or(0);
+    let target_app = card
+        .wait
+        .as_ref()
+        .and_then(|wait| wait.target.as_ref())
+        .or(card.target.as_ref())
+        .map(|target| target.app.clone())
+        .filter(|app| !app.trim().is_empty())
+        .unwrap_or_else(|| card.app.clone());
+    let wait_reason = card
+        .wait
+        .as_ref()
+        .map(|wait| sidecars::truncate(&wait.reason, 90))
+        .unwrap_or_default();
+    let phase_text = match card.phase {
+        InteractionPhase::WaitingExternal => tr(
+            lang,
+            "Waiting for change in {app}…",
+            "در انتظار تغییر در {app}…",
+            "بانتظار تغيير في {app}…",
+            "正在等待 {app} 的变化…",
+        )
+        .replace(
+            "{app}",
+            if target_app.trim().is_empty() {
+                "app"
+            } else {
+                &target_app
+            },
+        ),
+        InteractionPhase::WaitingUser => tr(
+            lang,
+            "Waiting for you…",
+            "در انتظار شما…",
+            "بانتظارك…",
+            "正在等待你…",
+        )
+        .to_owned(),
+        InteractionPhase::Paused => tr(
+            lang,
+            "Paused — press Continue",
+            "متوقف شد — ادامه را بزن",
+            "متوقف — اضغط متابعة",
+            "已暂停 — 按继续",
+        )
+        .to_owned(),
+        InteractionPhase::NeedsConfirmation => tr(
+            lang,
+            "Needs input — press Continue",
+            "نیاز به ورودی — ادامه را بزن",
+            "يحتاج إدخالًا — اضغط متابعة",
+            "需要输入 — 按继续",
+        )
+        .to_owned(),
+        _ => return None,
+    };
+    let mut meta = format!(
+        "{} · {}",
+        tr(
+            lang,
+            "active {n}s",
+            "فعال {n} ثانیه",
+            "نشط {n} ث",
+            "活跃 {n} 秒",
+        )
+        .replace("{n}", &active_s.to_string()),
+        tr(
+            lang,
+            "waiting {n}s · no planner call",
+            "انتظار {n} ثانیه · بدون فراخوانی پلنر",
+            "انتظار {n} ث · بدون استدعاء المخطط",
+            "等待 {n} 秒 · 未调用规划器",
+        )
+        .replace("{n}", &waiting_s.to_string()),
+    );
+    if !wait_reason.is_empty()
+        && !matches!(
+            card.phase,
+            InteractionPhase::WaitingExternal | InteractionPhase::WaitingUser
+        )
+    {
+        meta.push_str(" · ");
+        meta.push_str(&wait_reason);
+    }
+    if let Some(wake) = &card.last_wake {
+        meta.push_str(" · ");
+        meta.push_str(
+            &tr(
+                lang,
+                "woke: {reason}",
+                "بیدار شد: {reason}",
+                "استيقظ: {reason}",
+                "已唤醒：{reason}",
+            )
+            .replace("{reason}", &sidecars::truncate(&wake.reason.label(), 48)),
+        );
+    }
+    if let Some(change) = card.last_change
+        && change.is_external()
+    {
+        meta.push_str(" · ");
+        meta.push_str(tr(
+            lang,
+            "external change seen; re-reading",
+            "تغییر بیرونی دیده شد؛ خواندن دوباره",
+            "تغییر خارجي مرئي؛ إعادة القراءة",
+            "检测到外部变化；重新读取",
+        ));
+    }
+    let _ = ControlOwner::Assistant;
+    Some((phase_text, meta))
+}
+
 fn status_and_meta(
     handles: &Handles,
     outcome: Outcome,
@@ -4987,8 +5278,12 @@ fn status_and_meta(
 ) -> (String, String, bool) {
     let status = match outcome {
         Outcome::Working => {
-            let raw = handles.progress.read().clone();
-            host::normalize_status(raw.as_deref(), copy_working(lang))
+            if let Some((session_status, _)) = session_status_meta(handles, lang) {
+                session_status
+            } else {
+                let raw = handles.progress.read().clone();
+                host::normalize_status(raw.as_deref(), copy_working(lang))
+            }
         }
         Outcome::Done => copy_done(lang).to_owned(),
         Outcome::Stopped => copy_stopped(lang).to_owned(),
@@ -4998,13 +5293,48 @@ fn status_and_meta(
     let started = task_started.unwrap_or(now);
     let meta = match outcome {
         Outcome::Working => {
-            let secs = secs_since(started, now);
-            if secs < 3 {
-                String::new()
-            } else if secs >= 10 && step_k >= 1 {
-                copy_step_meta(step_k, secs, lang)
+            let session = session_status_meta(handles, lang);
+            if let Some((_, session_meta)) = session {
+                session_meta
             } else {
-                format_clock(secs)
+                let secs = secs_since(started, now);
+                let base = if secs < 3 {
+                    String::new()
+                } else if secs >= 10 && step_k >= 1 {
+                    copy_step_meta(step_k, secs, lang)
+                } else {
+                    format_clock(secs)
+                };
+                if handles.interaction_card.read().is_some() {
+                    let active_s = handles
+                        .interaction_card
+                        .read()
+                        .as_ref()
+                        .map(|card| card.active_elapsed_ms / 1000)
+                        .unwrap_or(0);
+                    let active_label = tr(
+                        lang,
+                        "active {n}s",
+                        "فعال {n} ثانیه",
+                        "نشط {n} ث",
+                        "活跃 {n} 秒",
+                    )
+                    .replace("{n}", &active_s.to_string());
+                    let steer_hint = tr(
+                        lang,
+                        "send a message to steer",
+                        "پیام بده تا هدایت شود",
+                        "أرسل رسالة للتوجيه",
+                        "发送消息以引导",
+                    );
+                    if base.is_empty() {
+                        format!("{active_label} · {steer_hint}")
+                    } else {
+                        format!("{base} · {active_label} · {steer_hint}")
+                    }
+                } else {
+                    base
+                }
             }
         }
         Outcome::Done => {
@@ -5139,6 +5469,7 @@ fn app() -> impl IntoElement {
         steer: use_state(|| Arc::new(Mutex::new(Vec::<String>::new()))),
         auto_send: use_state(|| false),
         run_control: use_state(|| None::<Arc<agent::RunControl>>),
+        interaction_card: use_state(|| None::<alterc_core::StateCard>),
     };
     // First-run onboarding is launched once at startup; bench/test modes skip it.
     let _ = use_hook({
@@ -5198,6 +5529,51 @@ fn app() -> impl IntoElement {
                 loop {
                     run_notify().notified().await;
                     loop {
+                        let resume = resume_requests()
+                            .lock()
+                            .ok()
+                            .and_then(|mut q| q.drain(..).next());
+                        if let Some((id, prompt)) = resume {
+                            let cfg = config_store::snapshot();
+                            let l = resolve(cfg.language);
+                            let mut hh = h;
+                            if let Some(task) = config_store::find_task_session(&id)
+                                && task.state.can_resume()
+                            {
+                                let wait_label = task
+                                    .interaction
+                                    .wait
+                                    .as_ref()
+                                    .map(|wait| wait.reason.clone())
+                                    .or_else(|| {
+                                        task.wait
+                                            .as_ref()
+                                            .map(|wait| format!("{:?}", wait.condition))
+                                    })
+                                    .unwrap_or_default();
+                                let wake_label = task
+                                    .interaction
+                                    .last_wake
+                                    .as_ref()
+                                    .map(|wake| wake.reason.label())
+                                    .unwrap_or_default();
+                                let note = format!(
+                                    "[Resumed paused session {id}: state={} wait={wait_label} last_wake={wake_label} active_ms={}; take a fresh state card first, verify unresolved side effects, and do not replay completed actions]",
+                                    task.state.label(),
+                                    task.interaction.active_elapsed_ms()
+                                );
+                                if let Ok(mut queue) = hh.steer.read().lock() {
+                                    queue.push(note);
+                                }
+                                if let Ok(mut slot) = pending_resume_state().lock() {
+                                    *slot = Some(task.interaction.clone());
+                                }
+                                submit_prompt(task.prompt, hh, cfg, l);
+                            } else {
+                                submit_prompt(prompt, hh, cfg, l);
+                            }
+                            continue;
+                        }
                         let next = run_requests()
                             .lock()
                             .ok()

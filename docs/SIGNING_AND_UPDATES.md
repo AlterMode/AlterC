@@ -138,3 +138,15 @@ row the first time a reminder is requested. If it was denied, use Settings →
 Permissions → Reminders → Open Settings or Reset Reminders, which resets only
 AlterC's own bundle id. No model weights, judge runtime or helper binaries are
 added to the bundle.
+
+
+## 2.2.0 release
+
+AlterC 2.2.0 keeps the same stable self-signed `AlterC Release Signing`
+identity, bundle id (`xyz.altermode.alterc`), designated requirement, macOS 14
+minimum and data locations as 2.1.0. Existing grants, Keychain items, config,
+history and optional models remain valid. Info.plist usage descriptions are
+unchanged from 2.1.0; the app bundle still contains no model weights, judge
+runtime or helper binaries. New History/config fields (`TaskSession.interaction`
+and `HistorySession.interaction`) are `serde(default)` so 2.1.0 files load
+without reset.

@@ -88,3 +88,14 @@ model, no runtime dependency for it, no download path, and no UI control that
 implies one exists. The app bundle still contains no model weights. Revisit
 only after a real external benchmark and a separate ADR that pins the model,
 runtime, licence and opt-in install flow.
+
+
+## 2.2.0 decision record
+
+The benchmark was still **not run** for 2.2.0. `NoJudge` remains the only
+implementation and `judge.mode` still defaults to `off`; no judge weights,
+runtime, auto-download or fake UI option were added. The Interaction Runtime
+works fully without a judge, and no optional-model onboarding/Settings card
+was added. The resilient resume downloader therefore was not shipped as a new
+UI surface in this release; the existing pinned optional Blink router download
+behavior is unchanged and covered by its mock tests.

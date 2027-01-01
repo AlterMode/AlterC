@@ -12,6 +12,7 @@ pub mod config;
 pub mod direction;
 pub mod hotkey;
 pub mod intent;
+pub mod interaction;
 pub mod judge;
 pub mod learned;
 pub mod pattern;
@@ -39,6 +40,12 @@ pub use direction::{TextDirection, detect_direction, estimate_lines, summarize};
 pub use hotkey::{HotkeyConfig, MOD_ALT, MOD_CMD, MOD_CTRL, MOD_SHIFT, key_label};
 pub use intent::{
     ContextPack, InputEnvelope, InputSource, IntentFrame, SlotValue, WorkflowIrResponse,
+};
+pub use interaction::{
+    ActionLedger, ActionRecord, CapabilityRegistry, ChangeClass, ControlOwner, InteractionPhase,
+    InteractionProbe, InteractionState, LedgerStatus, Prerequisite, PrerequisiteCheck, StateCard,
+    WaitCondition, WaitEngine, WaitExpr, WaitOutcome, WaitSet, WaitState, WaitTick, WakeReason,
+    WakeRecord, WindowTarget,
 };
 pub use learned::{
     SuccessfulTrace, TraceStep, compile_learned, export_workflow_json, import_workflow_json,

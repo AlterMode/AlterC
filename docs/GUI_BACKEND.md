@@ -296,3 +296,53 @@ cargo check -p alterc-gui --features macos-native --target aarch64-apple-darwin
 - Replace/suppress the pinned dependency's private SkyLight capture/shortcut
   paths, or keep `FocusedBackground` behind its explicit opt-in.
 - A background login agent that keeps watchers alive after quit is deferred.
+
+
+## Event sources, stable targets and interaction waits (2.2.0)
+
+The backend-neutral event contract is in `crates/gui/src/lib.rs`:
+
+- `DesktopEvent { seq, at_ms, app, window_id?, kind, summary }` with
+  `DesktopEventKind` covering title, element, focus/app activation/window,
+  region, permission and backend availability. Summaries never contain secure
+  values. `EventInterest` selects categories.
+- `DesktopEventStream` is bounded (256 events in the mock, coalescing same
+  kind/window within 25 virtual ms) and monotonic in `seq`; `drain(now_ms)` is
+  non-blocking, `recv_timeout` is only used by background/skill threads and
+  `close` releases resources. `DesktopBackend` defaults to returning
+  "unsupported" for `subscribe_events` and wraps one observation for
+  `list_windows`; `frontmost_app_name` lets mock/test backends provide the
+  frontmost app without shelling out.
+- `MockDesktop` now has scriptable external actors:
+  `schedule_mutation(at_ms, MockMutation::{SetTitle, SetElementValue,
+  SetElementEnabled, SetElementFocused, AddElement, RemoveElement,
+  SetFrontmost, ExternalChange, AddPopup, RemovePopup, SetPrimaryVisible})`,
+  `inject_event`, and `set_event_transport(Unsupported|PermissionDenied|
+  Disconnected)`. Virtual time advances mutations and coalesced events without
+  real sleeps; tests count `observe_calls()` and `dropped_events()`.
+- `MacDesktop::subscribe_events` starts a dedicated named thread. It creates an
+  `AXObserver` on the target app PID (`AXWindowCreated`,
+  `AXFocusedWindowChanged`, `AXFocusedUIElementChanged`, `AXTitleChanged`,
+  `AXValueChanged`, `AXUIElementDestroyed`, activation/move/resize) and runs its
+  CFRunLoop source for short slices so cancellation/cleanup is bounded. The
+  callback only reads the notification name and enqueues a compact event; it
+  never calls AX/observe or takes the `MacDesktop` mutex. `NSWorkspace`
+  frontmost app polling at 250 ms emits activation/deactivation/focus events
+  on actual change. `AXIsProcessTrusted` failure maps to
+  `GuiError::PermissionDenied`; the runtime falls back to adaptive polling with
+  backoff (starting from `poll_ms`, doubling to 2 s) and keeps functioning when
+  events are unsupported/disconnected. `CGWindowList` was evaluated but not
+  added: existing AX observe/window resolution plus the WindowCreated event
+  covers target discovery without a new dependency or Screen Recording title
+  requirement; popup/window listing is exercised in Mock and documented as a
+  native fallback limitation.
+- **Planner session_wait** is no longer dispatched through the blocking GUI
+  tool path. `crates/desktop/src/interaction_runtime.rs` parses
+  `condition`/`conditions`/`expr`, `mode` any|all, target, timeout, poll,
+  stability/debounce and reason into a `WaitSet`. Async waits use a tokio timer
+  loop and offload predicate ticks; an idle event-driven wait does not probe.
+  On wake it re-observes the target (or app), renders a fresh `StateCard`, and
+  returns `watch=woken wake_reason=... planner_calls_during_wait=0
+  microphone=closed`. Timeout, backend permission loss or lost target enters
+  NeedsInput/Paused with Continue; an external change marks the card and
+  invalidates pre-wake refs. No pre-wake snapshot can act after wake.

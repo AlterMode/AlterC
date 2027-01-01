@@ -128,3 +128,40 @@ Public builds are not notarized with an Apple Developer ID yet. 1.0.3+ release b
 | `.github/workflows/` | CI and release automation |
 
 First-party code and documentation are AGPL-3.0-or-later; third-party notices are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and generated license texts in [`docs/THIRD_PARTY_LICENSES.md`](docs/THIRD_PARTY_LICENSES.md). Every binary release ships the matching source archive.
+
+
+## Interaction runtime and native events (2.2.0)
+
+`crates/core/src/interaction.rs` holds the pure runtime model (`WaitSet`,
+`WaitEngine`, `WindowTarget`, `StateCard`, `ChangeClass`, `ActionLedger`,
+`InteractionState`, `Prerequisite`, `CapabilityRegistry`). New tests there use
+only virtual clocks and fake probes. `apps/alterc-desktop/src/interaction_runtime.rs`
+adapts it to `DesktopBackend`/`DesktopEventStream`; `EventBackendProbe` clears
+its per-tick cache and observes at most once per window per predicate tick, and
+event-driven waits skip probes on idle slices. The planner calls `session_wait`
+through `wait_for_wait_set_async` (tokio timers plus blocking predicate ticks);
+the old single-condition `wait_for_watch` helper remains only for legacy
+compatibility tests and is not on the planner/skill main path.
+
+The eight virtual-clock scenarios live in
+`interaction_runtime::tests::scenario_1..8` and cover turn-based external
+changes, coalesced chat bursts, upload progress/error/timeout/cancel, 2FA
+external change then Continue, shared-document conflict + ledger replay guard,
+pause/steer/takeover without focus stealing, multi-window popup/non-frontmost/
+target-lost behavior, and wait timeout vs active budget/no-progress. The
+long-wait test asserts a 9 s title wait uses at most 2 observes (baseline+wake)
+instead of 37 polling ticks at 250 ms.
+
+`MockDesktop::schedule_mutation` and `MockEventTransport` let tests script
+external actors and transport failures without sleeping. The native adapter is
+`MacDesktop::subscribe_events` in `crates/gui/src/macos.rs`: AXObserver on a
+dedicated CFRunLoop thread plus NSWorkspace frontmost polling and lightweight
+callbacks. CI compiles it with `cargo check -p alterc-gui --features
+macos-native --target aarch64-apple-darwin --locked`; real TCC/event smoke is a
+manual checklist and is not run in CI. Run the full UI auditor after any of
+the live-panel/History changes; the 2.2.0 report is in
+`docs/design/audits/`.
+
+Resume from History passes the persisted interaction state (ledger, wake
+history) into the new planner run with a fresh active budget baseline and a
+state-card note; completed side-effect signatures stay blocked by the ledger.

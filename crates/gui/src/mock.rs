@@ -4,10 +4,13 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use alterc_core::interaction::WindowTarget;
+
 use crate::{
-    ActOutcome, Action, ActionPlan, DesktopBackend, Element, ElementId, ElementRef, GuiError,
-    GuiResult, MAX_WALK_NODES, Observation, ObserveRequest, Predicate, Rect, Screenshot,
-    SnapshotId, Step, StepResult, WindowInfo, diff_elements, select_page,
+    ActOutcome, Action, ActionPlan, DesktopBackend, DesktopEvent, DesktopEventKind,
+    DesktopEventStream, Element, ElementId, ElementRef, EventInterest, GuiError, GuiResult,
+    MAX_WALK_NODES, Observation, ObserveRequest, Predicate, Rect, Screenshot, SnapshotId, Step,
+    StepResult, WindowInfo, diff_elements, select_page,
 };
 
 const APP: &str = "Notes";
@@ -35,6 +38,58 @@ struct ScheduledChange {
     value: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MockEventTransport {
+    Normal,
+    Unsupported,
+    PermissionDenied,
+    Disconnected,
+}
+
+/// Scriptable external actor mutation applied at a virtual-clock time.
+#[derive(Clone, Debug, PartialEq)]
+pub enum MockMutation {
+    SetTitle(String),
+    SetElementValue {
+        label: String,
+        value: String,
+    },
+    SetElementEnabled {
+        label: String,
+        enabled: bool,
+    },
+    SetElementFocused {
+        label: String,
+    },
+    AddElement {
+        label: String,
+        role: String,
+        value: Option<String>,
+        actions: Vec<String>,
+    },
+    RemoveElement {
+        label: String,
+    },
+    SetFrontmost(String),
+    ExternalChange {
+        detail: String,
+    },
+    AddPopup {
+        id: String,
+        title: String,
+        label: String,
+    },
+    RemovePopup,
+    SetPrimaryVisible(bool),
+}
+
+#[derive(Clone, Debug)]
+struct MockPopup {
+    id: String,
+    title: String,
+    label: String,
+}
+
 #[derive(Debug)]
 struct MockState {
     next_snapshot: u64,
@@ -54,6 +109,16 @@ struct MockState {
     scheduled_titles: Vec<(u64, String)>,
     cancel_after_step: Option<usize>,
     note_count: u32,
+    frontmost: String,
+    popup: Option<MockPopup>,
+    primary_visible: bool,
+    scheduled_mutations: Vec<(u64, MockMutation)>,
+    events: Vec<DesktopEvent>,
+    next_seq: u64,
+    dropped_events: u64,
+    event_transport: MockEventTransport,
+    last_window: String,
+    observe_calls: usize,
 }
 
 impl MockState {
@@ -181,6 +246,16 @@ impl MockState {
             scheduled_titles: Vec::new(),
             cancel_after_step: None,
             note_count: 0,
+            frontmost: APP.to_owned(),
+            popup: None,
+            primary_visible: true,
+            scheduled_mutations: Vec::new(),
+            events: Vec::new(),
+            next_seq: 0,
+            dropped_events: 0,
+            event_transport: MockEventTransport::Normal,
+            last_window: WINDOW_ID.to_owned(),
+            observe_calls: 0,
         }
     }
 
@@ -234,6 +309,237 @@ impl MockState {
                 self.elements[index].value = Some(change.value);
             }
         }
+    }
+
+    fn push_event(&mut self, kind: DesktopEventKind, window_id: Option<&str>, summary: String) {
+        let at_ms = self.clock_ms;
+        // Coalesce bursts of the same kind/window inside a 25ms virtual
+        // window; sequence numbers stay monotonic.
+        if let Some(last) = self.events.last_mut()
+            && last.kind == kind
+            && last.window_id.as_deref() == window_id
+            && at_ms.saturating_sub(last.at_ms) <= 25
+        {
+            last.at_ms = at_ms;
+            last.summary = format!("{}; {}", last.summary, summary);
+            if last.summary.chars().count() > 240 {
+                last.summary = last.summary.chars().take(240).collect();
+            }
+            return;
+        }
+        self.next_seq = self.next_seq.saturating_add(1);
+        let seq = self.next_seq;
+        self.events.push(DesktopEvent {
+            seq,
+            at_ms,
+            app: APP.to_owned(),
+            window_id: window_id.map(str::to_owned),
+            kind,
+            summary,
+        });
+        if self.events.len() > 256 {
+            let drop = self.events.len() - 256;
+            self.events.drain(0..drop);
+            self.dropped_events = self.dropped_events.saturating_add(drop as u64);
+        }
+    }
+
+    fn apply_mutation(&mut self, mutation: MockMutation) {
+        match mutation {
+            MockMutation::SetTitle(title) => {
+                self.title = title.clone();
+                let window = if self.primary_visible {
+                    Some(WINDOW_ID.to_owned())
+                } else {
+                    None
+                };
+                self.invalidate_snapshot();
+                self.push_event(
+                    DesktopEventKind::WindowTitleChanged,
+                    window.as_deref(),
+                    format!("window title changed: {title}"),
+                );
+            }
+            MockMutation::SetElementValue { label, value } => {
+                if let Some(id) = self.element_by_label(&label)
+                    && let Some(index) = self.element_index(id)
+                    && !self.elements[index].secure
+                {
+                    self.elements[index].value = Some(value.clone());
+                    self.invalidate_snapshot();
+                    self.push_event(
+                        DesktopEventKind::ElementChanged,
+                        Some(WINDOW_ID),
+                        format!("{label} changed"),
+                    );
+                }
+            }
+            MockMutation::SetElementEnabled { label, enabled } => {
+                if let Some(id) = self.element_by_label(&label)
+                    && let Some(index) = self.element_index(id)
+                {
+                    self.elements[index].enabled = enabled;
+                    self.invalidate_snapshot();
+                    self.push_event(
+                        DesktopEventKind::ElementChanged,
+                        Some(WINDOW_ID),
+                        format!("{label} enabled={enabled}"),
+                    );
+                }
+            }
+            MockMutation::SetElementFocused { label } => {
+                if let Some(id) = self.element_by_label(&label) {
+                    self.set_focus(id);
+                    self.invalidate_snapshot();
+                    self.push_event(
+                        DesktopEventKind::FocusChanged,
+                        Some(WINDOW_ID),
+                        format!("focus changed to {label}"),
+                    );
+                }
+            }
+            MockMutation::AddElement {
+                label,
+                role,
+                value,
+                actions,
+            } => {
+                let id = self.next_element_id;
+                self.next_element_id = self.next_element_id.saturating_add(1);
+                let mut el = element(
+                    id,
+                    &role,
+                    Some(&label),
+                    value.as_deref(),
+                    true,
+                    false,
+                    false,
+                );
+                el.actions = actions;
+                self.elements.push(el);
+                self.invalidate_snapshot();
+                self.push_event(
+                    DesktopEventKind::ElementAppeared,
+                    Some(WINDOW_ID),
+                    format!("element appeared: {label}"),
+                );
+            }
+            MockMutation::RemoveElement { label } => {
+                if let Some(id) = self.element_by_label(&label)
+                    && let Some(index) = self.element_index(id)
+                {
+                    self.elements.remove(index);
+                    self.invalidate_snapshot();
+                    self.push_event(
+                        DesktopEventKind::ElementDisappeared,
+                        Some(WINDOW_ID),
+                        format!("element disappeared: {label}"),
+                    );
+                }
+            }
+            MockMutation::SetFrontmost(app) => {
+                let previous = std::mem::replace(&mut self.frontmost, app.clone());
+                if previous != app {
+                    self.push_event(
+                        DesktopEventKind::AppDeactivated,
+                        None,
+                        format!("{previous} deactivated"),
+                    );
+                    self.push_event(
+                        DesktopEventKind::AppActivated,
+                        None,
+                        format!("{app} activated"),
+                    );
+                    self.push_event(
+                        DesktopEventKind::FocusChanged,
+                        Some(WINDOW_ID),
+                        format!("frontmost app changed to {app}"),
+                    );
+                }
+            }
+            MockMutation::ExternalChange { detail } => {
+                self.invalidate_snapshot();
+                self.push_event(DesktopEventKind::ExternalChange, Some(WINDOW_ID), detail);
+            }
+            MockMutation::AddPopup { id, title, label } => {
+                self.popup = Some(MockPopup {
+                    id: id.clone(),
+                    title: title.clone(),
+                    label,
+                });
+                self.invalidate_snapshot();
+                self.push_event(
+                    DesktopEventKind::WindowAppeared,
+                    Some(&id),
+                    format!("window appeared: {title}"),
+                );
+            }
+            MockMutation::RemovePopup => {
+                if let Some(popup) = self.popup.take() {
+                    self.invalidate_snapshot();
+                    self.push_event(
+                        DesktopEventKind::WindowDisappeared,
+                        Some(&popup.id),
+                        format!("window disappeared: {}", popup.title),
+                    );
+                }
+            }
+            MockMutation::SetPrimaryVisible(visible) => {
+                if self.primary_visible != visible {
+                    self.primary_visible = visible;
+                    self.invalidate_snapshot();
+                    let kind = if visible {
+                        DesktopEventKind::WindowAppeared
+                    } else {
+                        DesktopEventKind::WindowDisappeared
+                    };
+                    self.push_event(
+                        kind,
+                        Some(WINDOW_ID),
+                        format!("primary window visible={visible}"),
+                    );
+                }
+            }
+        }
+    }
+
+    fn popup_elements(&self) -> Vec<Element> {
+        let Some(popup) = &self.popup else {
+            return Vec::new();
+        };
+        vec![
+            element(
+                900,
+                "AXWindow",
+                Some(&popup.title),
+                None,
+                true,
+                false,
+                false,
+            ),
+            element(
+                901,
+                "AXStaticText",
+                Some(&popup.label),
+                None,
+                true,
+                false,
+                false,
+            ),
+            with_actions(
+                element(902, "AXButton", Some("Close"), None, true, false, false),
+                &["Press"],
+            ),
+            element(
+                900,
+                "AXStaticText",
+                Some(popup.id.as_str()),
+                None,
+                true,
+                false,
+                false,
+            ),
+        ]
     }
 
     fn invalidate_snapshot(&mut self) -> SnapshotId {
@@ -369,6 +675,11 @@ impl MockDesktop {
         }
         state.elements[index].value = Some(value.to_owned());
         state.invalidate_snapshot();
+        state.push_event(
+            DesktopEventKind::ElementChanged,
+            Some(WINDOW_ID),
+            format!("{label} changed"),
+        );
         true
     }
 
@@ -377,11 +688,58 @@ impl MockDesktop {
         self.lock().clock_ms
     }
 
-    /// Advance virtual time and apply any due scheduled transitions.
+    /// Advance virtual time and apply any due scheduled transitions and
+    /// external-actor mutations, emitting coalesced events.
     pub fn advance_clock(&self, ms: u64) {
         let mut state = self.lock();
         state.clock_ms = state.clock_ms.saturating_add(ms);
         state.apply_scheduled();
+        let now = state.clock_ms;
+        let mut due: Vec<MockMutation> = Vec::new();
+        let mut remaining: Vec<(u64, MockMutation)> = Vec::new();
+        for (at, mutation) in state.scheduled_mutations.drain(..) {
+            if at <= now {
+                due.push(mutation);
+            } else {
+                remaining.push((at, mutation));
+            }
+        }
+        state.scheduled_mutations = remaining;
+        for mutation in due {
+            state.apply_mutation(mutation);
+        }
+    }
+
+    /// Schedule a scripted external-actor mutation at a virtual-clock time.
+    pub fn schedule_mutation(&self, at_ms: u64, mutation: MockMutation) {
+        self.lock().scheduled_mutations.push((at_ms, mutation));
+    }
+
+    /// Inject an event immediately at the current virtual time.
+    pub fn inject_event(&self, kind: DesktopEventKind, summary: impl Into<String>) {
+        let mut state = self.lock();
+        state.push_event(kind, Some(WINDOW_ID), summary.into());
+    }
+
+    /// Select event-subscription failure behavior for fallback tests.
+    pub fn set_event_transport(&self, transport: MockEventTransport) {
+        self.lock().event_transport = transport;
+    }
+
+    pub fn frontmost_app(&self) -> String {
+        self.lock().frontmost.clone()
+    }
+
+    pub fn dropped_events(&self) -> u64 {
+        self.lock().dropped_events
+    }
+
+    pub fn observe_calls(&self) -> usize {
+        self.lock().observe_calls
+    }
+
+    pub fn reset_observe_calls(&self) {
+        self.lock().observe_calls = 0;
     }
 
     /// Deterministic cancellation seam for tests: the next `act` sets the
@@ -399,6 +757,12 @@ impl MockDesktop {
         let mut state = self.lock();
         state.title = title.into();
         state.invalidate_snapshot();
+        let title_for_event = state.title.clone();
+        state.push_event(
+            DesktopEventKind::WindowTitleChanged,
+            Some(WINDOW_ID),
+            format!("window title changed: {title_for_event}"),
+        );
     }
 
     /// Schedule a window title change at a virtual-clock time (used by
@@ -432,10 +796,25 @@ impl MockDesktop {
 
     fn observe_inner(&self, req: &ObserveRequest) -> GuiResult<Observation> {
         let mut state = self.lock();
+        state.observe_calls = state.observe_calls.saturating_add(1);
         if !req.app.eq_ignore_ascii_case(APP) {
             return Err(GuiError::AppNotFound);
         }
+        let popup_match = state
+            .popup
+            .as_ref()
+            .filter(|popup| {
+                req.window.as_deref().is_some_and(|window| {
+                    window.eq_ignore_ascii_case(&popup.id)
+                        || window.eq_ignore_ascii_case(&popup.title)
+                })
+            })
+            .cloned();
+        if popup_match.is_none() && !state.primary_visible {
+            return Err(GuiError::AppNotFound);
+        }
         if let Some(window) = req.window.as_deref()
+            && popup_match.is_none()
             && !window.eq_ignore_ascii_case(WINDOW_TITLE)
             && !window.eq_ignore_ascii_case(WINDOW_ID)
             && !window.eq_ignore_ascii_case(&state.title)
@@ -447,8 +826,36 @@ impl MockDesktop {
             state.current_snapshot = SnapshotId(state.next_snapshot);
             state.current_snapshot
         };
-        let (walked, walk_truncated, full_total) = state.full_elements();
-        state.last_observation = Some(walked.clone());
+        let (walked, walk_truncated, full_total, window_info) = if let Some(popup) = popup_match {
+            let elements = state.popup_elements();
+            let total = elements.len();
+            (
+                elements,
+                total > MAX_WALK_NODES,
+                total,
+                WindowInfo {
+                    id: popup.id.clone(),
+                    title: Some(popup.title.clone()),
+                    app: APP.to_owned(),
+                    frame: Some(Rect::new(100.0, 100.0, 420.0, 260.0)),
+                },
+            )
+        } else {
+            let (walked, walk_truncated, full_total) = state.full_elements();
+            state.last_observation = Some(walked.clone());
+            state.last_window = WINDOW_ID.to_owned();
+            (
+                walked,
+                walk_truncated,
+                full_total,
+                WindowInfo {
+                    id: WINDOW_ID.to_owned(),
+                    title: Some(state.title.clone()),
+                    app: APP.to_owned(),
+                    frame: Some(Rect::new(0.0, 0.0, 800.0, 600.0)),
+                },
+            )
+        };
         let query_provided = req
             .query
             .as_deref()
@@ -464,12 +871,7 @@ impl MockDesktop {
         Ok(Observation {
             snapshot,
             app: APP.to_owned(),
-            window: Some(WindowInfo {
-                id: WINDOW_ID.to_owned(),
-                title: Some(state.title.clone()),
-                app: APP.to_owned(),
-                frame: Some(Rect::new(0.0, 0.0, 800.0, 600.0)),
-            }),
+            window: Some(window_info),
             elements,
             screenshot: req.include_screenshot.then(mock_screenshot),
             truncated: walk_truncated || page_truncated,
@@ -479,6 +881,9 @@ impl MockDesktop {
 
     fn act_inner(&self, plan: ActionPlan, cancel: &AtomicBool) -> GuiResult<ActOutcome> {
         let mut state = self.lock();
+        if !state.primary_visible {
+            return Err(GuiError::AppNotFound);
+        }
         if plan.snapshot != state.current_snapshot || state.last_observation.is_none() {
             return Err(GuiError::StaleSnapshot {
                 expected: plan.snapshot,
@@ -578,6 +983,63 @@ impl DesktopBackend for MockDesktop {
                 }
             })
             .collect())
+    }
+
+    fn subscribe_events(
+        &self,
+        target: &WindowTarget,
+        interests: EventInterest,
+    ) -> GuiResult<Box<dyn DesktopEventStream>> {
+        let state = self.lock();
+        match state.event_transport {
+            MockEventTransport::Unsupported => {
+                return Err(GuiError::Backend(
+                    "mock backend: event subscriptions unsupported".to_owned(),
+                ));
+            }
+            MockEventTransport::PermissionDenied => return Err(GuiError::PermissionDenied),
+            MockEventTransport::Normal | MockEventTransport::Disconnected => {}
+        }
+        let disconnected = state.event_transport == MockEventTransport::Disconnected;
+        let cursor = state.events.last().map(|event| event.seq).unwrap_or(0);
+        drop(state);
+        Ok(Box::new(MockEventStream {
+            desktop: self.clone(),
+            cursor,
+            target: target.clone(),
+            interests,
+            closed: false,
+            disconnected,
+        }))
+    }
+
+    fn frontmost_app_name(&self) -> Option<String> {
+        Some(self.frontmost_app())
+    }
+
+    fn list_windows(&self, app: &str) -> GuiResult<Vec<WindowInfo>> {
+        if !app.eq_ignore_ascii_case(APP) {
+            return Err(GuiError::AppNotFound);
+        }
+        let state = self.lock();
+        let mut out = Vec::new();
+        if state.primary_visible {
+            out.push(WindowInfo {
+                id: WINDOW_ID.to_owned(),
+                title: Some(state.title.clone()),
+                app: APP.to_owned(),
+                frame: Some(Rect::new(0.0, 0.0, 800.0, 600.0)),
+            });
+        }
+        if let Some(popup) = &state.popup {
+            out.push(WindowInfo {
+                id: popup.id.clone(),
+                title: Some(popup.title.clone()),
+                app: APP.to_owned(),
+                frame: Some(Rect::new(100.0, 100.0, 420.0, 260.0)),
+            });
+        }
+        Ok(out)
     }
 
     fn app_identity(&self, app: &str) -> Option<(String, alterc_core::appmap::AppSource)> {
@@ -1038,6 +1500,76 @@ fn finish_capture(state: &mut MockState, results: Vec<StepResult>) -> ActOutcome
         delta,
         new_snapshot: Some(observation.snapshot),
         observation: Some(observation),
+    }
+}
+
+struct MockEventStream {
+    desktop: MockDesktop,
+    cursor: u64,
+    target: WindowTarget,
+    interests: EventInterest,
+    closed: bool,
+    disconnected: bool,
+}
+
+impl DesktopEventStream for MockEventStream {
+    fn drain(&mut self, _now_ms: Option<u64>) -> Vec<DesktopEvent> {
+        if self.closed || self.disconnected {
+            return Vec::new();
+        }
+        let state = self.desktop.lock();
+        let mut out = Vec::new();
+        let mut cursor = self.cursor;
+        for event in state.events.iter() {
+            if event.seq <= cursor {
+                continue;
+            }
+            cursor = cursor.max(event.seq);
+            if !self.target.app.trim().is_empty()
+                && !event.app.eq_ignore_ascii_case(self.target.app.trim())
+            {
+                continue;
+            }
+            if !self.interests.includes(event.kind) {
+                continue;
+            }
+            if let Some(wanted) = self.target.window_id.as_deref()
+                && matches!(
+                    event.kind,
+                    DesktopEventKind::WindowTitleChanged
+                        | DesktopEventKind::ElementAppeared
+                        | DesktopEventKind::ElementDisappeared
+                        | DesktopEventKind::ElementChanged
+                )
+                && event.window_id.as_deref().is_some_and(|id| id != wanted)
+            {
+                continue;
+            }
+            out.push(event.clone());
+        }
+        self.cursor = cursor;
+        out
+    }
+
+    fn recv_timeout(&mut self, timeout_ms: u64) -> crate::EventPoll {
+        // Mock streams are driven by the virtual clock; never sleep in tests.
+        let _ = timeout_ms;
+        let events = self.drain(None);
+        if !events.is_empty() {
+            crate::EventPoll::Events(events)
+        } else if !self.is_connected() {
+            crate::EventPoll::Disconnected
+        } else {
+            crate::EventPoll::Timeout
+        }
+    }
+
+    fn close(&mut self) {
+        self.closed = true;
+    }
+
+    fn is_connected(&self) -> bool {
+        !self.closed && !self.disconnected
     }
 }
 
